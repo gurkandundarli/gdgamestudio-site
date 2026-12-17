@@ -1,0 +1,12 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Escape: Camp Zero · Çan Sesi</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101a20;color:#eee9d6;font:16px/1.5 Georgia;overflow:hidden}canvas,#shade,section{position:fixed;inset:0}#shade{background:radial-gradient(ellipse,transparent 40%,#07121870),linear-gradient(#06111499,transparent 23%,transparent 73%,#051014c9);pointer-events:none}
+aside,footer,article,#cue,#mark{position:fixed;text-shadow:1px 2px 5px black;pointer-events:none}
+aside{left:4%;top:5%;font-size:21px}small,b,footer,#mark{font:600 12px/2 system-ui;letter-spacing:2px;text-transform:uppercase;color:#ffcc83}article{right:4%;top:5%;text-align:right;font:14px/1.8 system-ui}footer{bottom:3%;width:100%;text-align:center;color:#ddd;letter-spacing:1px}
+#cue{bottom:11%;left:50%;transform:translateX(-50%);max-width:65%;padding:10px 22px;background:#0a1419dc;border-left:2px solid #ffc06d;font-size:18px}#cue:empty{display:none}
+#mark{transform:translate(-50%,-100%);color:white;text-align:center}#mark:after{content:'◇';display:block;font-size:25px;line-height:1;color:#ffce81}
+section{display:flex;align-items:center;background:linear-gradient(90deg,#061014f7,#061014ad 41%,transparent 83%);padding-left:8%}main{width:min(490px,70%)}h1{font:normal clamp(44px,6vw,92px)/1 Georgia;margin:16px 0;letter-spacing:-2px}p{font-size:18px;color:#d5dbd6}button{margin:14px 0;border:1px solid #efc17e;background:#ecc890;color:#141d20;font:bold 13px system-ui;letter-spacing:2px;padding:15px 24px;cursor:pointer}button:hover{background:#ffe2ae}em{display:block;font:13px/1.6 system-ui;color:#b7c4c5} [hidden]{display:none!important}
+</style>
+<body><div id="shade"></div><div id="hud" hidden><aside><small id="chapter"></small><div id="goal"></div></aside><article id="stats"></article><div id="mark"></div><div id="cue"></div><footer>WASD yürüyüş　·　Fare sürükle / ← → bakış　·　C sessiz adım　·　Shift koş　·　E etkileşim　·　I çanta　·　R baştan</footer></div>
+<section id="panel"><main><small id="label">ESCAPE　/　KURGUSAL AVRUPA　·　1944</small><h1 id="title">CAMP ZERO</h1><p id="story">Son çan sustu. Mira, vadideki geçidi açan ezgiyi hatırlıyor. Yola çıkmadan ona verdiğin sözü tut.</p><button id="go">ENTER　 /　 BAŞLA</button><em id="note">Çan Sesi　 ·　 Tek kişilik kısa öykü<br>Yerler ve kişiler kurmacadır. Bu oyun tarihsel bir canlandırma değildir.</em></main></section>
+<script src="vendor/three.min.js"></script><script src="game.js"></script></body></html>
