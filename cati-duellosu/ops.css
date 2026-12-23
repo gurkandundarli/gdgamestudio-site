@@ -1,0 +1,78 @@
+.menu .live-options #ranked,.menu #operations{flex:1 1 0;width:auto;min-width:0;padding:0;margin:0;height:min(5.1vw,7.5vh,71px);font-size:min(1.64vw,2.9vh,30px)}
+.menu #operations{background:linear-gradient(168deg,#20ffdc,#09d9c7 48%,#06caba 49%,#14afbc);color:#071c30;box-shadow:0 3px 0 #08182b,inset 0 2px #9cffed}
+#operations i,.opsModes small:before{display:inline-block;width:.42em;height:.42em;border-radius:50%;background:currentColor;box-shadow:0 0 0 .1em #04aaae70}
+#operations span{gap:.33em}
+#power-repair:after{content:attr(data-charges);color:var(--teal)}
+#power-repair[data-charges=""]:after{display:none}
+#optic{position:absolute;top:32%;right:max(8px,env(safe-area-inset-right));z-index:4;color:#a5ffba;background:#061722dd;box-shadow:0 2px #07152a;border:1px solid currentColor;font-size:clamp(12px,2.2vmin,18px);min-height:38px;padding:5px 10px;border-radius:9px;gap:5px}
+#optic[aria-pressed=true]{color:#ffb452}
+#optic:before{content:"";width:.77em;height:.77em;border-radius:50%;border:2px solid currentColor;box-shadow:inset 0 0 4px currentColor}
+#ops{padding:0;margin:auto;width:min(636px,94vw);max-width:none;max-height:94dvh;font:600 15px/1.28 Barlow,sans-serif;color:#f9fcff;background:linear-gradient(144deg,#193e5f,#0e263e 68%);border:3px solid #061729;border-radius:20px;box-shadow:0 5px 0 #061326,0 18px 84px #030e25a8;overflow:hidden;touch-action:pan-y}
+#ops[open]{display:flex;flex-direction:column}
+#ops::backdrop{background:#010c20b8;backdrop-filter:blur(5px)}
+#ops button{touch-action:manipulation;outline-offset:0}
+#ops button:disabled{opacity:.65}
+#ops .opsHead,.opsKit,.opsPair,.opsBanner,.opsClan,.opsNav{display:flex;gap:10px;align-items:center;justify-content:space-between}
+#ops .opsHead{padding:14px 20px 6px}
+#ops h2{display:flex;align-items:center;gap:.35em;font:900 clamp(27px,5dvh,38px)/1 var(--head);letter-spacing:.01em;transform:skew(-6deg)}
+#ops h2 small,.opsModes small{font:900 14px var(--head);background:var(--teal);border-radius:5px;padding:3px 7px;color:#08213b;letter-spacing:.04em}
+#ops .opsHead button{min-width:38px;min-height:38px;border-radius:50%;background:#102941}
+#ops .opsNav{padding:0 18px;gap:12px;background:#03193345;border-bottom:1px solid #8ec2ee33}
+#ops .opsNav button{flex:1;font-size:clamp(15px,4vw,19px);color:#accce1;min-height:46px;border-bottom:3px solid transparent;white-space:nowrap}
+#ops .opsNav button[aria-pressed=true]{color:var(--teal);border-color:currentColor}
+#ops .opsBody{padding:18px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin}
+#ops .opsBody>*+*{margin-top:13px}
+#ops .opsBody p{font-weight:600;color:#c4d7e7;line-height:1.4}
+.opsModes,.opsRoles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.opsModes button{padding:13px;min-height:clamp(125px,17.5vh,166px);border-radius:13px;overflow:hidden;display:flex;position:relative;isolation:isolate;flex-direction:column;align-items:flex-start;justify-content:flex-end;text-align:left;gap:4px;box-shadow:0 3px #061628}
+.opsModes button:after,.opsModes img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.opsModes button:after{content:"";z-index:-1;background:linear-gradient(175deg,#0416350d 3%,#030f2b9c 56%,#030d20f5);box-shadow:inset 0 0 0 1px #9bd1fb50;border-radius:inherit}
+.opsModes small{margin-bottom:auto;background:#031329e3;color:#77ffea}
+.opsModes strong,.opsRoles strong,.opsBanner strong{font:900 1.49em/1 var(--head)}
+.opsModes span,.opsRoles span{font:600 15px/1.17 Barlow,sans-serif}
+#ops .opsPair button,#ops .opsKit button,#ops .opsRoles button,#ops .opsClan button,.opsReload{font-size:19px;flex:1 1 0;min-height:45px;border-radius:10px;background:#0a203a;border:1px solid #345570;gap:8px;min-width:0;padding:7px}
+#ops .opsRoles button{justify-content:start;text-align:left;padding:14px 12px;gap:12px;align-items:flex-start}
+#ops .opsRoles svg{font-size:1.38em;color:#67eadf}
+#ops .opsRoles strong,.opsClan strong{display:block;font:900 22px/1.08 var(--head)}
+#ops .opsRoles span{display:block;margin-top:5px;color:#bfd5e7}
+#ops .opsRoles .picked,#ops .opsPair .picked{border-color:var(--teal);color:var(--teal);background:#064652}
+#ops .opsKit button{font-size:17px;color:#a7fef4;background:#041b31}
+#ops .opsKit img{height:34px;width:42px;border-radius:6px;object-fit:cover}
+#ops .opsKit em{color:var(--teal);font-style:normal}
+#ops .opsBody .opsGold{font-size:20px;width:100%;min-height:48px;background:linear-gradient(#ffdf52,#ffb416);border:0;color:#112239;box-shadow:0 3px #92500d;gap:9px;border-radius:10px}
+#ops .opsBanner{background:linear-gradient(93deg,#04112dfc,#0b2849b8),url(arena10.webp) center/cover;padding:15px 16px;border:1px solid #7db1d563;border-radius:10px;justify-content:flex-start}
+.opsBanner svg{font-size:30px;color:#ffd341}
+.opsBanner .opsReload{flex:0 0 42px;font-size:26px;margin-left:auto}
+#ops .opsBody .opsMedal,.opsBanner strong{color:#ffdb60}
+#ops .opsPair input{min-height:45px;min-width:0;flex:1.4 1 0;background:#07192d;border:1px solid #59819a;border-radius:10px;color:#fff;padding:8px 12px;font:600 16px Barlow,sans-serif;user-select:text;-webkit-user-select:text}
+#ops .opsClan button{flex:0 0 auto;min-height:38px;padding:6px 12px;margin-top:4px}
+#ops .opsClan button[data-do=copy]{letter-spacing:.1em;color:var(--teal)}
+.opsTable>div{display:grid;grid-template-columns:32px 1fr auto 55px;gap:10px;align-items:center;border-bottom:1px solid #5685ae41;min-height:40px;padding:5px}
+.opsTable b,.opsTable strong,.opsTable small{color:#ffdb53;font:900 19px var(--head)}
+.opsTable strong{text-align:right;color:var(--teal)}
+.opsTable .mine{background:#19d8c125}
+.opsMsg:not(:empty){padding:12px 18px;color:#ffda56}
+@media(max-aspect-ratio:1/1){
+ .menu .live-options #ranked,.menu #operations{font-size:min(4.36vw,2.27dvh);height:6dvh}
+}
+@media(max-width:530px){
+ #ops{font-size:14px;border-radius:16px}
+ #ops .opsBody{padding:12px}
+ #ops .opsHead{padding:10px 12px}
+ #ops .opsNav{padding:0 10px;gap:6px}
+ #ops .opsBody>*+*{margin-top:11px}
+ #ops .opsNav button{min-height:42px}
+ .opsKit,.opsRoles,.opsModes,.opsPair{gap:7px}
+ .opsModes button{min-height:140px;padding:10px}
+ .opsModes strong{font-size:1.25em}
+ .opsModes span,.opsRoles span{font-size:14px}
+ #ops .opsKit button,#ops .opsPair button,#ops .opsPair .opsGold{font-size:16px;padding:6px;gap:4px}
+ #ops .opsRoles button{flex-direction:column;gap:5px;padding:11px}
+ #ops .opsRoles strong{font-size:20px}
+ #ops .opsKit img{width:32px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .menu .live-options #ranked,.menu #operations{font-size:min(2.0vw,3.4vh);height:9.6vh}
+ #ops .opsHead{padding:6px 14px}#ops .opsNav button{min-height:35px}
+ #ops .opsBody{padding:10px 14px}.opsModes button{min-height:103px}
+}

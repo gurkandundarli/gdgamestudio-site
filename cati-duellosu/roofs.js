@@ -1,4 +1,5 @@
 import * as T from './three.module.js';
+import {materialFor,hazardHeight} from './rules.js';
 import {batch,buildSet,themes,unlit} from './scenery.js';
 import {motorSound,sound} from './audio.js';
 import {makeFighter} from './fighter.js';
@@ -6,39 +7,94 @@ import {SoftwareRenderer} from './software.js';
 const V=T.Vector3, mix=T.MathUtils.lerp, pi=Math.PI, clamp=T.MathUtils.clamp;
 export const DIST=22, STEP=.47, PITCH=.6, WALL=1.20;
 const dark=0x253e5d,steel=0x97adbe,amber=0xffac0c;
-function barricades(scene,theme){
+const coverPaint={
+ wood:{fill:0xc2783d,frame:0x603721,trim:0xe9ac60,edge:0xffd393,sides:[0x9e5327,0xe3a167,0x803f1f,0xe4ae77],depth:.128,scatter:1.03,bounce:.31},
+ glass:{fill:0x6fc9e4,frame:0x2f7199,trim:0xdbfeff,edge:0xffffff,sides:[0xb7efff,0x4696bc,0x96ffff,0xebfeff],depth:.041,scatter:1.33,bounce:.23},
+ metal:{fill:0x536681,frame:0x1f3049,trim:0xffb229,edge:0xe5f4fa,sides:[0x6c7893,0x435269,0xa8bacc,0xb6d3f1],depth:.081,scatter:.77,bounce:.43}
+};
+function facePlate(b,material,i,j,cap,foot){
+ const p=coverPaint[material],box=b.box;
+ const shade=new T.Color(p.fill).multiplyScalar([.96,.8,1][i+1]).getHex();
+ if(material==='wood'){
+  box(p.frame,0,0,0,.594,.465,.241);
+  for(const s of [-1,1]){
+   const y=s*.115;
+   box(s===1?shade:0xae622c,0,y,0,.587,.219,.31);
+   box(0xe8a258,0,y+.1,.158,.573,.014,.01);
+   box(0x813d1b,s*.047,y-.014,.158,.27,.012,.01,.031*i);
+   box(0xe19048,-s*.114,y+.061,.158,.232,.017,.01,-.038);
+   for(const d of [-1,1])box(0x533425,.23*d,y,.16,.029,.029,.02,.56);
+  }
+  if(i)box(0xd6944e,i*.255,0,.173,.07,.464,.034);
+ }else if(material==='glass'){
+  box(shade,0,0,0,.58,.45,.096);
+  for(const s of [-1,1]){
+   box(p.frame,s*.287,0,0,.023,.458,.135);
+   box(0x97f5ff,0,s*.218,0,.552,.025,.12);
+   box(dark,s*.264,-.193,0,.075,.06,.151);
+  }
+  // Reflected sky bands stay opaque on the software and hardware paths.
+  const offset=.035*(i-j);
+  for(const [x,w,c] of [[-.117,.095,0xb9fbff],[.009,.032,0xeeffff]]){
+   const a=x+offset;
+   b.quad(c,[a-.083,-.202,.052],[a+w-.083,-.202,.052],[a+w+.131,.203,.052],[a+.131,.203,.052]);
+  }
+ }else{
+  box(p.frame,0,0,0,.595,.465,.312);
+  box(shade,0,0,0,.558,.435,.347);
+  box(0x889eb7,0,.2,.175,.545,.026,.015);
+  for(const s of [-1,1]){
+   for(const d of [-1,1])box(steel,s*.227,d*.155,.181,.037,.037,.022,.785);
+   box(p.frame,0,s*.046,.179,.307,.034,.018);
+   box(0x8997a8,0,s*.046-.025,.181,.307,.014,.02);
+  }
+ }
+ if(cap){
+  box(material==='wood'?p.trim:dark,0,.204,0,.596,.066,.373);
+  box(p.trim,0,.23,0,.599,.022,.384);
+  if(material==='metal')for(let k=-2;k<=2;k++)box(p.trim,k*.108,.198,.193,.061,.051,.019,-.51);
+ }
+ if(foot){
+  box(p.frame,0,-.198,0,.597,.066,.451);
+  box(steel,0,-.151,0,.597,.037,.386);
+ }
+}
+function barricades(scene,theme,map){
  const blocks=[],templates=new Map();
  for(const far of [false,true])for(let panel=-2;panel<=2;panel++){
   const x=panel*2.32, z=far?-DIST+WALL:-WALL;
-  const rows=panel%2===0?3:2;
+  const rows=panel%2===0?3:2,material=materialFor(panel,map);
   for(let i=-1;i<=1;i++)for(let j=0;j<rows;j++){
-   const cap=j===rows-1, foot=j===0,key=[cap,foot,i,far].join();
+   const cap=j===rows-1, foot=j===0,key=[material,cap,foot,i,far].join();
    let mesh=templates.get(key);
    if(!mesh){
     const b=batch(),box=b.box,c=far?0xf46a39:0x1398a8;
-    const light=new T.Color(theme.fill).multiplyScalar([.99,.89,1][i+1]).getHex();
-    box(light,0,0,0,.594,.465,.34);
-    box(theme.frame,0,-.211,.172,.588,.04,.024);
-    if(foot){
-     box(theme.frame,0,-.135,0,.597,.2,.52);box(steel,0,-.028,0,.597,.06,.433);
+    if(coverPaint[material])facePlate(b,material,i,j,cap,foot);
+    else{
+     const light=new T.Color(theme.fill).multiplyScalar([.99,.89,1][i+1]).getHex();
+     box(light,0,0,0,.594,.465,.34);
+     box(theme.frame,0,-.211,.172,.588,.04,.024);
+     if(foot){
+      box(theme.frame,0,-.135,0,.597,.2,.52);box(steel,0,-.028,0,.597,.06,.433);
+     }
+     if(i!==0)box(0x9babb6,i*.262,0,0,.063,.46,.369);
+     if(cap){
+      box(dark,0,.181,0,.596,.109,.405);
+      box(theme.trim,0,.224,0,.599,.036,.424);
+      for(let k=-1;k<=1;k++)box(theme.trim,k*.17,.164,.207,.087,.086,.016,-.52);
+      box(c,0,-.055,.174,.59,.10,.015);
+      if(i!==0)box(0x596f81,i*.26,-.044,.19,.072,.348,.03);
+     }
+     if(!foot){
+      for(let k of [-1,1])box(0x596e7b,k*.205,.037,.175,.025,.025,.015,pi*.25);
+     }
+     if(foot)box(theme.line,.01,-.218,-.076,.599,.016,.79);
+     box(theme.frame,0,-.21,-.17,.591,.042,.031);
     }
-    if(i!==0)box(0x9babb6,i*.262,0,0,.063,.46,.369);
-    if(cap){
-     box(dark,0,.181,0,.596,.109,.405);
-     box(theme.trim,0,.224,0,.599,.036,.424);
-     for(let k=-1;k<=1;k++)box(theme.trim,k*.17,.164,.207,.087,.086,.016,-.52);
-     box(c,0,-.055,.174,.59,.10,.015);
-     if(i!==0)box(0x596f81,i*.26,-.044,.19,.072,.348,.03);
-    }
-    if(!foot){
-     for(let k of [-1,1])box(0x596e7b,k*.205,.037,.175,.025,.025,.015,pi*.25);
-    }
-    if(foot)box(theme.line,.01,-.218,-.076,.599,.016,.79);
-    box(theme.frame,0,-.21,-.17,.591,.042,.031);
     mesh=b.mesh();mesh.castShadow=true;templates.set(key,mesh);
    }
    let obj=mesh.clone();obj.position.set(x+i*PITCH,(j+.5)*STEP,z);
-   blocks.push({far,panel,i,j,obj,x:obj.position.x,y:obj.position.y,z});scene.add(obj);
+   blocks.push({far,panel,i,j,obj,material,x:obj.position.x,y:obj.position.y,z});scene.add(obj);
   }
  }
  return blocks;
@@ -84,48 +140,92 @@ function finishingShot(scene){
  }
  const sparks=stars.mesh(unlit);
  const ring=new T.Mesh(new T.TorusGeometry(.229,.0056,4,40),new T.MeshBasicMaterial({color:0xffdd7e}));
- flash.add(sparks,ring);
+ const fire=new T.Group();
+ const ember=new T.IcosahedronGeometry(1,0),orange=new T.MeshBasicMaterial({color:0xff8221});
+ const centre=new T.Mesh(ember,new T.MeshBasicMaterial({color:0xffffbf}));
+ centre.scale.setScalar(.47);fire.add(centre);
+ for(let n=0;n<9;n++){
+  const petal=new T.Mesh(ember,orange);
+  petal.position.set(.436*Math.cos(n*2.4),.398*Math.sin(n*2.4),-.138*Math.cos(n*4.27));
+  petal.scale.setScalar(.246+.104*Math.sin(n*2.15));fire.add(petal);
+ }
+ flash.add(sparks,ring,fire);
  const origin=new V(),end=new V(),point=new V(),look=new V(),direction=new V(),side=new V(),forward=new V(0,0,1);
  const smooth=(x,min,max)=>T.MathUtils.smoothstep(x,min,max);
  function move(camera,g){
   const shot=g.cine;
-  stage.visible=!!shot&&shot.z<-10&&Number.isFinite(shot.p);
+  stage.visible=!!shot&&Number.isFinite(shot.p);
   if(!stage.visible)return false;
-  const p=clamp(shot.p,0,1),u=Math.min(1,p/.72),post=clamp((p-.72)/.28,0,1);
+  const reverse=shot.mine===false,heading=reverse?-1:1;
+  const p=clamp(shot.p,0,1),u=Math.min(1,p/.46),post=clamp((p-.46)/.54,0,1);
   const k=u+.22*u*(1-u),portrait=camera.aspect<1;
-  origin.set((g.px||0)*.27,1.98,-1.61);end.set(shot.x,shot.y,shot.z);
+  const tx=(reverse?g.px:g.ex)||0,tz=reverse?0:-DIST;
+  const fx=(reverse?g.ex:g.px)||0, c=(reverse?g.pc:g.ec)||0;
+  const height=.885-.68*c+.034*c*c,headshot=shot.kind==='head';
+  const blast=shot.kind==='blast';
+  const x=blast?Math.sign(tx)*3.48:tx+clamp((shot.x??tx)-tx,-.142,.142);
+  const y=blast?hazardHeight(g.map):height+clamp(shot.y-height,headshot?.708:.133,headshot?.886:.497);
+  origin.set(fx*.27,1.98,tz+heading*(DIST-1.61));
+  end.set(x,y,tz+heading*(blast?WALL:headshot?.199:.129));
   direction.subVectors(end,origin).normalize();
   side.set(-direction.z,0,direction.x).normalize();
   point.lerpVectors(origin,end,k);point.y+=.29*k*(1-k);
-  projectile.visible=p<.72;
+  projectile.visible=p<.46;
   projectile.position.copy(point);
   projectile.quaternion.setFromUnitVectors(forward,direction);
   spin.rotation.z=38*u;
-  // Tight side track, then a sweep behind the bullet. Lift over the parapet
-  // before turning parallel to the roof to keep the target in shot on impact.
-  const turn=smooth(u,.07,.83),pull=smooth(u,.66,1),reveal=smooth(u,.925,1);
-  const sign=g.ex>0?-1:1,angle=mix(1.26,.21,turn);
-  const radius=(.487+.111*Math.cos(2*pi*u))*(portrait?Math.min(2.5,1/camera.aspect):1);
-  camera.position.copy(point).addScaledVector(side,sign*radius*Math.sin(angle)).addScaledVector(direction,-radius*Math.cos(angle));
-  camera.position.y+=radius*(.17+.24*Math.cos(pi*(u+.06)));
-  look.copy(point).addScaledVector(direction,.033+.185*smooth(u,.51,.96));
-  const fall=g.eFall||0,focusY=mix(shot.y,1-.44*(g.ec||0),.47);
-  camera.position.x=mix(camera.position.x,(g.ex||0)+sign*(2.15+(portrait?2.12:.56)*post),pull);
-  camera.position.y=mix(camera.position.y,Math.max(2.16,shot.y+.69),pull);
-  camera.position.z=mix(camera.position.z,point.z+.591-.679*smooth(u,.84,1)-.249*post,pull);
-  camera.position.y=mix(camera.position.y,focusY+.423+.54*post,reveal);
-  look.x=mix(look.x,g.ex||0,pull);
-  look.z=mix(look.z,point.z-Math.min(.434,(point.z-shot.z)*.43)-.871*fall,pull);
-  look.y=mix(look.y,mix(focusY,.337,fall),pull);
-  camera.fov=mix(34,portrait?59:49,pull)+Math.sin(post*pi)*4;
+  const sign=tx>0?-1:1,angle=shot.angle||0;
+  const aspectScale=portrait?Math.min(2.65,.98/camera.aspect):1;
+  const kneel=1-.31*c,drop=smooth(post,.092,.656);
+  const focusY=mix(.99*kneel+(blast?.121:headshot?.095:.063),.37,drop);
+  const recoil=Math.exp(-13*post)*Math.sin(post*58);
+  if(angle===1){
+   // Track from the low reverse side of the roof. The lens follows the
+   // shoulder down to the deck while the shooter stays out of frame.
+   const approach=smooth(p,0,.56);
+   camera.position.set(tx-sign*(2.89-.669*approach+.721*post)*Math.pow(aspectScale,.62),
+    1.045+.093*approach+.774*drop,tz+heading*(.71-.52*approach+.26*post));
+   look.set(tx,focusY,tz-heading*(.042+.532*drop));
+   camera.fov=(portrait?58:54)+3*drop;
+  }else if(angle===2){
+   // High crane, inside the parapet, drifting overhead on impact.
+   const push=smooth(p,0,.689),r=3.37+.75*(1-push);
+   camera.position.set(tx+sign*r*(.717-.36*push),r*(.68+.327*push)*Math.pow(aspectScale,.6),
+     tz-heading*r*(.49-.38*push));
+   look.set(tx,focusY*.67,tz-heading*(.173+.356*drop));
+   camera.fov=(portrait?54:44)+1.5*post;
+  }else{
+   // Dolly with the projectile and climb past the lip of the wall before
+   // turning parallel to the deck. The follow-through reveals the whole fall.
+   const turn=smooth(u,.07,.83),pull=smooth(u,.656,1),reveal=smooth(u,.937,1);
+   const a=mix(1.26,.21,turn),radius=(.487+.111*Math.cos(2*pi*u))*aspectScale;
+   camera.position.copy(point).addScaledVector(side,heading*sign*radius*Math.sin(a)).addScaledVector(direction,-radius*Math.cos(a));
+   camera.position.y+=radius*(.17+.24*Math.cos(pi*(u+.06)));
+   look.copy(point).addScaledVector(direction,.033+.185*smooth(u,.51,.96));
+   camera.position.x=mix(camera.position.x,tx+sign*(2.21+.55*post)*Math.pow(aspectScale,.68),pull);
+   camera.position.y=mix(camera.position.y,Math.max(2.28,y+.76),pull);
+   camera.position.z=mix(camera.position.z,point.z+heading*(.537-(blast?1.68:.642)*smooth(u,.827,1)-.912*post),pull);
+   camera.position.y=mix(camera.position.y,focusY+.37+1.227*post,reveal);
+   look.x=mix(look.x,tx,pull);
+   look.z=mix(look.z,point.z-heading*(Math.min(.434,Math.abs(point.z-end.z)*.43)+.748*drop+(blast?.974*pull:0)),pull);
+   look.y=mix(look.y,focusY,pull);
+   camera.fov=mix(34,portrait?57:51,pull)+Math.sin(post*pi)*4;
+  }
+  camera.fov+=(portrait?6*drop:0)+(blast?5*smooth(u,.64,.96)*(1-drop):0);
+  camera.position.y+=.036*recoil;
   camera.lookAt(look);
-  camera.rotateZ(sign*(.114*Math.cos(pi*1.92*u)*(1-pull)+Math.sin(post*17)*.047*Math.exp(-4*post)));
-  flash.visible=p>=.72&&post<.8;
+  camera.rotateZ(sign*((angle?0:.109*Math.cos(pi*1.92*u)*(1-smooth(u,.656,1)))+.036*recoil));
+  flash.visible=p>=.46&&post<.136;
   if(flash.visible){
-   flash.position.copy(end);flash.position.z+=.143;
+   flash.position.copy(end);
    flash.quaternion.copy(camera.quaternion);
-   const q=post/.8;
-   sparks.scale.setScalar(.56+3.2*Math.sqrt(q));
+   const q=post/.136;
+   fire.visible=blast;
+   if(blast){
+    fire.scale.setScalar(.082+1.282*Math.sin(pi*Math.sqrt(q)));
+    fire.rotation.z=q*.53;
+   }
+   sparks.scale.setScalar((blast?1.57:1)*(.56+3.2*Math.sqrt(q)));
    sparks.scale.z*=.74;
    sparks.rotation.z=q*.14;
    sparks.visible=q<.89;
@@ -159,13 +259,39 @@ function fractureCells(layer){
   return {cx,cy,outline:poly.map(([a,b])=>[a-cx,b-cy]),seed:i};
  });
 }
+// One local outline per piece, cut along grain for timber, radiating away
+// from the impact for glass, or splitting at plate seams for metal.
+function panelCuts(material,layer){
+ const shapes=[];
+ function add(outline){
+  const cx=outline.reduce((a,p)=>a+p[0],0)/outline.length,cy=outline.reduce((a,p)=>a+p[1],0)/outline.length;
+  shapes.push({cx,cy,outline:outline.map(([x,y])=>[x-cx,y-cy]),seed:shapes.length});
+ }
+ const w=.297,h=.232;
+ if(material==='glass'){
+  const rim=[[-w,-h],[-.14,-h],[.06,-h],[w,-h],[w,-.069],[w,.092],[w,h],[.108,h],[-.066,h],[-w,h],[-w,.14],[-w,-.097]];
+  const spark=[.06*Math.sin(layer*4+.8),.044*Math.cos(layer*3)];
+  for(let k=0;k<rim.length;k++)add([spark,rim[k],rim[(k+1)%rim.length]]);
+ }else{
+  const wood=material==='wood',n=wood?5:2;
+  let l=[-w,-h],r=[w,-h],m=[-.073,-h];
+  for(let k=1;k<=n;k++){
+   const y=h*(2*k/n-1),dy=k===n?0:wood?.027:.048;
+   const left=[-w,y-dy],right=[w,y+dy],mid=[.123*Math.sin(1.79*k+layer),y];
+   const notch=[m[0]+(mid[0]-m[0])*.4+(wood?.088:.024),(y+m[1])/2];
+   add([l,m,notch,mid,left]);add([m,r,right,mid,notch]);
+   l=left;m=mid;r=right;
+  }
+ }
+ return shapes;
+}
 function shardShape({cx,cy,outline,seed},paint,cap,base){
  const b=batch(),corners=[];
- const edge=0xeff2e6,stone=[0x82909f,0x647388,0x505a6c,0x9dabb8];
+ const depth=paint.depth||.17,edge=paint.edge||0xeff2e6,stone=paint.sides||[0x82909f,0x647388,0x505a6c,0x9dabb8];
  const face=cap&&cy>.102?paint.trim:base&&cy<-.018?paint.frame:paint.fill;
- const front=outline.map(([x,y])=>[x*.91,y*.91,.17]);
- const rim=outline.map(([x,y],i)=>[x,y,.129+.02*Math.sin(i+seed)]);
- const back=outline.map(([x,y])=>[x*.92,y*.92,-.161]);
+ const front=outline.map(([x,y])=>[x*.94,y*.94,depth]);
+ const rim=outline.map(([x,y],i)=>[x,y,depth*(.76+.116*Math.sin(i+seed))]);
+ const back=outline.map(([x,y])=>[x*.95,y*.95,-.95*depth]);
  for(let i=0;i<outline.length;i++){
   const j=(i+1)%outline.length;
   b.quad(i%3===0?edge:stone[3],front[i],rim[i],rim[j],front[j]);
@@ -178,9 +304,10 @@ function shardShape({cx,cy,outline,seed},paint,cap,base){
  }
  return {cx,cy,corners,attrs:b.mesh().geometry.attributes};
 }
-function chips(){
+function chips(paint){
  const gem=new T.TetrahedronGeometry(1,0);
- const shapes=[0xd8d2bc,0x535c75,0xe3ecf0,0xffb431,0x9f2413].map(color=>{
+ const colors=paint?[paint.fill,paint.trim,paint.edge,paint.sides[1],0xffac38]:[0xd8d2bc,0x535c75,0xe3ecf0,0xffb431,0x9f2413];
+ const shapes=colors.map(color=>{
   const b=batch();b.solid(gem,color,0,0,0,1.36,.77,.72);
   const attrs=b.mesh().geometry.attributes;
   return {attrs,corners:Array.from({length:attrs.position.count},(_,i)=>new V().fromBufferAttribute(attrs.position,i))};
@@ -220,9 +347,12 @@ function rubbleBatch(scene,limit){
 function breakage(scene,reduced){
  const pieces=[],limit=96,draw=rubbleBatch(scene,limit);
  const pool=Array.from({length:limit},()=>({p:new V(),v:new V(),q:new T.Quaternion(),axis:new V()}));
- const cells=[0,1,2].map(fractureCells),chip=chips();
- let slabs;
- const cracks=[-1,1,0].map(dir=>{
+ const cells=[0,1,2].map(fractureCells),slabs={},chipsByMaterial={concrete:chips()};
+ for(const [key,p] of Object.entries(coverPaint)){
+  chipsByMaterial[key]=chips(p);
+  slabs[key]=[0,1,2].map(j=>panelCuts(key,j).map(cell=>shardShape(cell,p,j===2,j===0)));
+ }
+ const cracks={concrete:[-1,1,0].map(dir=>{
   const b=batch(),ink=0x282e44;
   const point=(x,y)=>new V(dir?x*dir:y,dir?y:x*.78,.195);
   // A charred, uneven exposed edge with a pale chipped lip.
@@ -239,13 +369,27 @@ function breakage(scene,reduced){
    [[.296,-.012],[.221,-.067],[.156,-.126]]
   ])for(let k=1;k<points.length;k++)b.beam(ink,point(...points[k-1]),point(...points[k]),.024-k*.004);
   return b.mesh();
+ })};
+ for(const [material,p] of Object.entries(coverPaint))cracks[material]=[-1,1,0].map(dir=>{
+  const marks=batch(),glass=material==='glass',wood=material==='wood';
+  const point=(x,y)=>new V(dir?x*dir:y,dir?y:x*.78,glass?.081:.196);
+  for(let k=-1;k<=1;k++){
+   const a=point(.288,k*.049),b=point(.195,k*.081+.034);
+   const c=point(wood?-.134:.012,k*(wood?.086:.139));
+   marks.beam(glass?p.edge:p.frame,a,b,.019);
+   marks.beam(glass?p.edge:p.sides[0],b,c,.012);
+   if(glass)marks.beam(p.frame,b,point(.123,k*.146+.043),.009);
+   else marks.beam(p.edge,a,point(.221,k*.072),.009);
+  }
+  return marks.mesh();
  });
  function crack(blocks,b){
   for(const n of blocks){
    if(!n.obj.visible||n.far!==b.far||n.panel!==b.panel)continue;
    if(n.j===b.j&&Math.abs(n.i-b.i)===1||n.i===b.i&&n.j===b.j-1){
     const index=n.i===b.i?2:n.i>b.i?0:1;
-    if(!n.obj.children.some(m=>m.geometry===cracks[index].geometry))n.obj.add(cracks[index].clone());
+    const mark=cracks[n.material][index];
+    if(!n.obj.children.some(m=>m.geometry===mark.geometry))n.obj.add(mark.clone());
    }
   }
  }
@@ -266,7 +410,9 @@ function breakage(scene,reduced){
   }
   const rand=Math.random;
   const small=size<.25,blast=kind==='blast'||kind==='crate';
-  const speed=(above?(blast?.76:.39):1)*(small?1.7:1)*(blast?1.45:kind==='pierce'?1.17:1);
+  const mat=coverPaint[b.material];
+  s.bounce=small?.49:mat?.bounce??.32;
+  const speed=(mat?.scatter??1)*(above?(blast?.76:.39):1)*(small?1.7:1)*(blast?1.45:kind==='pierce'?1.17:1);
   const sign=b.far?-1:1;
   const side=kind==='crate'?Math.sign(b.x-Math.sign(b.x)*3.48)*1.35:0;
   // Small impact-side splinters rebound toward the shooter. The heavier
@@ -279,7 +425,7 @@ function breakage(scene,reduced){
    (back?-1:1)*sign*(.78+rand()*1.73)*speed);
   s.q.identity();
   s.axis.set(rand()-.5,rand()-.5,rand()-.5).normalize();
-  s.spin=(4+rand()*9)*speed;
+  s.spin=(4+rand()*9)*speed*(b.material==='glass'?1.32:1);
   s.life=(small?.82:1.74)+rand()*.51;
   s.delay=above?(blast?.016:.039)*above:0;
   s.asleep=false;
@@ -292,7 +438,7 @@ function breakage(scene,reduced){
    slab.obj.visible=false;crack(blocks,slab);
    if(!animate||reduced?.matches)continue;
    const cap=slab.j===(slab.panel%2===0?2:1),above=slab.j-b.j;
-   const shapes=slabs[cap?2:slab.j];
+   const shapes=slabs[slab.material][cap?2:slab.j],chip=chipsByMaterial[slab.material];
    for(const shape of shapes)fling(slab,shape,shape.cx,shape.cy,1,above,kind);
    for(let i=0;i<(above?3:kind==='blast'?13:9);i++){
     fling(slab,chip[i%(kind==='crate'?5:4)],Math.random()*.47-.235,Math.random()*.36-.18,.028+Math.random()*.057,above,kind);
@@ -326,14 +472,14 @@ function breakage(scene,reduced){
     if(p.y>floor)continue;
     p.y=floor;
     if(v.y>0)continue;
-    v.y*=(s.small?-.49:-.32);v.x*=.67;v.z*=.67;s.spin*=.53;
+    v.y*=-s.bounce;v.x*=.67;v.z*=.67;s.spin*=.53;
     if(v.y<.25&&v.lengthSq()<.29){s.asleep=true;break}
    }
   }
   draw(pieces);
  }
  function tint(p){
-  slabs=cells.map((layer,j)=>layer.map(cell=>shardShape(cell,p,j===2,j===0)));
+  slabs.concrete=cells.map((layer,j)=>layer.map(cell=>shardShape(cell,p,j===2,j===0)));
  }
  return {hit,clear,crack,update,tint};
 }
@@ -364,19 +510,41 @@ function powerBoxes(scene,reduced){
  gem.dispose();
  const box=cabinet.mesh();box.add(mark.mesh(unlit));box.castShadow=true;
  const stem=post.mesh(),rays=blast.mesh(unlit),fire=core.mesh(unlit);
+ const drum=batch(),load=batch(),rope=batch();
+ const steelDrum=new T.CylinderGeometry(1,1,1,12);
+ drum.solid(steelDrum,0xf53f18,0,0,0,.213,.661,.204);
+ drum.solid(steelDrum,amber,0,0,0,.216,.11,.208);
+ for(const h of [-.319,-.169,.169,.319])drum.solid(steelDrum,0x344258,0,h,0,.222,.032,.218);
+ drum.solid(steelDrum,0xffd23b,0,.34,.04,.055,.035,.055);steelDrum.dispose();
+ load.box(0x25374e,0,0,0,.434,.65,.337);
+ load.box(0xff9618,0,0,.11,.384,.53,.134);
+ for(let j=-1;j<=1;j++)load.box(0x191d34,0,j*.152,.191,.339,.071,.026,.33);
+ for(const side of [-1,1]){
+  load.box(0xffdb45,0,side*.29,.17,.44,.061,.04);
+  rope.beam(0x202d41,new V(side*.16,.31,0),new V(0,.62,0),.031);
+ }
+ rope.box(0x19354d,0,4.58,0,.029,8,.029);
+ rope.box(0xf6b43b,0,.58,0,.13,.19,.1);
+ const barrel=drum.mesh(),cargo=load.mesh(),cable=rope.mesh();
  const boxes=[];
  for(const far of [false,true])for(const sign of [-1,1]){
   const x=sign*3.48,z=far?-DIST+WALL:-WALL;
-  const unit=box.clone(),base=stem.clone(),sparks=rays.clone(),flash=fire.clone();
+  const unit=new T.Group(),base=stem.clone(),sparks=rays.clone(),flash=fire.clone();
+  const power=box.clone(),fuel=barrel.clone(),weight=cargo.clone(),wire=cable.clone();
+  unit.add(power,fuel,weight,wire);
   base.position.set(x,0,z);
   unit.position.set(x,.64,z);
   sparks.position.set(x,.64,z+.188);flash.position.copy(sparks.position);
   scene.add(base,unit,sparks,flash);
-  boxes.push({far,bit:sign<0?1:2,unit,sparks,flash});
+  boxes.push({far,bit:sign<0?1:2,unit,sparks,flash,base,power,fuel,weight,wire});
  }
  function reset(g){
   for(const b of boxes){
    b.missing=((b.far?g?.enemyCrates:g?.crates)||0)&b.bit;
+   const crane=g?.map===10,fuel=[7,8,11,12].includes(g?.map);
+   b.base.visible=!crane;b.power.visible=!crane&&!fuel;b.fuel.visible=fuel;
+   b.weight.visible=b.wire.visible=crane;
+   b.unit.position.y=hazardHeight(g?.map);b.unit.rotation.z=0;
    b.unit.visible=!b.missing;
    b.sparks.visible=b.flash.visible=false;b.age=1;
   }
@@ -388,8 +556,15 @@ function powerBoxes(scene,reduced){
     b.age=0;b.unit.visible=false;b.missing=absent;
     sound('crate',b.unit.position.x/6);
     if(reduced?.matches)b.age=1;
+    else if(b.weight.visible){b.wire.visible=false;b.unit.visible=true;b.age=-.49}
    }
    if(b.age>=.51)continue;
+   if(b.age<0){
+    const elapsed=.49+b.age;
+    b.unit.position.y=2.56-9*elapsed*elapsed;b.unit.rotation.z=.28*elapsed;
+    b.age+=Math.max(0,dt);continue;
+   }
+   b.unit.visible=false;
    const p=b.age/.51;
    b.sparks.visible=p<.72;
    b.sparks.scale.setScalar(.239+1.42*Math.sqrt(p));
@@ -442,7 +617,7 @@ export function createArena(target){
   rim.color.setHex(theme.rim);rim.intensity=map===1?1.65:.71;
   location=buildSet(map,DIST);
   const old=blocks;
-  blocks=barricades(location.group,theme);
+  blocks=barricades(location.group,theme,map);
   // An online reconnect may reapply the damage history before the first render.
   old.forEach((b,i)=>{blocks[i].obj.visible=b.obj.visible});
   debris.tint(theme);
@@ -498,21 +673,23 @@ export function createArena(target){
     resize(w,h);
    }
   }
-  loadMap(g.map);location.update(t);
+  loadMap(g.map);location.update(g.worldTime??t);
   if(currentMap>=5&&dt>0&&g.phase!=='end')motorSound(currentMap,zoom);
   me=dress(me,false,g.skin,g.weapon,g.paint);
   foe=dress(foe,true,g.enemySkin,g.enemyWeapon,g.enemyPaint);
   me.root.position.set(px,0,0);foe.root.position.set(ex,0,-DIST);
   me.root.rotation.y=Math.atan2(px-ex,DIST);
   foe.root.rotation.y=pi+Math.atan2(px-ex,DIST);
-  const flinch=Math.sin(pi*Math.min(1,(g.stun||0)/.32));
+  const pf=g.pFall||0,ef=g.eFall||0,hit=g.lastImpact||g.cine;
+  const flinch=ef?0:Math.sin(pi*Math.min(1,(g.stun||0)/.32));
   foe.root.rotation.x=.13*flinch;foe.root.rotation.z=.055*flinch;
-  me.root.visible=zoom<.43;
-  const wound=clamp((g.injured||0)/.48,0,1);
+  me.root.visible=zoom<.43||!!g.cine;
+  const wound=pf?0:clamp((g.injured||0)/.48,0,1);
   me.root.rotation.x=.113*Math.sin(pi*wound);
   me.root.rotation.z=-.062*Math.sin(pi*wound);
-  if(me.root.visible)me.update(t,g.shelter?1:pc,ps,g.recoil,g.pFall,g.pAim,wound);
-  foe.update(t+.7,ec,-es,g.eRecoil,g.eFall,g.eAim,clamp((g.stun||0)/.32,0,1));
+  const psign=(hit?.x??px)>px?-1:1, esign=(hit?.x??ex)>ex?1:-1;
+  if(me.root.visible)me.update(t,g.shelter?1:pc,ps,g.recoil,pf,g.pAim,wound,hit?.kind,psign);
+  foe.update(t+.7,ec,-es,g.eRecoil,ef,g.eAim,ef?0:clamp((g.stun||0)/.32,0,1),hit?.kind,esign);
   fakeShadow.visible=Number.isFinite(g.decoy)&&!g.cine;
   if(fakeShadow.visible){
    decoy=dress(decoy,true,g.enemySkin,g.enemyWeapon,g.enemyPaint);
@@ -522,9 +699,12 @@ export function createArena(target){
    fakeShadow.position.set(g.decoy,0,-DIST);
   }
   if(decoy)decoy.root.visible=fakeShadow.visible;
-  const pf=g.pFall||0,ef=g.eFall||0;
-  meShadow.position.set(px,0,.87*pf);foeShadow.position.set(ex,0,-DIST-.87*ef);
-  meShadow.scale.set(1-pf*.32,1,1+pf*2);foeShadow.scale.set(1-ef*.32,1,1+ef*2);
+  for(const [shadow,who,f,sign] of [[meShadow,me,pf,psign],[foeShadow,foe,ef,esign]]){
+   const down=T.MathUtils.smoothstep(f,.122,.657),a=who.root.rotation.y+sign*down*.134;
+   shadow.rotation.y=a;
+   shadow.position.set(who.root.position.x+.82*down*Math.sin(a),0,who.root.position.z+.82*down*Math.cos(a));
+   shadow.scale.set(1-.11*down,1,1+down*1.79);
+  }
   if(!movie.move(camera,g)){
    const portrait=w<h;
    const x=mix(portrait?px*1.13+.27:px*.91+.69,px*.27,zoom),y=mix(2.68,1.98,zoom);

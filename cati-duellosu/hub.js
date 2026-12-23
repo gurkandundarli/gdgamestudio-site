@@ -11,7 +11,7 @@ const faces=[t('Kaptan','Captain'),'Neon',t('Serap','Mirage'),t('İzci','Scout')
 const paints=[t('Fildişi','Ivory'),t('Mavi akım','Blue Current'),t('Kor','Ember'),t('Siyah altın','Black Gold')];
 const prices={skin:[0,100,150,150,220,350],paint:[0,75,125,200]};
 const swatches={skin:['#3f5676','#9549f8','#ffdf90','#86b946','#d8ecf8','#433650'],paint:['#f4f4e7','#00faec','#d42735','#ffb128']};
-const sky=[t('Boğaz • Gündüz','Strait • Day'),t('Neon • Yağmur','Neon • Rain'),t('Çöl • Gün batımı','Desert • Dusk'),t('Kanallar • Öğle','Canals • Noon'),t('Zirve • Kar','Peak • Snow'),t('Trenin hızını izle','Track the train'),t('Sallanmayı takip et','Watch the sway'),t('Dalga ritmini izle','Time the waves'),t('Araçlara dikkat','Watch the trucks')];
+const sky=[t('Boğaz • Gündüz','Strait • Day'),t('Neon • Yağmur','Neon • Rain'),t('Çöl • Gün batımı','Desert • Dusk'),t('Kanallar • Öğle','Canals • Noon'),t('Zirve • Kar','Peak • Snow'),t('Trenin hızını izle','Track the train'),t('Sallanmayı takip et','Watch the sway'),t('Dalga ritmini izle','Time the waves'),t('Araçlara dikkat','Watch the trucks'),t('Buzul hattı','Glacier run'),t('Gün batımı','Golden hour'),t('Bulutların üstünde','Above the clouds'),t('Açık deniz','Offshore')];
 const titles={season:t('SEZON','SEASON'),gear:t('CEPHANELİK','ARMORY'),shop:t('MAĞAZA','SHOP'),profile:t('PROFİL','PROFILE'),board:t('LİDERLER','LEADERS'),ranked:t('LİG MAÇI','RANKED MATCH'),cup:t('TURNUVA','TOURNAMENT')};
 const errors={invalid:t('Takma adı, iki harfli ülke kodunu veya katılım kodunu kontrol et.','Check the nickname, two-letter country code or entry code.'),unauthorized:t('Bu profil artık geçerli değil.','This profile is no longer valid.'),not_found:t('Turnuva bulunamadı. Kodu kontrol et.','Tournament not found. Check the code.'),full:t('Bu turnuva dolu veya başlamış.','This tournament is full or has started.'),active:t('Devam eden bir maçın veya turnuvan var. Profilinden geri dön.','You have an active match or tournament. Return from your profile.'),expired:t('Bu turnuva kapandı veya bekleme süresi doldu.','This tournament has closed or timed out.'),busy:t('Sunucu meşgul. Tekrar dene.','Server busy. Try again.')};
 const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -140,7 +140,10 @@ export function createHub({beep,enter}){
   }finally{clearTimeout(timer)}
  }
  function getAccount(){
-  if(!account)account=request('profile').finally(()=>account=null);
+  if(!account)account=request('profile').catch(e=>{
+   if(e.message==='unauthorized'&&!db.profile)return request('profile');
+   throw e;
+  }).finally(()=>account=null);
   return account;
  }
  function profile(r){
@@ -286,5 +289,9 @@ export function createHub({beep,enter}){
    close();
   }
  }
- return {loadout,earn,open,xp:()=>earnedXP,account:async()=>(await getAccount()).profile,afterCup(){open('cup',true)}};
+ return {loadout,earn,open,
+  configure(role,night){db.kit=kit({...db.kit,role,night});save()},
+  player:()=>db.profile?.name||'',
+  prize(entry){if(!entry || db.prizes?.includes(entry.week))return;db.prizes=[...(db.prizes||[]),entry.week];db.coins+=entry.gold;save()},
+  xp:()=>earnedXP,account:async()=>(await getAccount()).profile,afterCup(){open('cup',true)}};
 }

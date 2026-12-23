@@ -1,0 +1,215 @@
+import {floodlights} from './night.js';
+import {t} from './i18n.js';
+
+const duration=2720;
+const clamp=n=>Math.max(0,Math.min(1,n));
+
+// Replay only the final exchange. Never send an input, mutate match state,
+// resimulate hit detection, or award another result while seeking.
+export function replayFrame(state,progress,angle=0){
+ const p=clamp(progress),hit=state.lastImpact,fall=clamp((p-.46)/.54);
+ // On the winning client the regular cinematic starts at age zero.
+ // The losing client plays only the reaction, so align that instant with impact.
+ const elapsed=state.cine?p*duration/1000:(p-.46)*duration/1000;
+ const offset=elapsed-(state.age||0);
+ return {...state,phase:'end',zoom:0,shake:0,injured:0,stun:0,recoil:0,eRecoil:0,
+  t:state.t+offset,worldTime:(state.worldTime??state.t)+offset,
+  cine:{...hit,p,angle},pFall:hit.mine===false?fall:0,eFall:hit.mine===false?0:fall};
+}
+
+export function createReplay(){
+ const stats=document.querySelector?.('#stats');
+ if(!stats?.insertAdjacentElement)return {offer(){},close(){}};
+ const opener=document.createElement('button');
+ opener.id='watchFinal';opener.hidden=true;opener.type='button';
+ opener.textContent=t('▶  SON ATIŞI İZLE','▶  WATCH FINAL SHOT');
+ stats.insertAdjacentElement('afterend',opener);
+ const panel=document.createElement('dialog');
+ panel.id='film25';panel.setAttribute('aria-labelledby','film25Title');
+ const angles=[t('Mermi','Bullet'),t('Yan açı','Side'),t('Yukarıdan','Overhead')];
+ const labels={play:t('Oynat','Play'),pause:t('Duraklat','Pause'),export:t('Klip oluştur','Create clip'),
+  still:t('Kareyi kaydet','Save frame'),wait:t('Kaydediliyor…','Recording…')};
+ panel.innerHTML=`
+ <div class="film25Bar"><strong id="film25Title">${t('SON ATIŞ','FINAL SHOT')}</strong>
+ <small id="film25Kind"></small>
+ <button type="button" id="film25Close" aria-label="${t('Kapat','Close')}">×</button></div>
+ <canvas aria-label="${t('Son atışın üç boyutlu tekrarı','3D replay of the final shot')}"></canvas>
+ <div class="film25Bar film25Scrub">
+ <button type="button" id="film25Play"></button>
+ <input type="range" min="0" max="1000" step="1" value="0" aria-label="${t('Sahneyi sar','Seek through replay')}">
+ <button type="button" id="film25Rate"></button>
+ </div>
+ <div class="film25Bar film25Bottom">
+ <div class="film25Cams" role="group" aria-label="${t('Kamera','Camera')}">
+ ${angles.map((str,i)=>`<button type="button" data-view="${i}">${str}</button>`).join('')}
+ </div>
+ <div class="film25Actions"><button type="button" id="film25Export"></button>
+ <a hidden>${t('İndir','Download')}</a>
+ <button type="button" id="film25Share" hidden>${t('Paylaş','Share')}</button></div></div>
+ <div role="status"></div>`;
+ document.body.append(panel);
+ const get=q=>panel.querySelector(q),canvas=get('canvas');
+ const closeBtn=get('#film25Close'),play=get('#film25Play'),rate=get('#film25Rate');
+ const slider=get('input'),views=[...panel.querySelectorAll('[data-view]')];
+ const prepare=get('#film25Export'),share=get('#film25Share'),download=get('a'),info=get('[role=status]');
+ const canRecord=!!(canvas.captureStream&&globalThis.MediaRecorder);
+ const rates=[1,.5,.25];
+ let game,arena,sky,ctx,frame=0,playing=false,p=0,angle=0,speed=1,then=0;
+ let capture=null,generation=0,url,file,preview=null;
+ function resetFile(){
+  generation++;
+  if(url)URL.revokeObjectURL(url);
+  url=file=null;
+  download.hidden=share.hidden=true;
+  download.removeAttribute('href');
+  prepare.hidden=false;info.textContent='';
+ }
+ function mark(){
+  play.textContent=playing?'Ⅱ':p>=1?'↻':'▶';
+  play.setAttribute('aria-label',playing?labels.pause:labels.play);
+  rate.textContent=speed+'×';
+  rate.setAttribute('aria-label',t('Oynatma hızı ','Playback speed ')+rate.textContent);
+  views.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===angle?'true':'false'));
+  prepare.textContent=capture?labels.wait:canRecord?labels.export:labels.still;
+  for(const el of [play,slider,rate,...views,prepare])el.disabled=!!capture;
+ }
+ function draw(){
+  const current=replayFrame(preview,p,angle);
+  arena.render(current,0);
+  const w=canvas.width,h=canvas.height;
+  ctx.fillStyle='#82bdff';ctx.fillRect(0,0,w,h);
+  if(sky?.complete&&sky.naturalWidth){
+   const s=Math.max(w/sky.naturalWidth,h/sky.naturalHeight);
+   ctx.drawImage(sky,(w-sky.naturalWidth*s)/2,(h-sky.naturalHeight*s)/2,sky.naturalWidth*s,sky.naturalHeight*s);
+  }
+  // WebGL uses preserveDrawingBuffer:false, so copy within the same frame.
+  const src=arena.canvas,k=Math.min(w/src.width,h/src.height);
+  ctx.drawImage(src,(w-src.width*k)/2,(h-src.height*k)/2,src.width*k,src.height*k);
+  if(current.night)floodlights(ctx,w,h,current,current.worldTime*1000,true);
+  const size=Math.max(12,Math.round(Math.min(w,h)*.033));
+  ctx.save();ctx.font='900 '+size+'px "Barlow Condensed",sans-serif';
+  ctx.shadowBlur=4;ctx.shadowColor='#081c36';ctx.fillStyle='#fff';
+  ctx.fillText('SCOPE RIVALS',size*.79,h-size*.75);ctx.restore();
+  slider.value=Math.round(p*1000);
+ }
+ function tick(now){
+  frame=0;
+  if(!playing)return;
+  p=clamp(p+Math.min(125,Math.max(0,now-then))*speed/duration);then=now;draw();
+  if(p<1)frame=requestAnimationFrame(tick);
+  else{
+   pause();
+   if(capture&&capture.recorder.state==='recording')capture.recorder.stop();
+  }
+ }
+ function pause(){
+  playing=false;cancelAnimationFrame(frame);frame=0;mark();
+ }
+ function run(){
+  if(p>=1)p=0;
+  playing=true;then=performance.now();mark();draw();
+  cancelAnimationFrame(frame);frame=requestAnimationFrame(tick);
+ }
+ function show(){
+  if(!preview||panel.open)return;
+  const src=arena.canvas,scale=Math.min(1,1280/Math.max(src.width,src.height));
+  canvas.width=Math.max(2,2*Math.round(src.width*scale/2));
+  canvas.height=Math.max(2,2*Math.round(src.height*scale/2));
+  ctx=canvas.getContext('2d',{alpha:false});
+  if(!ctx)return;
+  resetFile();p=0;angle=0;speed=1;
+  get('#film25Kind').textContent=preview.lastImpact.kind==='head'?t('KAFA VURUŞU','HEADSHOT'):
+   preview.lastImpact.kind==='blast'?t('PATLAMA','BLAST'):t('GÖVDE','BODY HIT');
+  if(typeof panel.showModal==='function')panel.showModal();else panel.setAttribute('open','');
+  closeBtn.focus({preventScroll:true});run();
+ }
+ function release(job){
+  if(!job||job.released)return;
+  job.released=true;
+  if(capture===job)capture=null;
+  for(const track of job.stream.getTracks())track.stop();
+ }
+ function close(){
+  const wasOpen=panel.open;
+  pause();resetFile();
+  const job=capture;
+  if(job){
+   if(job.recorder.state==='recording')job.recorder.stop();
+   release(job);
+  }
+  if(!wasOpen)return;
+  if(typeof panel.close==='function')panel.close();else panel.removeAttribute('open');
+  if(game)arena.render(game,0);
+  opener.focus({preventScroll:true});
+ }
+ function ready(blob,id){
+  if(id!==generation)return;
+  if(!blob?.size){info.textContent=t('Kayıt yapılamadı.','Capture failed.');return}
+  const type=blob.type||'video/webm',ext=type.includes('png')?'png':type.includes('mp4')?'mp4':'webm';
+  const name='scope-rivals-'+Date.now()+'.'+ext;
+  url=URL.createObjectURL(blob);download.href=url;download.download=name;
+  download.hidden=false;prepare.hidden=true;
+  try{
+   file=new File([blob],name,{type:type.split(';')[0]});
+   share.hidden=!(navigator.share&&navigator.canShare?.({files:[file]}));
+  }catch{share.hidden=true}
+  info.textContent=ext==='png'?t('Kare hazır.','Frame ready.'):t('Klip hazır.','Clip ready.');
+ }
+ function still(id){
+  if(id!==generation)return;
+  try{canvas.toBlob(blob=>ready(blob,id),'image/png')}catch{ready(null,id)}
+ }
+ function record(){
+  pause();resetFile();
+  const id=generation;
+  if(!canRecord){still(id);return}
+  let stream;
+  try{
+   stream=canvas.captureStream(30);
+   const mimeType=['video/mp4;codecs=avc1.42E01E','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4']
+     .find(m=>MediaRecorder.isTypeSupported?.(m));
+   const recorder=new MediaRecorder(stream,mimeType?{mimeType}:{});
+   const chunks=[];
+   const job=capture={stream,recorder};
+   recorder.ondataavailable=e=>{if(id===generation&&e.data.size)chunks.push(e.data)};
+   recorder.onstop=()=>{
+    release(job);
+    if(id!==generation)return;
+    mark();
+    if(chunks.length)ready(new Blob(chunks,{type:recorder.mimeType||chunks[0].type}),id);
+    else still(id);
+   };
+   recorder.onerror=()=>{
+    release(job);
+    if(id!==generation)return;
+    recorder.onstop=null;pause();still(id);
+   };
+   p=0;draw();recorder.start();run();
+  }catch{
+   if(stream)for(const track of stream.getTracks())track.stop();
+   capture=null;pause();still(id);
+  }
+ }
+ share.onclick=async()=>{
+  if(!file)return;
+  try{await navigator.share({files:[file],title:'Scope Rivals'})}
+  catch(e){if(e.name!=='AbortError')info.textContent=t('Dosyayı indirip paylaşabilirsin.','Download the file to share it.')}
+ };
+ prepare.onclick=record;
+ slider.oninput=()=>{pause();p=Number(slider.value)/1000;if(!canRecord)resetFile();draw();mark()};
+ play.onclick=()=>{if(playing)pause();else{if(!canRecord)resetFile();run()}};
+ rate.onclick=()=>{resetFile();speed=rates[(rates.indexOf(speed)+1)%rates.length];mark()};
+ views.forEach((btn,i)=>btn.onclick=()=>{
+  resetFile();angle=i;
+  if(p>=1)run();else{mark();draw()}
+ });
+ opener.onclick=show;closeBtn.onclick=close;
+ panel.oncancel=e=>{e.preventDefault();close()};
+ panel.onkeydown=e=>e.stopPropagation();
+ return {close,offer(state,scene,panorama){
+  close();game=state;arena=scene;sky=panorama;
+  const impact=state?.lastImpact;
+  preview=impact&&Number.isFinite(impact.y)?{...state,lastImpact:{...impact}}:null;
+  opener.hidden=!preview;
+ }};
+}

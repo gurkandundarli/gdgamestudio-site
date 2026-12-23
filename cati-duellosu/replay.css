@@ -1,0 +1,31 @@
+#watchFinal{display:flex;gap:.35em;margin:12px auto 0;padding:9px 19px;color:var(--teal);font-size:1.13rem;border:1px solid #48f6e376;border-radius:12px;background:#0a263f}
+#film25{position:fixed;inset:0;margin:auto;border:2px solid #426481;border-radius:18px;background:#0c2037;color:#fff;box-shadow:0 14px 70px #020a20aa;padding:10px 14px 14px;width:min(95vw,900px);max-width:none;max-height:96dvh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+#film25::backdrop{background:#030b1ee6}
+#film25 canvas{display:block;height:auto;width:100%;max-height:calc(94dvh - 190px);min-height:120px;object-fit:contain;background:#06162a;border-radius:10px}
+.film25Bar,.film25Cams,.film25Actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#film25Title{font:900 1.6rem/1 var(--head);letter-spacing:.02em}
+#film25Kind{font:900 1rem/1 var(--head);color:var(--teal);margin-left:6px}
+#film25 button,#film25 a{font:900 1.03rem/1 var(--head);background:#203d5d;border-radius:8px;min-width:40px;padding:9px 13px;min-height:40px;text-decoration:none;touch-action:manipulation;white-space:nowrap}
+#film25Close{margin-left:auto;font-size:1.45rem!important}
+#film25 .film25Bar:first-child{padding:0 0 9px}
+#film25 .film25Scrub{margin:8px 0;flex-wrap:nowrap}
+#film25Play,#film25Rate{width:55px}
+#film25 input{accent-color:var(--teal);min-width:0;flex:1 1 100%;height:39px;cursor:pointer;touch-action:none}
+#film25 .film25Bottom{justify-content:space-between}
+#film25 [aria-pressed=true]{background:var(--teal);color:var(--ink)}
+#film25 .film25Actions>*{background:var(--yellow);color:var(--ink)}
+#film25 a{display:inline-flex;align-items:center}
+#film25 [role=status]:not(:empty){margin:7px 0 0;color:var(--teal);font-size:.95rem;text-align:right}
+@media(max-width:520px){
+ #film25{padding:9px}
+ #film25 canvas{max-height:calc(94dvh - 248px)}
+ #film25 .film25Cams,#film25 .film25Actions{width:100%}
+ #film25 .film25Bottom>* >*{flex:auto}
+}
+@media(max-height:470px) and (min-width:521px){
+ #film25{padding:5px 10px;max-height:98dvh}
+ #film25 button,#film25 a{padding:5px 11px;min-height:33px}
+ #film25 .film25Bar:first-child{padding-bottom:4px}
+ #film25 canvas{max-height:calc(98dvh - 151px)}
+ #film25 .film25Scrub{margin:1px 0}
+}

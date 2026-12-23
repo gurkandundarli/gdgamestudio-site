@@ -155,6 +155,19 @@ function play(name, impactPan) {
       tone(t + (heavy ? .158 : .084), ring, ring * .96, .24, .047, 'sine', pan - direction*.25);
       break;
     }
+    case 'drop': {
+      const pan=Math.max(-.84,Math.min(.84,impactPan));
+      // Metal makes two brief contacts before the shoulder settles.
+      for(const [delay,v] of [[0,1],[.142,.46],[.225,.22]]){
+        air(delay,5200,1050,.09,.27*v,pan,1.22);
+        tone(delay,792*pitch,527,.16,.078*v,'triangle',pan);
+        tone(delay+.006,1807*pitch,1771,.18,.031*v,'sine',pan);
+      }
+      tone(.148,104,38,.295,.26,'sine',pan*.8);
+      air(.118,350,93,.36,.39,pan,.93,.044);
+      air(.186,1200,274,.28,.21,pan*.83,1,.019);
+      break;
+    }
     case 'hit':
     case 'head':
       // Weight on contact before the short confirmation chime.
@@ -214,13 +227,13 @@ export function sound(name, impactPan = 0) {
 // home, tab suspension). No background timer and no permanent oscillator.
 let motorAt=0, motorBus, lastMotor;
 export function motorSound(map,zoom){
-  if(!bus||ctx?.state!=='running'||map<5||map>8)return;
+  if(!bus||ctx?.state!=='running'||map<5||map>12)return;
   const now=ctx.currentTime;
   if(now<motorAt&&motorBus===bus&&map===lastMotor)return;
   try{
     motorAt=now+.47;lastMotor=map;motorBus=bus;
     const [rpm,cutoff,pulse,gain]=[
-      [73,580,5.5,.069], [54,256,11,.083], [96,1400,3,.072], [67,350,7,.059]
+      [73,580,5.5,.069], [54,256,11,.083], [96,1400,3,.072], [67,350,7,.059], [106,760,3.2,.05], [57,420,2.5,.04], [136,1260,13,.075], [47,650,1.2,.044]
     ][map-5];
     const bed=ctx.createGain(),engine=ctx.createOscillator(),wind=ctx.createBufferSource();
     const filter=ctx.createBiquadFilter(),level=ctx.createGain();

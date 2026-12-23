@@ -317,14 +317,12 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0) {
     tube(gun,metal,0,.213,-.368,.035,.035,.055);
     tube(gun,rail,0,.217,-.368,.037,.037,.01);
   }
-  for(const s of sides) {
-    const z=s>0?-.248:-.49;
-    ball(gun,rubber,.021*s,-.078,z,.097,.092,.103);
-    box(gun,lead,.076*s,-.065,z,.032,.068,.103);
-    for(let i=0;i<3;i++) box(gun,ink,-.036*s,-.058,z+.033*(i-1),.062,.059,.027);
-  }
-
   const limbs=sides.map(s=>{
+    // Separate hand joints allow the grip to break independently on either side.
+    const hand=joint(actor,'glove');
+    ball(hand,rubber,0,0,0,.097,.092,.103);
+    box(hand,lead,.055*s,.013,0,.032,.068,.103);
+    for(let i=0;i<3;i++)box(hand,ink,-.057*s,.02,.033*(i-1),.062,.059,.027);
     const upper=joint(actor,'sleeve'), lower=joint(actor,'forearm');
     const thigh=joint(actor,'thigh'), shin=joint(actor,'shin'), boot=joint(actor,'boot');
     shell(upper,cloth,[[-.339,.079,.078],[-.226,.095,.092],[-.093,.112,.115],[.03,.105,.099],[.085,.068,.058]]);
@@ -353,15 +351,17 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0) {
     shell(boot,ink,[[-.105,.115,.194,-.041],[-.055,.118,.197,-.041],[-.011,.109,.176,-.036],[.099,.094,.098,.002]]);
     shell(boot,lead,[[-.091,.119,.201,-.041],[-.066,.12,.202,-.041]]);
     box(boot,accent,0,-.022,.124,.094,.036,.026);
-    return {s,upper,lower,thigh,shin,boot};
+    return {s,hand,upper,lower,thigh,shin,boot};
   });
 
+  const points=new Map();
   for(const [group,{v,c}] of cache) {
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(v,3));
     geo.setAttribute('color',new T.Float32BufferAttribute(c,3));
     geo.computeVertexNormals();
     const mesh=new T.Mesh(geo,material);
+    points.set(group,geo.attributes.position.array);
     mesh.castShadow=true;
     group.add(mesh);
   }
@@ -401,9 +401,32 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0) {
     pole.addScaledVector(axis,-axis.dot(pole)).normalize();
     bend.lerpVectors(start,end,.5).addScaledVector(pole,Math.sqrt(Math.max(0,length*length-half*half)));
   }
-  function update(t=0,crouch=0,stride=0,kick=0,fall=0,aim=0,hit=0) {
-    // Unfold a kneeling stance and let the arms drop during the fall.
-    const settle=fall*fall*(3-2*fall),shock=Math.sin(pi*fall),drop=fall*1.59;
+  // Support plane of a baked joint. Only used for contacts in the finale.
+  // Measuring along the actual world up axis also handles rolled gear and hats.
+  const composed=new T.Matrix4(),invTorso=new T.Matrix4(),vtx=new V();
+  function bottom(joint,parent){
+    joint.updateMatrix();
+    const e=(parent?composed.multiplyMatrices(parent,joint.matrix):joint.matrix).elements;
+    const a=points.get(joint);
+    let low=Infinity;
+    for(let i=0;i<a.length;i+=3)low=Math.min(low,a[i]*e[1]+a[i+1]*e[5]+a[i+2]*e[9]);
+    return low+e[13];
+  }
+  const smooth=T.MathUtils.smoothstep;
+  const hop=(t,a,b)=>t<=a||t>=b?0:4*(t-a)*(b-t)/((b-a)**2);
+  const resting=new T.Quaternion(),rest=new T.Euler(),wrist=new V();
+  function update(t=0,crouch=0,stride=0,kick=0,fall=0,aim=0,hit=0,kind='body',side=1) {
+    // Authored impulses followed by two-link contact solves. Absolute time
+    // makes a reverse seek reproduce the same boot placement and weapon bounce.
+    const f=T.MathUtils.clamp(fall,0,1), skull=kind==='head',blast=kind==='blast';
+    const hitPulse=hop(f,0,skull?.149:.205), slack=smooth(f,.035,.29);
+    const buckle=smooth(f,.077,.505), tip=smooth(f,.166,.659);
+    const roll=smooth(f,.5,.845);
+    const bounce=hop(f,.646,.779)+.23*hop(f,.779,.85);
+    const bodyImpact=hop(f,.471,.617);
+    const release=smooth(f,.089,.58), clothFall=smooth(f,.36,.91);
+    hit*=1-smooth(f,0,.105);
+    kick*=1-smooth(f,0,.104);
     const travel=1-Math.sqrt(Math.min(1,Math.max(0,kick)));
     corona.visible=kick>.48;corona.rotation.z=3*travel;
     corona.scale.setScalar(kick);
@@ -415,66 +438,124 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0) {
     casing.position.set(.071+.537*travel,.033+.949*travel-1.54*travel*travel,-.341+.265*travel);
     casing.rotation.set(13*travel,3*travel,17*travel);
     kick*=mass;
-    aim*=1-settle;
-    stride*=1-settle;
-    crouch*=1-settle;
+    stride*=1-smooth(f,0,.203);
     const speed=Math.abs(stride), phase=t*11, breath=Math.sin(t*3.1)*.006;
     const hip=.885-.68*crouch+.034*crouch*crouch+breath-.019*speed*Math.abs(Math.sin(phase));
-    const z=.026+.131*crouch+.042*kick;
-    actor.position.y=.366*settle+.031*shock;
-    actor.rotation.set(drop,.116*shock,fall*.071-.102*shock);
-    torso.position.set(.019*stride+.052*shock,hip-.069*shock,z);
-    torso.rotation.set(-.055-.181*crouch+.088*kick+.108*stagger+.135*settle+.179*shock,-.05-.178*aim-.227*shock,-.116*stride+.119*shock,'YXZ');
-    head.position.x=.058*aim;
-    head.rotation.set(.053+.148*crouch+.027*kick+.246*shock,.063+.18*aim+.095*(1-aim)*(1-settle)*Math.sin(t*1.7)-.32*settle,-.062*aim-.13*shock);
-    gun.position.set(mix(.334,.142,aim)+stride*.074,hip+mix(.189,.496,aim)+.015*kick-.111*settle+.061*shock,-.179+.073*aim-.038*crouch+.109*kick-.071*settle);
-    gun.rotation.set((.436-.319*crouch)*(1-aim)+.134*kick+.013*stride-.53*settle+.247*shock,.942*(1-aim)+.843*settle,-.055*(1-aim)-.279*settle-.264*stagger,'YXZ');
-    torso.updateMatrix();
+    const startZ=.026+.131*crouch+.042*kick;
+    const sink=1-(1-buckle)**.68;
+    const altitude=mix(hip,.203,sink)+.052*bodyImpact+(blast?.123:.028)*hitPulse;
+    const lean0=-.055-.181*crouch+.088*kick+.108*stagger;
+    const lean=mix(lean0,1.649,tip)+(skull?.104:blast?.325:.23)*hitPulse
+      -(skull?.052:.242)*hop(f,.117,.423)-.108*bounce;
+    const slide=mix(startZ,.649+.06*side,smooth(f,.062,.619))+(blast?.14:.057)*hitPulse+.054*roll;
+    torso.position.set(.019*stride+side*(.131*buckle+.027*hitPulse),altitude,slide);
+    torso.rotation.set(lean,
+      mix(-.05-.178*aim,side*.215,slack)+side*(.181*hitPulse-.173*roll),
+      -.116*stride+side*(.084*hitPulse+.205*slack-.256*roll),'YXZ');
+    head.position.set(.058*aim*(1-slack),.805,-.044);
+    const neck=hop(f,.589,.726);
+    head.rotation.set(mix(.053+.148*crouch+.027*kick,.034,slack)
+      +(skull?.42:-.123)*hitPulse-.257*hop(f,.107,.385)+.184*neck-.091*bounce,
+      mix(.063+.18*aim+.095*(1-aim)*Math.sin(t*1.7),side*(.094+.459*roll),slack)
+      +side*(skull?.28:.072)*hitPulse,-.062*aim*(1-slack)-side*(.14*slack+.111*neck));
+    if(f>0){
+      // Hips land first. The pack then takes the weight, followed by the
+      // shoulder and the back of the head, with a smaller trailing recoil.
+      torso.position.y+=Math.max(0,.022-bottom(torso));
+      torso.updateMatrix();
+      invTorso.copy(torso.matrix).invert();
+      const clearance=bottom(head,torso.matrix);
+      const dy=Math.max(.022-clearance, Math.min(.07,.022-clearance)*roll)+.046*hop(f,.699,.816);
+      head.position.y+=dy*invTorso.elements[5];
+      head.position.z+=dy*invTorso.elements[6];
+      head.position.x+=dy*invTorso.elements[4];
+    }else torso.updateMatrix();
+    const gunX=mix(.334,.142,aim)+stride*.074;
+    const gunY=hip+mix(.189,.496,aim)+.015*kick;
+    const gunZ=-.179+.073*aim-.038*crouch+.109*kick;
+    // A low crouch releases nearer the deck. Roll the rifle onto its side,
+    // letting the muzzle touch first and the stock skip twice.
+    const land=.132+Math.sqrt(Math.max(.08,gunY-.094)/6.7);
+    const free=Math.max(0,f-.132),tilt=smooth(f,.101,land+.087);
+    const skip=hop(f,land,land+.126)+.24*hop(f,land+.126,land+.205);
+    const restY=.088+.073*skip;
+    gun.position.set(mix(gunX,.786,release)+.111*smooth(f,land,land+.228),
+      mix(Math.max(restY,gunY-6.7*free*free),restY,smooth(f,land-.02,land+.04))+.058*hitPulse,
+      mix(gunZ,-.628,release)-.062*smooth(f,land,land+.175));
+    gun.rotation.set(
+      mix((.436-.319*crouch)*(1-aim)+.134*kick+.013*stride,0,tilt)+.137*hitPulse-.177*hop(f,.145,land+.075)+.065*skip,
+      mix(.942*(1-aim),1.49,smooth(f,.078,land+.01))+.099*smooth(f,land,land+.173),
+      mix(-.055*(1-aim)-.264*stagger,-1.557,tilt)+.162*skip,'YXZ');
+    if(f>0)gun.position.y+=Math.max(0,.022-bottom(gun));
     gun.updateMatrix();
-    for(const {s,upper,lower,thigh,shin,boot} of limbs) {
+    for(const {s,hand,upper,lower,thigh,shin,boot} of limbs) {
       const step=Math.sin(phase)*s;
+      const loose=smooth(f,s>0?.141:.086,s>0?.574:.502);
+      const open=smooth(f,.242,s===side?.681:.816);
+      const fling=hop(f,.144,s===side?.581:.645);
+      const handHop=s===side?hop(f,.671,.783):hop(f,.768,.912);
       start.set(s*.275,.441,0).applyMatrix4(torso.matrix);
-      end.set(s*.055,-.087,s>0?-.246:-.49).applyMatrix4(gun.matrix);
-      pole.set(s*(s>0?1.11:.33),-1,.44);
+      end.set(s*.021,-.078,s>0?-.248:-.49).applyMatrix4(gun.matrix);
+      hand.quaternion.copy(gun.quaternion);
+      if(f>0){
+        wrist.set(start.x+s*(.21+.267*open),mix(start.y-.505+.212*fling,.117,open)+.068*handHop,
+          start.z-.27-.208*fling+open*(s===side?.338:-.057));
+        end.lerp(wrist,loose);
+        // Bound the wrist to the reachable sphere once the grip opens.
+        direction.subVectors(end,start);
+        if(direction.lengthSq()>.655**2)end.lerp(direction.setLength(.655).add(start),loose);
+        end.y=Math.max(end.y,.119);
+        resting.setFromEuler(rest.set(-.32+fling,s*.42,-1.26*s+.33*handHop));
+        hand.quaternion.slerp(resting,loose);
+      }
+      hand.position.copy(end);
+      pole.set(s*mix(s>0?1.11:.33,.231,loose),-1,.44+.551*loose);
       solve(.329);
+      if(f>0)bend.y=Math.max(.135,bend.y);
       link(upper,start,bend,.33);
       link(lower,bend,end,.33);
       start.set(.117*s,-.006,0).applyMatrix4(torso.matrix);
-      end.set((.238+.065*crouch)*s+.142*step*stride,.105+.097*speed*Math.max(0,s*Math.cos(phase)),.125*s+(s>0?.302:-.083)*crouch);
-      // Keep the trailing heel in contact during the initial stagger.
-      if(fall>0){
-        const heel=(actor.position.y+.098*Math.cos(drop)-.105)/Math.max(.08,Math.sin(drop));
-        end.z=mix(end.z,s>0?heel:.138-.125*shock,T.MathUtils.smoothstep(fall,0,.42));
+      const sweep=smooth(f,s>0?.249:.323,s>0?.72:.819);
+      const ankle=hop(f,s>0?.242:.361,s>0?.631:.734);
+      end.set(mix((.238+.065*crouch)*s+.142*step*stride,side*.098+s*(s===side?.424:.333),sweep),
+        .105+.097*speed*Math.max(0,s*Math.cos(phase))+.094*ankle,
+        mix(.125*s+(s>0?.302:-.083)*crouch,s===side?.068:-.104,sweep));
+      boot.position.copy(end);
+      boot.rotation.set(.251*speed*Math.max(0,s*Math.cos(phase))+.682*sweep+.12*ankle,
+        -s*(.22+crouch*.128+.388*sweep),-.109*stride*step+s*.65*sweep,'YXZ');
+      if(f>0){
+        boot.position.y+=Math.max(0,.022-bottom(boot));
+        end.copy(boot.position);
       }
-      end.y+=settle*(s>0?-.019:.113);
-      end.x+=settle*s*.13;
-      pole.set(.496*s,s>0?-.167:.185,-1);
+      pole.set(s*(.496+.314*roll),mix(s>0?-.167:.185,1,buckle),-1+.559*roll);
       solve(.411);
       if(s>0) {
-        const w=crouch*crouch;
+        const w=crouch*crouch*(1-smooth(f,.11,.53));
         bend.x=mix(bend.x,.301,w);
         bend.y=mix(bend.y,.161,w);
         bend.z=mix(bend.z,-.039,w);
       }
+      if(f>0)bend.y=Math.max(.181,bend.y);
       link(thigh,start,bend,.411);
       link(shin,bend,end,.411);
-      boot.position.copy(end);
-      boot.rotation.y=-s*(.22+crouch*.128+.209*fall);
-      boot.rotation.x=shock*(s>0?-.69:.42)+speed*Math.max(0,s*Math.cos(phase))*.251;
-      boot.rotation.z=-.109*stride*step;
     }
     for(let j=0;j<2;j++) {
       const {geometry,pos}=tails[j];
       const reach=.685-.193*j;
       for(let i=0;i<9;i++) {
-        const u=i/8, wave=t*4.6-u*7+j;
+        const u=i/8, wave=t*4.6-u*7+j, wind=1-clothFall;
         const width=(j?.051:.079)*(1-.31*u);
         for(let k=0;k<3;k++){
           const v=k-1;
-          pos.setXYZ(3*i+k,
-            -.104-u*(reach+.095*stride)+v*u*.045,
-            .565-u*(.138+j*.245-.14*speed)+u*(.071*Math.sin(wave)+.025*Math.cos(t*7+u*3))+v*width,
-            .212+u*.033*settle+(1-settle)*(u*(.366+.171*j)+.086*Math.sin(u*pi*1.3)+v*.018*Math.cos(wave)+(k===1?.014:0)));
+          vtx.set(-.104-u*(reach+.095*stride)+v*u*.045,
+            .565-u*(.138+j*.245-.14*speed)+wind*u*(.071*Math.sin(wave)+.025*Math.cos(t*7+u*3))+v*width,
+            .212+u*(.366+.171*j)+.086*Math.sin(u*pi*1.3)+v*.018*Math.cos(wave)*wind+(k===1?.014:0));
+          if(f>0){
+            vtx.applyMatrix4(torso.matrix);
+            vtx.y=Math.max(.027,mix(vtx.y,.028+.011*j+.007*Math.sin(7*u),clothFall*smooth(u,0,.62)));
+            vtx.applyMatrix4(invTorso);
+          }
+          pos.setXYZ(3*i+k,vtx.x,vtx.y,vtx.z);
         }
       }
       pos.needsUpdate=true;
@@ -485,7 +566,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0) {
   function dispose(){
     root.traverse(part=>{ if(part.isMesh)part.geometry.dispose() });
     flare.material.dispose();flameColor.dispose();casing.material.dispose();
-    material.dispose();
+    points.clear();material.dispose();
     clothMaterial.dispose();
   }
   return {root,update,muzzle,dispose};

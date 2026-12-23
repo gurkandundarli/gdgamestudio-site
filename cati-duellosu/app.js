@@ -1,6 +1,10 @@
+import {createReplay} from './replay.js';
+import {worldMotion} from './vehicles.js';
+import {floodlights,nightScope} from './night.js';
+import {createOps} from './operations.js';
 import {createImpacts} from './impacts.js';
 import {createHub} from './hub.js';
-import {weapons,kit,skyline,hitResult,skillFlags,nextDash,supplyBox} from './rules.js';
+import {weapons,kit,skyline,hitResult,skillFlags,nextDash,supplyBox,hazardHeight,fracture,detonation} from './rules.js';
 import {createArena, DIST,WALL} from './roofs.js';
 import {enableSound,sound} from './audio.js';
 import {Duel, savedSeat} from './duel.js';
@@ -25,7 +29,7 @@ function coverFx(point,kind,far){
  if(!lowMotion.matches&&(kind==='blast'||kind==='crate'))
   g.shake=Math.max(g.shake,(far?.062:.14)*(kind==='crate'?1.13:1));
 }
-const boxPoint=(far,sign)=>({x:sign*3.48,y:.64,z:(far?-DIST+WALL:-WALL)+.17});
+const boxPoint=(far,sign)=>({x:sign*3.48,y:hazardHeight(g.map),z:(far?-DIST+WALL:-WALL)+.17});
 let net=null, mag=1;
 const clock=$('#clock'),connection=$('#connection'), note=$('#onlineNote'), panorama=$('#panorama');
 const lobby=makeLobby({create:createRoom,join:joinRoom,cancel:closeLobby,back:closeLobby,begin:()=>{enableSound(audible);sound('button')}});
@@ -36,6 +40,16 @@ const hub=createHub({
 const social=createSocial({enter:({code,token})=>enterRoom('sync',code,token),
  account:()=>hub.account(),loadout:()=>hub.loadout(),beep:()=>{enableSound(audible);sound('button')}});
 $('#social').onclick=()=>{clearControls();enableSound(audible);sound('button');social.open()};
+const replay=createReplay(),optic=$('#optic');
+function updateOptic(){
+ optic.hidden=!g?.night;
+ if(!optic.hidden){
+  optic.textContent=g.thermal?tr('TERMAL','THERMAL'):tr('GECE GÖRÜŞÜ','NIGHT VISION');
+  optic.setAttribute('aria-pressed',String(!!g.thermal));
+ }
+}
+optic.onclick=()=>{if(g?.night){g.thermal=!g.thermal;updateOptic();sound('button')}};
+createOps({hub,bot:()=>start(),online:()=>openOnline(),beep:()=>{enableSound(audible);sound('button')}});
 const watching=()=>!!(net?.spectator||net?.bench);
 const showPowers=powerBar(useSkill);
 const mirror=bits=>((bits&1)<<1)|((bits&2)>>1);
@@ -53,7 +67,9 @@ function useSkill(name){
  else if(name==='decoy'){p.fake=nextDash(g.px);p.decoy=now+4900;sound('decoy')}
  else if(name==='smoke'){p.smoke=now+2700;sound('decoy')}
  else {p.focus=now+5300;sound('scope')}
- p.ready=now+600;p.mask|=skillFlags[name];p.turn=g.turn;
+ if(name==='repair')p.repairs=(p.repairs||0)+1;
+ if(name!=='repair'||g.role!==1||p.repairs>=2)p.mask|=skillFlags[name];
+ p.ready=now+600;p.turn=g.turn;
  if(g.lock&&['smoke','decoy'].includes(name))g.lock.x=botTarget();
 }
 function botTarget(){
@@ -64,11 +80,15 @@ function powersFrame(dt){
  const now=gameTime(),def=isDefense(),p=g.powers,enemy=g.enemyPowers;
  showPowers(g,def,watching(),now,!net?.pending&&!net?.state.next,net?!!net.state.broken[net.seat].length:g.broken);
  const focused=p.focus>now&&p.turn===g.turn&&!def;
- mag=lerp(mag,g.baseMag*(focused?1.47:1),1-Math.exp(-12*dt));
+ mag=lerp(mag,g.baseMag*(focused?(g.role?1.47:1.78):1),1-Math.exp(-12*dt));
  g.decoy=enemy.turn===g.turn&&enemy.decoy>now?-enemy.fake:null;
  g.fog=(def?p:enemy).turn===g.turn?((def?p:enemy).smoke||0)-now:0;
 }
+function hazardText(){
+ return g.map===10?tr('YÜK DÜŞTÜ','CARGO DROPPED'):[7,8,11,12].includes(g.map)?tr('YAKIT PATLADI','FUEL BLAST'):tr('SANDIK PATLADI','CRATE BLAST');
+}
 function blastBox(far,bit){
+ g.outage=gameTime()+4800;
  if(far)g.enemyCrates|=bit;else{g.crates|=bit;g.broken=true}
  for(const x of [2.92,4.04]){
   const b=arena.blockAt(far,(bit===1?-1:1)*x,.235);
@@ -77,7 +97,7 @@ function blastBox(far,bit){
  const origin=boxPoint(far,bit===1?-1:1);
  if(!far)g.tracePoint=origin;
  coverFx(origin,'crate',far);
- fxText(tr('SANDIK PATLADI','CRATE BLAST'),'#ffda36');
+ fxText(hazardText(),'#ffda36');
 }
 function openOnline(code=''){
  enableSound(audible);sound('button');clearControls();lobby.open(code);
@@ -124,6 +144,7 @@ function dialog(kind){
  if(!kind&&modal==='pause'&&g&&!net)g.readyAt=performance.now()+g.cool*1000;
  modal=kind;overlay.hidden=!kind;clearControls();
  const paused=kind==='pause', help=kind==='help', won=kind==='win', finished=won||kind==='lose';
+ replay.offer(finished?g:null,arena,panorama);
  tools.hidden=!!g&&!paused||help;$('#how').hidden=!!g;
  home.inert=!!kind;stage.inert=!!kind;
  note.hidden=true;$('#resume').disabled=false;$('#resume').hidden=false;
@@ -181,6 +202,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('blur',()=>{clearControls();if(!net)pause()});
 function start(){
+ replay.close();
  cancelAnimationFrame(raf);enableSound(audible);sound('button');
  if(!arena)arena=createArena(pad);
  const s=net?.state, ours=net?kit(s.loadouts?.[net.seat]):hub.loadout(), rival=s?.loadouts?.[1-net?.seat];
@@ -188,11 +210,11 @@ function start(){
  const map=s?.map??ours.map, art=skyline(map);
  panorama.src=art;bg.style.backgroundImage='url('+art+')';
  home.hidden=true;stage.hidden=false;tools.hidden=true;overlay.hidden=true;modal='';stage.inert=false;clearControls();
- g={...ours,map,powers:{mask:0},enemyPowers:{mask:0},broken:false,crates:s?.crates?.[net?.seat]||0,
+ g={...ours,map,role:ours.role||0,night:s?(s.night??s.loadouts?.[0]?.night??0):ours.night,thermal:false,outage:s?.outage||0,powers:{mask:0},enemyPowers:{mask:0},broken:false,crates:s?.crates?.[net?.seat]||0,
    enemyCrates:mirror(s?.crates?.[1-net?.seat]),decoy:null,turn:0,enemyWeapon:theirs.weapon,enemySkin:theirs.skin,enemyPaint:theirs.paint,used:0,special:0,online:!!net,px:0,ex:1.04,pc:0,ec:0,ps:0,es:0,pAim:0,eAim:0,pFall:0,eFall:0,t:0,zoom:0,
    recoil:0,eRecoil:0,shake:0,me:maxHealth,them:maxHealth,shots:0,hits:0,heads:0,round:1,ammo:3,phase:'intro',age:0,
    cool:0,readyAt:0,feedback:0,flash:0,injured:0,marker:0,enemyClock:0,burst:null,targetX:0,sweep:0,lock:null,trace:0};
- impacts.reset();arena.reset(g);resize();result.textContent='';callout.textContent='';
+ updateOptic();impacts.reset();arena.reset(g);resize();result.textContent='';callout.textContent='';
  clock.hidden=!net;connection.hidden=true;
  let badge=$('#latency');
  if(!badge){badge=document.createElement('span');badge.id='latency';$('#hud').append(badge)}
@@ -273,7 +295,7 @@ function setPhase(p){
   g.sweepY=1.48;g.offset=(Math.random()-.5)*.30;
   g.targetY=g.ammo===2?.66:1.01;
  }
- if(p==='end'){$('#special').hidden=true;$('#foot').hidden=true;$('#turn').hidden=true}
+ if(p==='end'){optic.hidden=true;$('#special').hidden=true;$('#foot').hidden=true;$('#turn').hidden=true}
  else{$('#foot').hidden=false;$('#turn').hidden=false;refresh()}
 }
 function fxText(message,color){
@@ -297,28 +319,31 @@ function shoot(){
   return;
  }
  const shot=arena.toPlane(mx,my,-DIST+.02),hitCover=arena.toPlane(mx,my,-DIST+WALL+.17);
- const box=supplyBox(hitCover.x,hitCover.y,g.enemyCrates),b=box?null:arena.blockAt(true,hitCover.x,hitCover.y);
+ const box=supplyBox(hitCover.x,hitCover.y,g.enemyCrates,g.map),b=box?null:arena.blockAt(true,hitCover.x,hitCover.y);
  const head=arena.foe.root.getObjectByName('head').getWorldPosition(heroHead);
  const headShot=((shot.x-head.x)/.263)**2+((shot.y-head.y)/.291)**2<1.08;
  const body=Math.abs(shot.x-g.ex)<(shot.y>.48?.355:.335)&&shot.y>.035&&shot.y<=head.y-.155;
- const round=g.special,{kind,damage}=box?{kind:"crate",damage:0}:hitResult(g.weapon,round,b,headShot,body);
+ const round=g.special,blast=detonation(box,b,round,g.role,g.enemyCrates,g.ex);
+ const hit=box?{kind:'crate',damage:0}:hitResult(g.weapon,round,b,headShot,body);
+ const damage=hit.damage||blast.damage,kind=hit.damage||!damage?hit.kind:'blast';
  g.used|=round;g.special=0;
  g.recoil=1;g.shake=.044;g.ammo--;g.shots++;cycleBolt(weapons[g.weapon].bolt+10);g.flash=.085;g.marker=0;
  sound('shot');
  if(b){
-  arena.impact(b,true,coverKind(round));
-  if(round===2)for(const dx of [-.6,.6]){
-   const side=arena.blockAt(true,b.x+dx,b.y);
-   if(side&&side.panel===b.panel)arena.impact(side,true,'blast');
+  for(const part of fracture(b,round,g.map,g.role)){
+   const side=arena.blockAt(true,2.32*part.panel+.6*part.i,.47*(part.j+.5));
+   if(side)arena.impact(side,true,coverKind(round));
   }
   coverFx(hitCover,coverKind(round),true);
  }
+ for(const bit of [1,2])if(blast.mask&bit)blastBox(true,bit);
+ if(kind==='blast'){shot.x=g.ex;shot.y=1.05}
  if(damage){
   g.them=Math.max(0,g.them-damage);g.hits++;
   if(kind==='head')g.heads++;
   if(!g.them)cinema(shot,kind,damage);
   else {g.marker=.42;g.stun=.32;hitEffect(shot,kind,damage)}
- }else if(box){blastBox(true,box)}else if(b){
+  }else if(blast.mask){if(blast.mask===3)fxText(tr('ZİNCİRLEME PATLAMA','CHAIN BLAST'),'#ffda36')}else if(b){
   fxText(round===2?'SİPER DAĞILDI':'SİPER KIRILDI','#ffdd52');
  }else{
   sound('miss');spark(shot,'miss');fxText('ISKA','#fff');
@@ -329,9 +354,10 @@ function shoot(){
 }
 function hitEffect(point,kind,damage){
  spark(point,'hit');sound(kind==='head'?'head':'hit');
- fxText((kind==='head'?'KAFA VURUŞU':'GÖVDE')+'  −'+damage,kind==='head'?'#ffcb21':'#fff');
+ fxText((kind==='head'?'KAFA VURUŞU':kind==='blast'?tr('PATLAMA','BLAST'):'GÖVDE')+'  −'+damage,kind==='head'?'#ffcb21':'#fff');
 }
 function cinema(point,kind,damage){
+ g.lastImpact={x:point.x,y:point.y,z:-DIST,kind,damage,mine:true};
  if(matchMedia('(prefers-reduced-motion: reduce)').matches){hitEffect(point,kind,damage);return}
  g.cine={x:point.x,y:point.y,z:-DIST,p:0,kind,damage};
  g.marker=g.stun=g.flash=g.feedback=g.shake=0;g.burst=null;g.zoom=0;
@@ -339,13 +365,16 @@ function cinema(point,kind,damage){
 function finishFrame(won,fall=true){
  const c=g.cine;
  if(c){
-  c.p=clamp(g.age/2,0,1);
-  if(c.p>=.72&&!c.hit){c.hit=true;hitEffect(c,c.kind,c.damage);g.shake=.08}
-  g.eFall=ease((c.p-.72)/.28);
+  c.p=clamp(g.age/2.72,0,1);
+  if(c.p>=.46&&!c.hit){c.hit=true;hitEffect(c,c.kind,c.damage);g.shake=.08}
+  g.eFall=clamp((c.p-.46)/.54,0,1);
  }else if(fall){
-  if(won)g.eFall=ease(g.age/.65);else g.pFall=ease(g.age/.65);
+  if(won)g.eFall=clamp(g.age/1.34,0,1);else g.pFall=clamp(g.age/1.34,0,1);
  }
- if(g.age>(c?2.08:1.2)){
+ if(!g.landed&&Math.max(g.eFall,g.pFall)>.54-.11*(won?g.ec:g.pc)){
+  g.landed=true;sound('drop',(won?g.ex:g.px)/6);
+ }
+ if(g.age>(c?2.84:1.52)){
   const outcome=won?'win':'lose';sound(outcome);dialog(outcome)
  }
 }
@@ -353,18 +382,26 @@ function enemyShot(){
  const {x,y}=g.lock;
  const z=-WALL-.175;
  const bx=lerp(x,g.ex,-z/DIST),by=lerp(y,1.39,-z/DIST);
- const box=supplyBox(bx,by,g.crates),b=arena.blockAt(false,bx,by);
+ const box=supplyBox(bx,by,g.crates,g.map),b=arena.blockAt(false,bx,by);
  g.ammo--;g.eRecoil=1;g.shake=.12;g.trace=.22;
  g.tracePoint={x,y,z:0};
  sound('enemy');
- if(box){blastBox(false,box)}else if(b){
+ if(box){
+  const {damage}=detonation(box,null,0,0,g.crates,g.px);
+  blastBox(false,box);
+  if(damage){g.me=Math.max(0,g.me-damage);g.injured=.48;if(!g.me)g.lastImpact={x:g.px,y:1,z:0,kind:'blast',damage,mine:false}}
+ }else if(b){
   g.broken=true;
-  arena.impact(b);
+  for(const part of fracture(b,0,g.map,0)){
+   const side=arena.blockAt(false,2.32*part.panel+.6*part.i,.47*(part.j+.5));
+   if(side)arena.impact(side);
+  }
   g.tracePoint={x:bx,y:by,z:-WALL+.17};
   coverFx(g.tracePoint,'block',false);fxText('SİPER KIRILDI','#ffda36');
  }else if(Math.abs(x-g.px)<.375){
   const head=y>.85&&Math.abs(x-g.px)<.27,damage=head?headDamage:bodyDamage;
   g.me=Math.max(0,g.me-damage);g.injured=.48;
+  if(!g.me)g.lastImpact={x:g.tracePoint.x,y:g.tracePoint.y,z:0,kind:head?'head':'body',damage,mine:false};
   spark(g.tracePoint,'hit');fxText('İSABET  −'+damage,'#ff664f');sound('hit');
  }else{
   g.tracePoint={x,y:.03,z:.44};
@@ -382,13 +419,15 @@ function drive(dt){
  const vertical=Number(keys.has('ArrowDown')||keys.has('KeyS'))-Number(keys.has('ArrowUp')||keys.has('KeyW'));
  const oldX=g.px,oldE=g.ex,limit=net?4.85:5.1;
  if(isDefense()&&!watching()){
-  if(horizontal){g.targetX=clamp(g.px+horizontal*dt*4.5,-limit,limit)}
-  g.targetX=clamp(g.targetX,-limit,limit);g.px+=clamp(g.targetX-g.px,-dt*5.9,dt*5.9);
+  if(horizontal){g.targetX=clamp(g.px+horizontal*dt*(g.role===3?5.55:4.5),-limit,limit)}
+  g.targetX=clamp(g.targetX,-limit,limit);g.px+=clamp(g.targetX-g.px,-dt*(g.role===3?7.2:5.9),dt*(g.role===3?7.2:5.9));
  }
  const sway=1-Math.exp(-10*dt);
+ if(g.phase!=='end'){
  g.pc=lerp(g.pc,isDefense()?1:0,sway);
  g.pAim=lerp(g.pAim,isDefense()?0:1,sway);
  g.eAim=lerp(g.eAim,isDefense()?1:0,sway);
+ }
  if(net)liveFrame(dt,horizontal,vertical,sway);
  else switch(g.phase){
  case 'intro':
@@ -446,9 +485,16 @@ function drive(dt){
  g.es=lerp(g.es,clamp((g.ex-oldE)/dt/2,-1,1),sway);
 }
 function draw(dt){
+ g.worldTime=gameTime()/1000;
+ const motion=worldMotion(g.map,g.worldTime);
+ g.bank=lowMotion.matches?0:motion.bank;
+ g.skyY=clamp(-.13+.04*g.zoom+(lowMotion.matches?0:motion.rise*.038),-.132,.135);
+ g.tunnel=motion.tunnel;
  arena.render(g,dt);
- bg.style.transform='scale('+(1.42+.2*g.zoom)+') translate('+(-1.1*g.px)+'%,'+(-13+g.zoom*4)+'%)';
+ bg.style.transform='rotate('+(-g.bank)+'rad) scale('+(1.42+.2*g.zoom)+') translate('+(-1.1*g.px)+'%,'+g.skyY*100+'%)';
+ bg.style.filter=motion.tunnel?'brightness('+(1-.81*motion.tunnel)+')':'';
  ctx.clearRect(0,0,w,h);
+ if(g.night)floodlights(ctx,w,h,g,gameTime(),lowMotion.matches);
  if(!g.cine)impacts.draw(ctx,arena,size);
  if(g.zoom>.7&&!g.cine)scope(ease((g.zoom-.7)/.30));
  if(g.fog>0&&!g.cine)mist(ctx,w,h,(2700-g.fog)/1000,g.fog/1000,isDefense());
@@ -510,9 +556,13 @@ function scope(alpha){
  if(panorama.complete&&panorama.naturalWidth){
   const sc=Math.max(w/panorama.naturalWidth,h/panorama.naturalHeight),k=1.42+.2*g.zoom;
   const bw=panorama.naturalWidth*sc*k,bh=panorama.naturalHeight*sc*k;
-  ctx.drawImage(panorama,((w-bw)*.5-x-.011*g.px*w*k)*mag,((h-bh)*.5-y+(-.13+.04*g.zoom)*h*k)*mag,bw*mag,bh*mag);
+  ctx.save();ctx.translate((w*.5-x)*mag,(h*.5-y)*mag);ctx.rotate(-g.bank);
+  ctx.drawImage(panorama,(-bw*.5-.011*g.px*w*k)*mag,(-bh*.5+g.skyY*h*k)*mag,bw*mag,bh*mag);
+  ctx.restore();
+  if(g.tunnel){ctx.fillStyle='rgba(6,11,37,'+g.tunnel*.78+')';ctx.fillRect(-r,-r,r*2,r*2)}
  }
  ctx.drawImage(arena.canvas,-x*mag,-y*mag,w*mag,h*mag);
+ if(g.night)nightScope(ctx,g,r,arena,x,y,mag);
  impacts.draw(ctx,arena,size,x,y,mag);
  const rim=ctx.createRadialGradient(0,0,r*.6,0,0,r);
  rim.addColorStop(0,'#09263f00');rim.addColorStop(.88,'#0a203d26');rim.addColorStop(1,'#061528a1');
@@ -699,22 +749,30 @@ function shotEvent(event,animate){
  }
  if(!animate)return;
  const onTarget={x:mine?event.x:-event.x,y:event.y,z:mine?-DIST:0};
+ const explosive=event.blast&&event.damage;
+ if(explosive){onTarget.x=mine?g.ex:g.px;onTarget.y=1.05}
+ if(!mine&&event.damage&&!g.me&&net.state.reason==='hp')
+  g.lastImpact={...onTarget,kind:explosive?'blast':event.kind,damage:event.damage,mine:false};
+ if(event.blast){
+  for(const sign of [-1,1])if(event.blast&(sign<0?1:2))
+   coverFx(boxPoint(mine,mine?-sign:sign),'crate',mine);
+ }
  let surface;
  if(material==='crate'){
   // The server reports the missing columns from the defender's point of view.
-  const side=event.blocks?.[0]?.panel??-Math.sign(event.x);
+  const side=-Math.sign(event.x);
   surface=boxPoint(mine,mine?-side:side);
  }else if(block){
   const ratio=(WALL+.17)/(DIST-1.61);
   const x=lerp(event.x,net.state.pos[event.by]*.27,ratio);
   surface={x:mine?x:-x,y:lerp(event.y,1.98,ratio),z:block.z+.17};
  }
- if(surface)coverFx(surface,material,mine);
+ if(surface&&!(material==='crate'&&event.blast))coverFx(surface,material,mine);
  const point=surface&&!event.damage?surface:onTarget;
  if(mine){
   cycleBolt(event.at+weapons[g.weapon].bolt+40-net.now());
   if(event.damage&&!g.them&&net.state.reason==='hp'&&net.state.shots.at(-1).n===event.n){
-   cinema(point,event.kind,event.damage);return;
+   cinema(point,explosive?'blast':event.kind,event.damage);return;
   }
   if(event.damage){g.marker=.38;g.stun=.32}
  }else{
@@ -722,7 +780,7 @@ function shotEvent(event,animate){
   if(event.damage)g.injured=.45;
   sound('enemy');
  }
- if(event.kind==='crate'){fxText(tr('SANDIK PATLADI','CRATE BLAST'),'#ffda36')}else if(event.kind==='block'){
+ if(event.blast===3){fxText(tr('ZİNCİRLEME PATLAMA','CHAIN BLAST'),'#ffda36')}else if(event.kind==='crate'){fxText(hazardText(),'#ffda36')}else if(event.kind==='block'){
   fxText(event.round===2?'SİPER DAĞILDI':'SİPER KIRILDI','#ffdd52');
  }else if(event.damage){
   spark(point,'hit');sound(event.kind==='head'?'head':'hit');
@@ -741,6 +799,7 @@ function receiveRoom(s){
   g.px=g.targetX=s.pos[seat];g.ex=-s.pos[other];
   g.won=false;
  }
+ g.outage=s.outage||0;
  const before=[g.powers,g.enemyPowers];
  g.powers=s.powers?.[seat]||{mask:0};g.enemyPowers=s.powers?.[other]||{mask:0};
  g.crates=s.crates?.[seat]||0;g.enemyCrates=mirror(s.crates?.[other]);
@@ -761,7 +820,7 @@ function receiveRoom(s){
  if(turnChange){
   if(s.mode==='team'||net.spectator){
    const a=s.loadouts[seat],b=s.loadouts[other],old=g.weapon;
-   Object.assign(g,{skin:a.skin,weapon:a.weapon,paint:a.paint,enemySkin:b.skin,enemyWeapon:b.weapon,enemyPaint:b.paint});
+   Object.assign(g,{role:a.role||0,skin:a.skin,weapon:a.weapon,paint:a.paint,enemySkin:b.skin,enemyWeapon:b.weapon,enemyPaint:b.paint});
    if(old!==g.weapon)resize();
    $('#you .teamtext b').textContent=watching()?a.name||'A':tr('SEN','YOU');
    $('#rival .teamtext b').textContent=b.name||'B';

@@ -24,13 +24,14 @@ export function powerBar(use){
   const p=g.powers;
   const delay=now<p.ready||!ready;
   const flags=skills.map(([name])=>p[name]>now&&p.turn===g.turn?1:0).join('');
-  const key=[shown,defense,delay,broken,p.mask,flags].join('/');
+  const key=[shown,defense,delay,broken,p.mask,flags,g.role,p.repairs].join('/');
   if(last===key)return;
   last=key;
   bar.hidden=!shown;
   bar.classList.toggle('guard',defense);
   document.querySelector('#pierce').hidden=document.querySelector('#blast').hidden=defense;
   controls.forEach(([b,name],i)=>{
+   if(name==='repair')b.setAttribute('data-charges',g.role===1?'×'+(2-(p.repairs||0)):'');
    b.hidden=defense===(name==='focus');
    b.disabled=delay||!!(skillFlags[name]&p.mask)||(name==='repair'&&!broken);
    b.classList.toggle('active',flags[i]==='1');
