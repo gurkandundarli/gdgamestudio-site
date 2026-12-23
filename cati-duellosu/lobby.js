@@ -1,3 +1,4 @@
+import {t,localize} from './i18n.js';
 // One modal for creating, joining and sharing a two-seat duel.
 export function makeLobby({ create, join, cancel, back, begin }) {
   const style = document.createElement('style');
@@ -51,6 +52,11 @@ export function makeLobby({ create, join, cancel, back, begin }) {
 #duelLobby .textBtn {min-height:44px;font-size:1.06rem;letter-spacing:.015em;gap:5px;color:#c3d9ed}
 #duelLobby .textBtn svg {color:var(--teal);width:17px;height:17px}
 #duelLobby .roomFooter .textBtn+.textBtn {color:#ffe4b9}
+#duelLobby .watchLabel {font-size:1rem;color:#bedaf1;margin-top:12px}
+#duelLobby .watchLabel b {color:#ffdc5a;letter-spacing:.08em;user-select:text}
+#duelLobby .squadList {display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:9px;font-size:.94rem}
+#duelLobby .squadList div {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:#091c32;padding:7px;border-radius:6px;border-left:3px solid var(--teal)}
+#duelLobby .squadList .other {border-color:#ff8066}
 #duelLobby .manual {font:600 16px/1.3 Barlow,sans-serif;letter-spacing:normal;margin-top:8px;padding:8px;min-height:40px}
 @media (max-width:369px){
  #duelLobby {padding-inline:16px;padding-top:41px}
@@ -96,6 +102,8 @@ export function makeLobby({ create, join, cancel, back, begin }) {
     <div class="hostRoom" hidden>
       <div class="hostLabel">ODA KODU</div>
       <button class="copyCode" type="button" title="Oda kodunu kopyala"><b></b>${copyIcon}</button>
+      <div class="watchLabel" hidden></div>
+      <div class="squadList" hidden></div>
       <div class="loading" role="status">Arkadaşın bekleniyor…</div>
       <button class="primary shareRoom" type="button"><span></span></button>
       <div class="roomFooter">
@@ -109,13 +117,14 @@ export function makeLobby({ create, join, cancel, back, begin }) {
   const $ = selector=>panel.querySelector(selector);
   const code = $('#duelCode'), note = $('.roomMessage'), manual = $('.manual');
   const canShare = typeof navigator.share === 'function';
-  $('.shareRoom span').innerHTML = canShare ? shareIcon+'DAVET ET' : linkIcon+'LİNKİ KOPYALA';
+  $('.shareRoom span').innerHTML = canShare ? shareIcon+t('DAVET ET') : linkIcon+t('LİNKİ KOPYALA');
+  localize(panel);
   $('.copyLink').hidden = !canShare;
-  let mode = '', room = '', epoch=0, timer;
+  let mode = '', room = '', epoch=0, timer, team=false, lastRoster='';
   function message(text='',warning=false) {
     clearTimeout(timer);
     manual.hidden=true;
-    note.textContent=text;
+    note.textContent=t(text);
     note.classList.toggle('warning',warning);
     if (text && !warning) timer=setTimeout(()=>{note.textContent=''},2600);
   }
@@ -126,7 +135,7 @@ export function makeLobby({ create, join, cancel, back, begin }) {
     $('.roomEntry').hidden = next!=='open';
     $('.hostRoom').hidden = next!=='wait';
     $('.pending').hidden = next!=='busy';
-    $('.quitRoom').setAttribute('aria-label',next==='wait'?'Odayı kapat':'Kapat');
+    $('.quitRoom').setAttribute('aria-label',t(next==='wait'?'Odayı kapat':'Kapat'));
     if(!panel.open)panel.showModal();
     panel.scrollTop=0;
   }
@@ -142,22 +151,52 @@ export function makeLobby({ create, join, cancel, back, begin }) {
   }
   function open(prefill=''){
     room='';
+    $('#roomHeading').textContent=t('ARKADAŞINLA OYNA');
     setCode(prefill);
     show('open');
     (code.value.length===6?$('.joinBtn'):$('.newRoom')).focus({preventScroll:true});
   }
   function busy(text){
-    $('.pending').textContent=text||'Bağlanıyor…';
+    $('.pending').textContent=t(text||'Bağlanıyor…');
     show('busy');
     $('.quitRoom').focus({preventScroll:true});
   }
-  function wait(value){
-    if(mode==='wait' && room===clean(value))return;
+  function wait(value,watchCode='',roster=null,slot=0){
+    const initial=mode!=='wait'||room!==clean(value);
+    const snapshot=JSON.stringify([watchCode,roster,slot]);
+    if(!initial && lastRoster===snapshot)return;
+    lastRoster=snapshot;
     room=clean(value);
+    team=Array.isArray(roster);
     $('.copyCode b').textContent=room;
-    $('.copyCode').setAttribute('aria-label','Oda kodunu kopyala, '+room.split('').join(' '));
-    show('wait');
-    $('.shareRoom').focus({preventScroll:true});
+    $('.copyCode').setAttribute('aria-label',t('Oda kodunu kopyala')+', '+room.split('').join(' '));
+    const watch=$('.watchLabel'), list=$('.squadList');
+    watch.hidden=!watchCode;
+    if(watchCode){
+      watch.textContent=t('İzleyici kodu · ','Spectator code · ');
+      const tag=document.createElement('b');tag.textContent=watchCode;watch.append(tag);
+    }
+    list.hidden=!team;
+    $('.copyLink').hidden=team||!canShare;
+    $('.shareRoom').hidden=team;
+    $('.endRoom').textContent=team?t('ODADAN AYRIL','LEAVE ROOM'):t('ODAYI KAPAT');
+    $('#roomHeading').textContent=team?t('TAKIM MAÇI','TEAM MATCH'):t('ARKADAŞINLA OYNA');
+    $('.hostRoom .loading').textContent=team
+      ?roster.filter(Boolean).length+'/4 · '+t('Sosyal → Özel oda menüsünden bu kodla katıl.','Join with this code under Social → Private room.')
+      :t('Arkadaşın bekleniyor…');
+    if(team){
+      list.replaceChildren();
+      for(let i=0;i<4;i++){
+        const player=document.createElement('div');
+        player.textContent=(roster[i]?.name||t('Boş','Open'))+(i===slot?t(' (sen)',' (you)'):'');
+        player.classList.toggle('other',i%2!==slot%2);
+        list.append(player);
+      }
+    }
+    if(initial){
+      show('wait');
+      $(team?'.copyCode':'.shareRoom').focus({preventScroll:true});
+    }
   }
   function error(text){
     open(code.value);
@@ -166,7 +205,7 @@ export function makeLobby({ create, join, cancel, back, begin }) {
   }
   function close(){
     ++epoch;
-    mode='';room='';
+    mode='';room='';team=false;
     if(panel.open)panel.close();
     setCode('');
     manual.value='';
@@ -191,7 +230,7 @@ export function makeLobby({ create, join, cancel, back, begin }) {
       try{copied=document.execCommand('copy')}catch{}
       if(!copied){
         clearTimeout(timer);note.classList.remove('warning');
-        note.textContent='Seçili metni basılı tutarak kopyala.';
+        note.textContent=t('Seçili metni basılı tutarak kopyala.');
         manual.scrollIntoView({block:'nearest'});
         return;
       }
@@ -199,12 +238,13 @@ export function makeLobby({ create, join, cancel, back, begin }) {
     if(stamp===epoch)message(success);
   }
   $('.copyCode').onclick=()=>copy(room,'Oda kodu kopyalandı.');
-  $('.copyLink').onclick=()=>copy(invite(),'Davet bağlantısı kopyalandı.');
+  $('.copyLink').onclick=()=>!team&&copy(invite(),'Davet bağlantısı kopyalandı.');
   $('.shareRoom').onclick=async()=>{
+    if(team)return;
     const stamp=epoch, url=invite();
     if(!canShare)return copy(url,'Davet bağlantısı kopyalandı.');
     try{
-      await navigator.share({title:'Çatı Düellosu',text:'Çatı Düellosu’nda karşılaşalım! Oda kodu '+room,url});
+      await navigator.share({title:'Scope Rivals',text:t('Scope Rivals’ta karşılaşalım! Oda kodu ','Join me in Scope Rivals! Room code ')+room,url});
     }catch(e){
       if(e.name!=='AbortError' && stamp===epoch)await copy(url,'Davet bağlantısı kopyalandı.');
     }

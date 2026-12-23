@@ -6,11 +6,11 @@ export const weapons=[
  {name:'Şahin',head:80,body:33,bolt:1120,zoom:1.33,role:'Uzak görüş'},
  {name:'Pars',head:55,body:51,bolt:990,zoom:1.08,role:'Taktik'}
 ];
-export const arenas=['İstanbul','Tokyo','Dubai','Venedik','Alpler'];
+export const arenas=['İstanbul','Tokyo','Dubai','Venedik','Alpler','Ekspres','Helikopter','Sürat Tekneleri','Tır Konvoyu'];
 export const skyline=map=>map?'arena'+map+'.webp':'city.webp';
 export function kit(raw) {
  const item=(k,num)=>Number.isInteger(raw?.[k])&&raw[k]>=0&&raw[k]<num?raw[k]:0;
- return {map:item('map',5),weapon:item('weapon',5),skin:item('skin',6),paint:item('paint',4)};
+ return {map:item('map',arenas.length),weapon:item('weapon',5),skin:item('skin',6),paint:item('paint',4)};
 }
 export function hitResult(weapon,round,cover,head,body){
  const gun=weapons[weapon]||weapons[0];
@@ -20,3 +20,12 @@ export function hitResult(weapon,round,cover,head,body){
  if(round===2)damage=Math.round(damage*82/100);
  return {kind,damage};
 }
+
+// Colors and positions use the local coordinates of the player looking at the crates.
+export function supplyBox(x,y,missing=0){
+ if(Math.abs(Math.abs(x)-3.48)>.22||Math.abs(y-.64)>.34)return 0;
+ const bit=x<0?1:2;
+ return missing&bit?0:bit;
+}
+export function nextDash(x){return Math.max(-4.85,Math.min(4.85,x+(x>=0?-1:1)*2.35))}
+export const skillFlags={focus:1,decoy:2,smoke:4,dash:8,repair:16};

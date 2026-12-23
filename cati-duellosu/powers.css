@@ -1,0 +1,22 @@
+#special.guard button svg,#power-focus svg{color:#72f9e5}
+#special button.active:disabled{opacity:1;background:#7affec;color:#082239;border-color:white;text-decoration:none}
+#special button.active svg{color:inherit}
+#special.guard:not([hidden])+#foot #hint{display:none}
+#latency{position:absolute;right:2%;bottom:2%;font:600 13px Barlow,sans-serif;background:#09172bd9;padding:4px 7px;border-radius:7px}
+#hud .teamtext b{max-width:13vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:1350px){#special:not([hidden])+#foot #hint{display:none}}
+@media(min-width:901px) and (max-width:1120px){#special.guard button{font-size:14px;padding:6px 8px}}
+@media(max-width:900px){
+ #special.guard button{padding:5px 1.55vw}
+ #special.guard{gap:4px}
+}
+@media(orientation:portrait){
+ #latency{bottom:calc(max(3vh,env(safe-area-inset-bottom)) + 57px);font-size:11px}
+ #hud .teamtext b{max-width:15vw}
+ #special.guard button{font-size:clamp(11px,3.55vw,16px)}
+}
+@media(max-width:410px),(max-width:680px) and (orientation:landscape){
+ #special.guard button{flex-direction:column;gap:3px;padding:5px 2.2vw;line-height:1}
+ #special.guard button svg{width:16px;height:16px}
+}
+@media(orientation:landscape) and (max-width:900px){#latency{bottom:16%;font-size:11px}#special.guard{left:2vw;transform:none}#special.guard button{padding:5px 1.1vw}}

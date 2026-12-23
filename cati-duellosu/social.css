@@ -1,0 +1,44 @@
+.socialBox{margin:auto;width:min(92vw,520px);max-width:96vw;max-height:92dvh;color:#fff;background:linear-gradient(150deg,#1d4664,#0a2139 70%);border:2px solid #42617e;border-radius:20px;padding:0;box-shadow:0 8px 0 #04162d,0 15px 60px #0006;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.socialBox::backdrop{background:#04132abf;backdrop-filter:blur(5px)}
+.socialBox[open]{display:flex;flex-direction:column}
+.socialBox .socRow,.socialBox form,.socialBox nav,.socOptions{display:flex;align-items:center;gap:9px}
+.socialBox>.socRow{padding:16px 18px 13px;justify-content:space-between}
+.socialBox h2{font-size:clamp(26px,5vh,36px);margin:0}
+.socialBox button,.socialBox input{border-radius:9px;padding:9px 13px;min-height:40px;font:900 18px/1.1 var(--head);background:#254a69;box-shadow:inset 0 1px #a6ebff3d,0 3px #05172e;color:white}
+.socialBox .socClose{min-width:38px;font-size:26px;padding:1px}
+.socialBox button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.socialBox nav{padding:0 18px 12px;border-bottom:1px solid #b5ecff27}
+.socialBox nav button,.socOptions button{flex:1;white-space:nowrap}
+.socialBox .socActive,.socChoices button[aria-pressed=true]{background:#0d575f;box-shadow:inset 0 0 0 2px #47edda,0 3px #05172e;color:#9cfff0}
+.socBody{min-height:96px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:16px 18px 8px}
+.socBody>*+*{margin-top:13px}
+.socialBox .socGold{background:linear-gradient(#ffe256,#ffb41b);box-shadow:inset 0 -3px #f18c09,0 3px #061730;color:#091a33}
+.socialBox .socQuiet{background:#112945;color:#d2ebff}
+.socialBox .socRed{background:#992f3e}
+.socialBox input{min-width:0;flex:1;background:#071b31;border:1px solid #66849e;box-shadow:none;user-select:text;-webkit-user-select:text;letter-spacing:.06em}
+.socialBox input::placeholder{color:#a6bbd4;letter-spacing:0;font-size:16px}
+.socialBox .socID{justify-content:space-between;background:#061c32a3;padding:9px;border-radius:11px;font-size:15px}
+.socID strong{font:900 22px var(--head);letter-spacing:.08em;color:#53f7e6;user-select:all;-webkit-user-select:all}
+.socName{min-width:0;flex:1;overflow-wrap:anywhere;font:600 17px/1.2 Barlow,sans-serif}
+.socName small{display:block;font-size:13px;color:#b4cde3;letter-spacing:.04em;margin-top:3px}
+.socInvite,.socContact{padding:10px 0;border-top:1px solid #9ed9ff28}
+.socInvite{color:#ffdb57}
+.socChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.socChoices button{gap:8px;text-align:left}
+.socChoices button span{font-size:25px}
+.socWide{width:100%;position:sticky;bottom:0}
+.socNotice{color:#ffd84d;font:600 15px/1.2 Barlow,sans-serif;text-align:center;padding:7px 14px 12px}
+.socialBox[data-working] .socBody,.socialBox button:disabled{opacity:.67}
+@media(max-width:460px),(max-height:460px){
+ .socialBox>.socRow{padding:8px 12px}
+ .socialBox nav{padding:0 12px 9px}
+ .socialBox button,.socialBox input{font-size:16px;padding:7px 9px;min-height:36px}
+ .socBody{padding:10px 12px 8px}
+ .socNotice{padding:4px 12px 8px}
+ .socBody>*+*{margin-top:9px}
+ .socName{font-size:15px}
+ .socName small{font-size:11px}
+ .socID strong{font-size:18px}
+ .socialBox .socID{font-size:13px}
+}
+@media(max-width:380px){.socChoices{grid-template-columns:1fr}.socialBox nav button{padding-inline:5px}.socialBox .socRow{gap:6px}}

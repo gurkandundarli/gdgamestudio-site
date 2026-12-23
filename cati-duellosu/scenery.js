@@ -1,4 +1,5 @@
 import * as T from './three.module.js';
+import {movingArena,vehicleThemes} from './vehicles.js';
 const V=T.Vector3, pi=Math.PI;
 const lit=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
 export const unlit=new T.MeshBasicMaterial({vertexColors:true});
@@ -18,6 +19,12 @@ export function batch(){
    clr.push(col.r,col.g,col.b);
   }
  }
+ function tri(c,a,b,d){
+  col.setHex(c);
+  pos.push(...a,...b,...d);
+  for(let n=0;n<3;n++)clr.push(col.r,col.g,col.b);
+ }
+ function quad(c,a,b,d,e){tri(c,a,b,d);tri(c,a,d,e)}
  function box(c,x,y,z,w,h,d,rz=0,ry=0,rx=0){
   solid(crate,c,x,y,z,w,h,d,(rz||ry||rx)?new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)):null);
  }
@@ -31,7 +38,7 @@ export function batch(){
   g.setAttribute('color',new T.Float32BufferAttribute(clr,3));g.computeVertexNormals();
   const part=new T.Mesh(g,m);part.receiveShadow=m===lit;return part;
  }
- return {box,beam,mesh,solid};
+ return {box,beam,mesh,solid,tri,quad};
 }
 function tower(scene,x,z,h,flip){
  const {box,beam,mesh}=batch();
@@ -63,7 +70,8 @@ export const themes=[
  {deck:0x243259, line:0x101832, trim:0xff409a, fill:0x6782a5, frame:0x292b54, wall:0x2f3262, glass:[0x151b3b,0x362955,0x162847],sky:0x9eacff,sun:0xbcd5ff,rim:0xff3ca1},
  {deck:0xd49a64, line:0x955848, trim:0xffbd43, fill:0xffddac, frame:0x984d31, wall:0xc08759, glass:[0x855875,0xf99265,0x774572],sky:0xffc2a9,sun:0xffdd8d,rim:0xff6670},
  {deck:0xba6650, line:0x85362a, trim:0xffcf88, fill:0xf8dab0, frame:0x58565b, wall:0xf2a66a, glass:[0x4b6c7b,0x2c5e64,0x356476],sky:0xfffcff,sun:0xffe4ae,rim:0x68deff},
- {deck:0xc4e6ff, line:0x94bcd8, trim:0xff6435, fill:0xdfeef1, frame:0x3c5c84, wall:0x573d39, glass:[0x475673,0xffb033,0x416084],sky:0xc4e7ff,sun:0xfffaff,rim:0x8bccff}
+ {deck:0xc4e6ff, line:0x94bcd8, trim:0xff6435, fill:0xdfeef1, frame:0x3c5c84, wall:0x573d39, glass:[0x475673,0xffb033,0x416084],sky:0xc4e7ff,sun:0xfffaff,rim:0x8bccff},
+ ...vehicleThemes
 ];
 const sides=[-1,1],rod=new T.CylinderGeometry(1,1,1,10),tip=new T.ConeGeometry(1,1,10),stone=new T.IcosahedronGeometry(1,0);
 const quarter=new T.Quaternion().setFromAxisAngle(new V(1,0,0),pi*.5);
@@ -259,8 +267,11 @@ function roof(scene,map,p,far,dist,animate) {
 }
 export function buildSet(map,dist){
  const group=new T.Group(),p=themes[map],animate=[];
- skyline(group,map,p,animate);
- roof(group,map,p,false,dist,animate);
- roof(group,map,p,true,dist,animate);
+ if(map>=5)movingArena(group,map,dist,p,animate,batch,unlit);
+ else{
+  skyline(group,map,p,animate);
+  roof(group,map,p,false,dist,animate);
+  roof(group,map,p,true,dist,animate);
+ }
  return {group,update(t){for(const f of animate)f(t)},dispose(){group.traverse(part=>part.geometry?.dispose())}};
 }

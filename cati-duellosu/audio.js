@@ -118,6 +118,12 @@ function play(name) {
       }
       break;
     }
+    case 'crate':
+      tone(0,197,38,.39,.34,'triangle');
+      air(.008,2800,143,.49,.74);
+      air(.106,900,100,.66,.48,.22);
+      for(let i=0;i<5;i++)tone(i*.047,1770+162*i,235,.087,.094,'triangle',.4*Math.sin(i*3.9));
+      break;
     case 'break':
       air(0, 840, 205, .34, .84, 0, .52);
       tone(0, 185, 57, .21, .19, 'triangle');
@@ -128,12 +134,24 @@ function play(name) {
       break;
     case 'hit':
     case 'head':
+      // Weight on contact before the short confirmation chime.
+      tone(0,154,49,.175,.27);
+      air(.004,790,240,.141,.42,0,.91);
       air(.02, 4300, 1550, .086, .54);
       tone(.031, 760, 354, .096, .18, 'triangle');
       tone(.061, 1240, 1175, .175, .117);
       if (name === 'head') {
         tone(.109, 1760, 1760, .33, .121);
         tone(.113, 2637, 2637, .21, .043);
+      }
+      break;
+    case 'decoy':
+      for(let i=0;i<4;i++)tone(.035*i,1250/(1+i),180,.13,.127,'triangle',.2-i*.13);
+      break;
+    case 'rebuild':
+      for(let j=0;j<3;j++){
+        air(.075*j,2400,880,.091,.182);
+        tone(.075*j,275+137*j,296+137*j,.18,.119,'triangle');
       }
       break;
     case 'miss':
@@ -167,4 +185,40 @@ function play(name) {
 export function sound(name) {
   if (!bus || !ctx || ctx.state === 'closed') return;
   try { play(name); } catch { /* Continue the game if browser audio becomes unavailable. */ }
+}
+
+// Short overlapping grains expire naturally when rendering stops (pause,
+// home, tab suspension). No background timer and no permanent oscillator.
+let motorAt=0, motorBus, lastMotor;
+export function motorSound(map,zoom){
+  if(!bus||ctx?.state!=='running'||map<5||map>8)return;
+  const now=ctx.currentTime;
+  if(now<motorAt&&motorBus===bus&&map===lastMotor)return;
+  try{
+    motorAt=now+.47;lastMotor=map;motorBus=bus;
+    const [rpm,cutoff,pulse,gain]=[
+      [73,580,5.5,.069], [54,256,11,.083], [96,1400,3,.072], [67,350,7,.059]
+    ][map-5];
+    const bed=ctx.createGain(),engine=ctx.createOscillator(),wind=ctx.createBufferSource();
+    const filter=ctx.createBiquadFilter(),level=ctx.createGain();
+    const t=now+.003,end=t+.67,peak=gain*(1-.46*zoom);
+    filter.type='bandpass';filter.frequency.value=cutoff;filter.Q.value=.66;
+    wind.buffer=noise;wind.loop=true;
+    wind.connect(filter);filter.connect(bed);
+    engine.type='triangle';
+    engine.frequency.value=rpm+2*Math.sin(now*1.6);
+    level.gain.value=map===7?.116:.232;
+    engine.connect(level);level.connect(bed);
+    bed.connect(bus);
+    bed.gain.setValueAtTime(0,t);
+    for(let i=1;i<34;i++){
+      const s=i*.019;
+      const shape=Math.min(1,s/.19,(.67-s)/.2);
+      const beat=.5+.5*Math.cos((t+s)*pulse*2*Math.PI);
+      bed.gain.linearRampToValueAtTime(peak*shape*(.55+beat**(map===5?6:2)),t+s);
+    }
+    bed.gain.linearRampToValueAtTime(0,end);
+    engine.start(t);wind.start(t,Math.random()*.28);
+    engine.stop(end);wind.stop(end);
+  }catch{ /* A suspended audio device must not interrupt a frame. */ }
 }

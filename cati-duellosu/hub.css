@@ -144,3 +144,95 @@
  .metrics{padding:6px;margin-top:9px}
  .actions{margin:10px 0 5px}
 }
+
+/* Keep the language switch in the home header, outside the in-match controls. */
+.playerbar{display:flex;position:absolute;z-index:2;gap:10px;top:max(22px,env(safe-area-inset-top));left:max(22px,env(safe-area-inset-left))}
+.playerbar #profile{position:static}
+#language{font-size:clamp(16px,2.5vh,23px);color:var(--teal)}
+.extras{display:flex;width:var(--menuwidth);gap:3%;margin-top:var(--space)}
+.extras button{position:relative;flex:1;gap:.44em;line-height:1.05;padding:.62em 0;background:linear-gradient(#1b3a58,#0d233a);border:2px solid #06182f;border-radius:10px;box-shadow:0 3px #061428aa,inset 0 1px #8197a94c;font-size:min(1.4vw,2.29vh,23px)}
+.extras #season{background:linear-gradient(120deg,#473444,#122945)}
+.extras svg{color:var(--teal)}
+#season svg{color:#ffdb56}
+#level{background:#ffda51;color:#13243a;font-size:.9em;min-width:1.3em;padding:2px 4px;border-radius:4px}
+#season.available:after{content:"";position:absolute;right:5%;top:13%;width:.54em;height:.54em;border-radius:50%;background:#ff664f;box-shadow:0 0 0 2px #ffe1ac}
+.menu h1{width:93%;margin-bottom:3.25vh}
+#dock button{min-width:0}
+#dock span{min-width:0;max-width:72%}
+#currentGear{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.maptile:nth-child(-n+2){grid-column:span 2}
+.maptile{min-width:0;overflow-wrap:anywhere}
+#hub .maptile span{line-height:1.02}
+#special{max-width:96vw}
+#special button{white-space:nowrap}
+@media(max-aspect-ratio:1/1){
+ .playerbar{left:max(12px,env(safe-area-inset-left));top:max(15px,env(safe-area-inset-top));gap:6px}
+ .playerbar #profile,#tools .icon,#language{height:clamp(38px,11vw,51px)}
+ #tools .icon,#language{width:clamp(38px,11vw,51px)}
+ #playerTag{max-width:min(20vw,120px)}
+ .extras button{font-size:min(4.35vw,2.14dvh)}
+ .menu h1{width:91%}
+ #special{width:max-content;gap:4px}
+ #special button{padding:6px 2vw;font-size:clamp(12px,3.65vw,17px);gap:.22em}
+}
+@media(max-width:360px){
+ .playerbar{left:7px;gap:4px}#tools{right:7px;gap:4px}
+ #playerTag{max-width:19vw}
+ #profile{padding-inline:7px}
+ .maptile{font-size:1rem}
+}
+@media(max-height:560px) and (orientation:landscape){
+ .menu{top:55%;--space:2.05vh}
+ .menu h1{width:72%;margin-bottom:2.9vh}
+ .playerbar{top:max(9px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));gap:6px}
+ #language{height:36px;width:36px;border-radius:9px}
+ .extras button{font-size:min(1.87vw,3.15vh);padding:.48em 0}
+ #dock{margin-top:3.2vh}
+ #dock button{padding:.62em 0}
+}
+@media(max-width:1210px) and (orientation:landscape){
+ #special:not([hidden])+#foot #hint{display:none}
+}
+@media(max-width:760px) and (orientation:landscape){
+ #special button{padding:5px;font-size:12px}
+ #special{gap:3px}
+ #special:not([hidden])+#foot{justify-content:flex-end;padding-right:2vw;bottom:3vh;flex-direction:row}
+}
+
+/* Cosmetics and free season track */
+.swatch{display:inline-block;width:.78em;height:.78em;margin-right:.36em;border-radius:50%;box-shadow:inset 0 0 0 1px #fff6}
+.collect,.quest,.tier,.passhero{display:flex;align-items:center;text-align:left;gap:12px}
+.collect{justify-content:space-between;color:#b4d6eb;padding:11px 1px 0}
+.collect b,.quest b,.tier.ready{color:var(--teal)}
+#hub .collect+.tip{margin-top:5px;text-align:left}
+#hub[data-page=season] h3{text-align:left;font-size:1.42rem;margin:16px 0 9px}
+.passhero{flex-wrap:wrap;padding:16px;border-radius:12px;border:1px solid #4a809a;background:linear-gradient(105deg,#082039f7,#064061be),url(city.webp) center 35%/cover;gap:6px}
+#hub .passhero small{width:100%;text-transform:uppercase;letter-spacing:.09em;color:#a3fff2}
+.passhero strong{font:900 1.82rem/1 var(--head)}
+.passhero b{margin-left:auto;color:var(--yellow)}
+#hub progress{display:block;width:100%;height:7px;accent-color:var(--teal);margin-top:5px;background:#041a2c;border:0;border-radius:9px;overflow:hidden}
+#hub progress::-webkit-progress-bar{background:#041a2c}
+#hub progress::-webkit-progress-value{background:var(--teal)}
+#hub progress::-moz-progress-bar{background:var(--teal)}
+.quest,.tier{padding:10px 13px;border-radius:10px;margin-bottom:6px;background:#091b32b8}
+.quest div,.tier span{flex:1}
+#hub .quest small{float:right;margin:2px 0 0 6px}
+.quest b,.tier b{font:900 1.15rem var(--head)}
+.quest b{text-align:right;min-width:72px}
+.tier b{background:#244460;padding:6px 10px;border-radius:7px;min-width:32px;text-align:center}
+.tier.ready{box-shadow:inset 0 0 0 2px var(--teal)}
+.tier.ready b{background:var(--teal);color:var(--ink)}
+#hub .tier .hb{min-width:24%;min-height:35px;font-size:1.02rem;padding:8px 10px}
+#hub .tier.done small:last-child{color:#80e5d4}
+#hub[data-page=season] .tip{text-align:left;margin-top:8px;font-size:.91rem}
+@media(max-width:420px){
+ .passhero{padding:12px}
+ .passhero strong{font-size:1.4rem}
+ .quest,.tier{padding:10px;gap:7px;font-size:.94rem}
+ .quest b{min-width:61px;font-size:1rem}
+ #hub .maptile small{overflow-wrap:normal}
+}
+#hub .spinTip{margin:4px 0 0;text-align:left}
+.shortfall{margin-top:10px;display:flex;justify-content:space-between;align-items:center;color:#ffdc7f}
+.shortfall .hb{font-size:.98rem;padding:6px 9px;min-height:36px;color:var(--teal)}
+#hub .hb:disabled{cursor:default;opacity:.66;translate:none}

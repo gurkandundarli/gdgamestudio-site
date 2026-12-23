@@ -1,3 +1,4 @@
+import {MatchLink} from './link.js';
 import {apiURL} from './endpoint.js';
 // Serialized requests keep state changes ordered. Only the server awards damage.
 const seatKey='cati.duel.v2';
@@ -31,7 +32,7 @@ async function post(data,keepalive=false){
 export class Duel {
  constructor(input,receive,failure){
   this.input=input;this.receive=receive;this.failure=failure;
-  this.state=null;this.pending=null;this.version=-1;this.offset=0;
+  this.link=new MatchLink();this.rtt=0;this.state=null;this.pending=null;this.version=-1;this.offset=0;
   this.ack=0;this.closed=false;this.requesting=false;this.attempts=0;
  }
  now(){return Date.now()+this.offset}
@@ -39,7 +40,7 @@ export class Duel {
   try{const r=await post({op,code,token,loadout});
    if(this.closed){if(op!=='sync')post({op:'leave',token:r.token,code:r.code},true).catch(()=>{});return}
    this.seat=r.seat;this.code=r.code;this.token=r.token;
-   this.accept(r,0);
+   this.link.start();this.accept(r,0);
    this.wake();
   }catch(e){
    if(this.closed)return;
@@ -47,25 +48,48 @@ export class Duel {
   }
  }
  fail(code){
-  this.closed=true;clearTimeout(this.timer);
+  this.closed=true;this.link.close();clearTimeout(this.timer);
   if(this.token||code==='unauthorized'||code==='expired'||code==='not_found')store(null);
   this.failure(errors[code]||errors.offline);
  }
  accept(r,rtt){
   if(this.closed||r.version<this.version)return;
   if(r.state.status==='closed'&&r.state.winner==null){this.fail('closed');return}
+  this.spectator=!!r.spectator;this.bench=!!r.bench;this.slot=r.slot??r.seat;
+  this.watchCode=r.watchCode||this.watchCode;
   const estimate=r.now-Date.now()+Math.min(300,rtt/2);
   this.offset=this.version<0?estimate:(.78*this.offset+.22*estimate);
+  if(rtt>0)this.rtt=this.rtt?this.rtt*.76+rtt*.24:rtt;
   this.version=r.version;this.state=r.state;this.ack=Date.now();this.attempts=0;
   if(this.ack-(this.saved||0)>12000){
    this.saved=this.ack;store({code:this.code,token:this.token,time:this.ack});
   }
   this.receive(r.state);
  }
- fire(aim,seen,round=0){
+ fire(aim,seen,round=0,frame=null){
   if(this.pending||this.closed)return false;
-  this.pending={op:'fire',aim,round,turn:this.state.turn,match:this.state.match,seen,id:crypto.randomUUID()};
-  this.wake();return true;
+  this.pending={op:'fire',aim,round,turn:this.state.turn,match:this.state.match,seen,frame,id:crypto.randomUUID()};
+  this.flushAction();return true;
+ }
+ // A shot goes out immediately, even when a slower sync is still in flight.
+ flushAction(){
+  if(!this.requesting){this.wake();return}
+  if(this.urgent)return;
+  this.urgent=true;
+  const action=this.pending, start=Date.now();
+  this.link.send({...action,code:this.code,token:this.token},post).then(r=>{
+   if(this.closed)return;
+   if(action===this.pending)this.pending=null;
+   this.accept(r,Date.now()-start);
+  }).catch(()=>{}).finally(()=>{
+   this.urgent=false;
+   if(!this.closed&&!this.requesting)this.wake();
+  });
+ }
+ skill(skill){
+  if(this.pending||this.closed||this.bench||this.spectator)return false;
+  this.pending={op:'skill',skill,turn:this.state.turn,match:this.state.match};
+  this.flushAction();return true;
  }
  again(){
   if(this.closed||this.pending)return;
@@ -81,10 +105,11 @@ export class Duel {
   if(this.closed||this.requesting)return;
   this.requesting=true;
   const s=this.state;
-  const action=this.pending, body=action||{op:'sync',turn:s.turn,match:s.match,...(s.status==='playing'?this.input(s):{})};
+  const action=this.urgent?null:this.pending, body=action||{op:'sync',turn:s.turn,match:s.match,...(s.status==='playing'?this.input(s):{})};
   const start=Date.now();
   try{
-   const r=await post({...body,code:this.code,token:this.token});
+   if(s.status==='playing')this.link.start();
+   const r=await this.link.send({...body,code:this.code,token:this.token},post);
    if(this.closed)return;
    if(action===this.pending)this.pending=null;
    this.accept(r,Date.now()-start);
@@ -96,15 +121,15 @@ export class Duel {
   }finally{
    this.requesting=false;
    if(!this.closed&&this.state.status!=='closed'&&!(this.state.status==='finished'&&['ranked','cup'].includes(this.state.mode))){
-    const step=this.state.status==='playing'?(document.hidden?850:155):950;
-    const delay=this.attempts?Math.min(2800,this.attempts*450):this.pending?0:Math.max(32,step-(Date.now()-start));
+    const step=this.state.status==='playing'?(document.hidden?650:this.spectator||this.bench?145:this.link.live?65:92):850;
+    const delay=this.attempts?Math.min(2800,this.attempts*450):this.pending&&!this.urgent?0:Math.max(12,step-(Date.now()-start));
     this.timer=setTimeout(()=>this.poll(),delay);
    }
   }
  }
  stop(notify=true){
   if(this.closed)return;
-  this.closed=true;clearTimeout(this.timer);store(null);
-  if(this.token&&notify)post({op:'leave',code:this.code,token:this.token,match:this.state?.match},true).catch(()=>{});
+  this.closed=true;this.link.close();clearTimeout(this.timer);store(null);
+  if(this.token&&notify&&!this.spectator)post({op:'leave',code:this.code,token:this.token,match:this.state?.match},true).catch(()=>{});
  }
 }
