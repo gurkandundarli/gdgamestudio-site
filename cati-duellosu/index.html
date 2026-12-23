@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="application-name" content="Çatı Düellosu V7"><meta name="theme-color" content="#0a1c37"><title>Çatı Düellosu</title>
+<meta name="description" content="Arkadaşınla çevrim içi veya bota karşı oyna. Üç atış yap, sipere geç ve rakibinin lazerinden kaç.">
+<link rel="preload" href="keyart.webp" as="image">
+<link rel="preload" href="city.webp" as="image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="hub.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+<symbol id="ico-cup" viewBox="0 0 24 24"><path d="M6 3h12v5c0 5-3 8-6 8s-6-3-6-8zM6 5H2q0 7 6 7m10-7h4q0 7-6 7m-4 4v5m-5 0h10"/></symbol>
+<symbol id="ico-board" viewBox="0 0 24 24"><path d="M3 21V11h6m0 10V4h6v17m0-7h6v7H3"/></symbol>
+<symbol id="ico-shop" viewBox="0 0 24 24"><path d="M4 7h16l1 14H3L4 7zm4 3V6a4 4 0 0 1 8 0v4"/></symbol>
+<symbol id="ico-gear" viewBox="0 0 24 24"><path d="M2 6h20v14H2zM8 6V3h8v3M2 12h8v3h4v-3h8"/></symbol>
+<symbol id="ico-user" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 1 1 16 0z"/></symbol>
+<symbol id="ico-sound" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 8H6L12 3H13V21H12L6 16H2Z"/><path d="M16 8Q20 12 16 16M19 5Q26 12 19 19"/></symbol>
+<symbol id="ico-mute" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 8H6L12 3H13V21H12L6 16H2Z"/><path d="M16.5 9L22 15M22 9L16.5 15"/></symbol>
+<symbol id="ico-expand" viewBox="0 0 24 24"><path d="M3 9V3H9M15 3H21V9M3 15V21H9M15 21H21V15"/></symbol>
+<symbol id="ico-shrink" viewBox="0 0 24 24"><path d="M9 3V9H3M15 3V9H21M3 15H9V21M21 15H15V21"/></symbol>
+<symbol id="ico-pair" viewBox="0 0 24 24"><circle cx="8.6" cy="7.6" r="3.8"/><path d="M1.5 20v-1.3q0-4.8 7.1-4.8t7.1 4.8V20M16 4a3.7 3.7 0 0 1 0 7.2M18.8 14q3.7.9 3.7 4.7V20"/></symbol>
+<symbol id="ico-settings" viewBox="0 0 24 24"><path d="M3 7H6M11 7H21M3 17H13M18 17H21"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+<symbol id="ico-pause" viewBox="0 0 24 24"><path stroke-width="5" stroke-linecap="butt" d="M7.5 4V20M16.5 4V20"/></symbol>
+<symbol id="ico-play" viewBox="0 0 24 24"><path fill="currentColor" d="M5 3.2L21 12L5 20.8Z"/></symbol>
+<symbol id="ico-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 9Q9 6.6 12 6.6C15.4 6.6 15.9 10 13.2 11.5Q12 12.1 12 13.5M12 17v.1"/></symbol>
+<symbol id="ico-close" viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19"/></symbol>
+<symbol id="ico-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M1 12H7M17 12H23M12 1V7M12 17V23"/></symbol>
+<symbol id="ico-shield" viewBox="0 0 24 24"><path d="M12 2 3 6C3 14 5 18 12 22C19 18 21 14 21 6Z"/><path d="M7 12H17M10 9L7 12L10 15M14 9L17 12L14 15"/></symbol>
+<symbol id="ico-bullets" viewBox="0 0 24 24"><path d="M4 20V8L7 3L10 8V20ZM14 20V8L17 3L20 8V20ZM4 16H10M14 16H20"/></symbol>
+</svg>
+<main id="game">
+<section id="stage" hidden>
+<div id="bg"><img hidden id="panorama" alt="" src="city.webp"></div><div id="view"></div>
+<canvas id="events" aria-hidden="true"></canvas>
+<div id="hud">
+<div id="score">
+<div class="team" id="you"><div class="teamtext"><b>SEN</b><strong id="myhp">160</strong></div><div class="hp"><i></i></div></div>
+<button class="icon" aria-label="Duraklat" id="pause"><svg><use href="#ico-pause"/></svg></button>
+<div class="team" id="rival"><div class="teamtext"><b>BORA</b><strong id="theirhp">160</strong></div><div class="hp"><i></i></div></div>
+</div>
+<div id="turn"><span id="round">1. TUR</span><b id="mode"></b><strong id="clock" hidden></strong></div><div id="connection" hidden role="status"></div>
+<div id="result"></div><div id="callout"></div>
+<div id="special" hidden><button id="pierce" aria-pressed="false"><svg><use href="#ico-bullets"/></svg>DELİCİ</button><button id="blast" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m3 3 7 4 4-5 1 7 7-1-5 5 4 7-7-3-5 5v-7l-7-1 5-4Z"/></svg>PATLAYICI</button></div>
+<div id="foot"><div id="ammo"><i></i><i></i><i></i></div><div id="hint"></div></div>
+</div>
+</section>
+<section id="home">
+<div class="cover"></div>
+<button id="profile" aria-label="Oyuncu profili"><svg><use href="#ico-user"/></svg><span id="playerTag">PROFİL</span></button>
+<div class="menu">
+<h1><img src="logo.svg" alt="Çatı Düellosu"></h1>
+<button id="online" class="primary"><span><svg><use href="#ico-pair"/></svg>ARKADAŞINLA OYNA</span></button>
+<button id="ranked" class="secondary"><span><svg><use href="#ico-target"/></svg>HIZLI EŞLEŞME</span></button>
+<div class="split">
+<button id="play" class="secondary"><span><svg><use href="#ico-play"/></svg>BOTA KARŞI</span></button>
+<button id="cup" class="secondary"><span><svg><use href="#ico-cup"/></svg>TURNUVA</span></button>
+</div>
+<nav id="dock" aria-label="Oyuncu menüsü">
+<button id="gear"><svg><use href="#ico-gear"/></svg><span>CEPHANELİK<small id="currentGear">İSTANBUL</small></span></button>
+<button id="shop"><svg><use href="#ico-shop"/></svg><span>MAĞAZA<small>★ <b id="coins">125</b></small></span></button>
+<button id="board"><svg><use href="#ico-board"/></svg><span>LİDERLER<small>SIRALAMA</small></span></button>
+</nav>
+</div>
+</section>
+<dialog id="hub" aria-labelledby="hubTitle"><div class="hubinner">
+<header><h2 id="hubTitle"></h2><button class="icon" id="hubClose" aria-label="Kapat"><svg><use href="#ico-close"/></svg></button></header>
+<div id="hubContent"></div><div role="status" id="hubMessage"></div></div></dialog>
+<div id="tools"><button class="icon" id="how" aria-label="Nasıl oynanır?"><svg><use href="#ico-help"/></svg></button><button class="icon" id="sound" aria-label="Sesi kapat"><svg><use href="#ico-sound"/></svg></button><button class="icon" id="full" aria-label="Tam ekran"><svg><use href="#ico-expand"/></svg></button></div>
+<section id="overlay" hidden>
+<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="title">
+<button id="close" class="icon" aria-label="Kapat"><svg><use href="#ico-close"/></svg></button>
+<h2 id="title"></h2>
+<div id="help">
+<div><svg><use href="#ico-target"/></svg><div><b>Nişan al</b><p id="aimtext"></p></div></div>
+<div><svg><use href="#ico-bullets"/></svg><div><b>Üç mermini kullan</b><p>Hasar silaha göre değişir. Maçta birer kez deliciyle siper arkasına vur veya patlayıcıyla yan blokları da kır. Tekrar dokunarak normal mermiye dön.</p></div></div>
+<div><svg><use href="#ico-shield"/></svg><div><b>Sipere geç</b><p id="movetext"></p></div></div>
+</div>
+<div id="stats"></div><p id="onlineNote" hidden role="status"></p>
+<button class="primary" id="resume"><span></span></button>
+<button class="secondary" id="exit"><span>ANA MENÜ</span></button>
+</div>
+</section>
+</main>
+<script type="module" src="app.js"></script>
+</body></html>
