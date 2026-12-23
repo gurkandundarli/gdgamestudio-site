@@ -1,5 +1,6 @@
 // Original one-shot effects synthesized on the audio clock. No downloads or timer loops.
 let ctx, noise, limiter, bus;
+let nextDebrisAt = 0;
 
 function init() {
   const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
@@ -37,13 +38,14 @@ export function enableSound(on = true) {
       bus = ctx.createGain();
       bus.gain.value = .78;
       bus.connect(limiter);
+      nextDebrisAt = 0;
     }
   } catch {
     bus = null;
   }
 }
 
-function play(name) {
+function play(name, impactPan) {
   const now = ctx.currentTime + .003;
   const pitch = .965 + Math.random() * .07;
   function voice(node, t, duration, vol, pan, attack = .002) {
@@ -119,19 +121,40 @@ function play(name) {
       break;
     }
     case 'crate':
-      tone(0,197,38,.39,.34,'triangle');
-      air(.008,2800,143,.49,.74);
-      air(.106,900,100,.66,.48,.22);
-      for(let i=0;i<5;i++)tone(i*.047,1770+162*i,235,.087,.094,'triangle',.4*Math.sin(i*3.9));
-      break;
-    case 'break':
-      air(0, 840, 205, .34, .84, 0, .52);
-      tone(0, 185, 57, .21, .19, 'triangle');
-      for (let i = 0; i < 8; i++) {
-        const d = .014 + i * i * .0055 + Math.random() * .015;
-        air(d, 1600 + Math.random() * 4300, 450, .105 + d / 3, .43 - i * .036, Math.random() - .5);
+    case 'blast':
+    case 'break': {
+      // A row can lose several blocks at once. Give it a single report.
+      if (now < nextDebrisAt) break;
+      nextDebrisAt = now + .21;
+      const pan = Number.isFinite(impactPan) ? Math.max(-.65, Math.min(.65, impactPan)) : 0;
+      const heavy = name !== 'break', fuse = name === 'crate';
+      // Stagger the impact behind the muzzle crack. The mid-range plate
+      // resonance is audible even on phone speakers without much bass.
+      const t = fuse ? .044 : .024;
+      if (fuse) {
+        air(.005, 6900, 2250, .108, .56, pan, 1.25);
+        tone(.014, 2640 * pitch, 580, .082, .082, 'triangle', pan);
       }
+      air(t, heavy ? 2490 : 4100, 525, heavy ? .24 : .133, .64, pan, .65);
+      tone(t + .009, (heavy ? 287 : 428) * pitch, heavy ? 86 : 157, .204,
+        heavy ? .208 : .135, 'triangle', pan);
+      air(t + .019, heavy ? 870 : 1130, heavy ? 115 : 286, heavy ? .48 : .265,
+        heavy ? .75 : .52, pan, .52, .008);
+      if (heavy) {
+        tone(t + .013, (fuse ? 135 : 162) * pitch, 41, fuse ? .55 : .42, .32, 'sine', pan * .35, .008);
+        air(t + .095, 633, 155, .517, .43, -pan * .7, .72, .021);
+      }
+      // Brittle splinters travel outwards and a loose steel fastener rings down.
+      const direction = Math.random() < .5 ? -1 : 1;
+      for (let i = 0; i < (heavy ? 3 : 4); i++) {
+        const d = t + .035 + i*i*(heavy ? .059 : .025) + Math.random() * .016;
+        const side = pan + direction * (i%2 ? -1 : 1) * (.11 + i*.072);
+        air(d, 2050 + Math.random() * 3250, 680, .082 + d*.19, .32 - .052*i, side, .91);
+      }
+      const ring = (fuse ? 1770 : heavy ? 987 : 1520) * pitch;
+      tone(t + (heavy ? .158 : .084), ring, ring * .96, .24, .047, 'sine', pan - direction*.25);
       break;
+    }
     case 'hit':
     case 'head':
       // Weight on contact before the short confirmation chime.
@@ -182,9 +205,9 @@ function play(name) {
   }
 }
 
-export function sound(name) {
+export function sound(name, impactPan = 0) {
   if (!bus || !ctx || ctx.state === 'closed') return;
-  try { play(name); } catch { /* Continue the game if browser audio becomes unavailable. */ }
+  try { play(name, impactPan); } catch { /* Continue the game if browser audio becomes unavailable. */ }
 }
 
 // Short overlapping grains expire naturally when rendering stops (pause,

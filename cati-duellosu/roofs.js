@@ -135,37 +135,109 @@ function finishingShot(scene){
  }
  return {move};
 }
-// Eight adjoining wedges exactly fill one slab before separation. Different
-// fracture centres on the top, middle and bottom layers break up the silhouette.
-function fractures(){
- const layers=[];
- for(let j=0;j<3;j++){
-  const centre=[.071*Math.sin(j*6.7+1),.049*Math.cos(j*2.3)];
-  const edges=[[-.296,-.232],[-.118+j*.073,-.232],[.296,-.232],[.296,.074-j*.056],
-    [.296,.232],[.085-j*.091,.232],[-.296,.232],[-.296,-.071+j*.043]];
-  layers[j]=edges.map(([x,y],i)=>{
-   const [nx,ny]=edges[(i+1)%8],cx=(centre[0]+x+nx)/3,cy=(centre[1]+y+ny)/3;
-   const outline=new T.Shape();
-   outline.moveTo(centre[0]-cx,centre[1]-cy);
-   outline.lineTo(x-cx,y-cy);outline.lineTo(nx-cx,ny-cy);outline.closePath();
-   const geometry=new T.ExtrudeGeometry(outline,{depth:.298,bevelEnabled:false});
-   geometry.translate(0,0,-.149);
-   return {geometry,cx,cy};
-  });
- }
- return layers;
+// Precut the panel in local space. Each shard is the part of the rectangle
+// closest to one seed, so neighbouring pieces share an exact fracture line.
+function fractureCells(layer){
+ const seeds=Array.from({length:10},(_,i)=>{
+  const angle=2.4*i+layer*1.17,r=Math.sqrt((i+.2)/10);
+  return [.289*r*Math.sin(angle),.227*r*Math.cos(angle)];
+ });
+ return seeds.map(([x,y],i)=>{
+  let poly=[[-.297,-.232],[.297,-.232],[.297,.232],[-.297,.232]];
+  for(const [u,v] of seeds){
+   if(x===u&&y===v)continue;
+   const side=([a,b])=>(a-(x+u)/2)*(u-x)+(b-(y+v)/2)*(v-y);
+   const next=[];
+   for(let k=0;k<poly.length;k++){
+    const a=poly[k],b=poly[(k+1)%poly.length],s=side(a),t=side(b);
+    if(s<=0)next.push(a);
+    if((s<0&&t>0)||(s>0&&t<0))next.push([mix(a[0],b[0],s/(s-t)),mix(a[1],b[1],s/(s-t))]);
+   }
+   poly=next;
+  }
+  const cx=poly.reduce((a,p)=>a+p[0],0)/poly.length,cy=poly.reduce((a,p)=>a+p[1],0)/poly.length;
+  return {cx,cy,outline:poly.map(([a,b])=>[a-cx,b-cy]),seed:i};
+ });
 }
-function breakage(scene){
- const layers=fractures(),chip=new T.TetrahedronGeometry(1,0),pieces=[];
- const paints=[0xacb3b7,0xcac8c1,0x8295ab,0x4e657d,amber].map(color=>new T.MeshLambertMaterial({color}));
+function shardShape({cx,cy,outline,seed},paint,cap,base){
+ const b=batch(),corners=[];
+ const edge=0xeff2e6,stone=[0x82909f,0x647388,0x505a6c,0x9dabb8];
+ const face=cap&&cy>.102?paint.trim:base&&cy<-.018?paint.frame:paint.fill;
+ const front=outline.map(([x,y])=>[x*.91,y*.91,.17]);
+ const rim=outline.map(([x,y],i)=>[x,y,.129+.02*Math.sin(i+seed)]);
+ const back=outline.map(([x,y])=>[x*.92,y*.92,-.161]);
+ for(let i=0;i<outline.length;i++){
+  const j=(i+1)%outline.length;
+  b.quad(i%3===0?edge:stone[3],front[i],rim[i],rim[j],front[j]);
+  b.quad(stone[(i+seed)%4],rim[i],back[i],back[j],rim[j]);
+  corners.push(new V(...front[i]),new V(...rim[i]),new V(...back[i]));
+  if(i>0&&j>0){
+   b.tri(face,front[0],front[i],front[j]);
+   b.tri(paint.frame,back[0],back[j],back[i]);
+  }
+ }
+ return {cx,cy,corners,attrs:b.mesh().geometry.attributes};
+}
+function chips(){
+ const gem=new T.TetrahedronGeometry(1,0);
+ const shapes=[0xd8d2bc,0x535c75,0xe3ecf0,0xffb431,0x9f2413].map(color=>{
+  const b=batch();b.solid(gem,color,0,0,0,1.36,.77,.72);
+  const attrs=b.mesh().geometry.attributes;
+  return {attrs,corners:Array.from({length:attrs.position.count},(_,i)=>new V().fromBufferAttribute(attrs.position,i))};
+ });
+ gem.dispose();
+ return shapes;
+}
+// Render all active chunks in a single draw call, including on the CPU path.
+// The pool and upload size are bounded even when a whole wall detonates.
+function rubbleBatch(scene,limit){
+ const geometry=new T.BufferGeometry(),capacity=limit*120;
+ const buffers=['position','normal','color'].map(name=>{
+  const a=new T.BufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
+  geometry.setAttribute(name,a);return a;
+ });
+ const obj=new T.Mesh(geometry,new T.MeshLambertMaterial({vertexColors:true,flatShading:true}));
+ obj.name='cover-debris';obj.frustumCulled=false;obj.visible=false;scene.add(obj);
+ const coord=new V();
+ return function draw(items){
+  obj.visible=items.length>0;
+  let start=0;
+  for(const item of items){
+   const {attrs:a}=item.shape,{q,p,scale}=item;
+   for(let i=0;i<a.position.count;i++){
+    coord.fromBufferAttribute(a.position,i).applyQuaternion(q).multiplyScalar(scale).add(p).toArray(buffers[0].array,start+3*i);
+    coord.fromBufferAttribute(a.normal,i).applyQuaternion(q).toArray(buffers[1].array,start+3*i);
+   }
+   buffers[2].array.set(a.color.array,start);start+=a.position.count*3;
+  }
+  geometry.setDrawRange(0,start/3);
+  if(!start)return;
+  for(const a of buffers){
+   a.clearUpdateRanges();a.addUpdateRange(0,start);a.needsUpdate=true;
+  }
+ };
+}
+function breakage(scene,reduced){
+ const pieces=[],limit=96,draw=rubbleBatch(scene,limit);
+ const pool=Array.from({length:limit},()=>({p:new V(),v:new V(),q:new T.Quaternion(),axis:new V()}));
+ const cells=[0,1,2].map(fractureCells),chip=chips();
+ let slabs;
  const cracks=[-1,1,0].map(dir=>{
-  const b=batch(),ink=0x30394c;
-  const point=(x,y)=>new V(dir?x*dir:y,dir?y:x*.78,.192);
+  const b=batch(),ink=0x282e44;
+  const point=(x,y)=>new V(dir?x*dir:y,dir?y:x*.78,.195);
+  // A charred, uneven exposed edge with a pale chipped lip.
+  for(let k=-3;k<=3;k++){
+   const u=Math.abs(k),p=point(.273,.052*k);
+   const width=.055+.042*Math.sin(k*4.76+dir*.5);
+   b.box(k%2?0x485468:0x343d52,p.x,p.y,p.z,dir?width:.054,dir?.055:width,.021,.09*(k%3));
+   const bevel=point(.248-width*.4,.052*k);
+   if(u%2)b.box(0xc2cbce,bevel.x,bevel.y,.199,dir?.008:.043,dir?.043:.008,.009,.21*k);
+  }
   for(const points of [
    [[.295,.044],[.212,.017],[.172,.067],[.125,.038],[.019,.104]],
    [[.212,.017],[.134,-.091],[.083,-.093],[.041,-.146]],
    [[.296,-.012],[.221,-.067],[.156,-.126]]
-  ])for(let k=1;k<points.length;k++)b.beam(ink,point(...points[k-1]),point(...points[k]),.018-k*.002);
+  ])for(let k=1;k<points.length;k++)b.beam(ink,point(...points[k-1]),point(...points[k]),.024-k*.004);
   return b.mesh();
  });
  function crack(blocks,b){
@@ -179,78 +251,95 @@ function breakage(scene){
  }
  function clear(far){
   for(let i=pieces.length-1;i>=0;i--){
-   if(far!==undefined&&pieces[i].far!==far)continue;
-   scene.remove(pieces[i].obj);pieces.splice(i,1);
+   if(far===undefined||pieces[i].far===far)pool.push(pieces.splice(i,1)[0]);
   }
+  draw(pieces);
  }
- function fling(b,geometry,index,x,y,size,above){
-  const obj=new T.Mesh(geometry,paints[index]);
-  obj.position.set(b.x+x,b.y+y,b.z);obj.scale.setScalar(size);
-  const small=geometry===chip;
-  obj.castShadow=!small;
-  const speed=(above?.49:1)*(small?1.72:1);
-  const velocity=new V((x*4+Math.random()*1.54-.77)*speed,
-   (above?.095:1.15)+(.22+Math.random()*2.1+y*3)*speed,
-   (.551+Math.random()*1.46)*(Math.random()<.77?1:-1)*(b.far?-1:1)*speed);
-  const spin=new V(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(14*speed);
-  const life=(small?.87:1.76)+Math.random()*.423;
-  pieces.push({obj,velocity,spin,life,size,asleep:false,small,far:b.far});
-  scene.add(obj);
+ function fling(b,shape,x,y,size,above,kind){
+  // A 3-column blast can release 90 full-size pieces. Prefer reclaiming
+  // settled material and tiny chips so the centre of the burst stays intact.
+  let s=pool.pop();
+  if(!s){
+   const old=pieces.findIndex(item=>item.asleep||item.small||item.life<.75);
+   if(old===-1&&size<.25)return;
+   s=pieces.splice(Math.max(0,old),1)[0];
+  }
+  const rand=Math.random;
+  const small=size<.25,blast=kind==='blast'||kind==='crate';
+  const speed=(above?(blast?.76:.39):1)*(small?1.7:1)*(blast?1.45:kind==='pierce'?1.17:1);
+  const sign=b.far?-1:1;
+  const side=kind==='crate'?Math.sign(b.x-Math.sign(b.x)*3.48)*1.35:0;
+  // Small impact-side splinters rebound toward the shooter. The heavier
+  // pieces carry the momentum of the round through the rear of the panel.
+  const back=rand()<(small?.56:blast?.41:.14);
+  s.shape=shape;s.far=b.far;s.small=small;s.size=s.scale=size;
+  s.p.set(b.x+x,b.y+y,b.z+(small?.166:0));
+  s.v.set((side+x*6.4+rand()*1.48-.74)*speed,
+   (above?.04:1.1)+(.42+rand()*1.94+y*3)*speed,
+   (back?-1:1)*sign*(.78+rand()*1.73)*speed);
+  s.q.identity();
+  s.axis.set(rand()-.5,rand()-.5,rand()-.5).normalize();
+  s.spin=(4+rand()*9)*speed;
+  s.life=(small?.82:1.74)+rand()*.51;
+  s.delay=above?(blast?.016:.039)*above:0;
+  s.asleep=false;
+  pieces.push(s);
  }
- function hit(blocks,b,animate=true){
+ function hit(blocks,b,animate=true,kind='block'){
   if(!b)return;
   for(const slab of blocks){
    if(!slab.obj.visible||slab.far!==b.far||slab.panel!==b.panel||slab.i!==b.i||slab.j<b.j)continue;
-   slab.obj.visible=false;
-   crack(blocks,slab);
-   if(!animate)continue;
-   for(const [i,{geometry,cx,cy}] of layers[slab.j].entries()){
-    const cap=slab.j===(slab.panel%2===0?2:1);
-    const index=cap&&cy>.14?4:slab.j===0&&cy<0?3:i%3;
-    fling(slab,geometry,index,cx,cy,.947,slab.j>b.j);
+   slab.obj.visible=false;crack(blocks,slab);
+   if(!animate||reduced?.matches)continue;
+   const cap=slab.j===(slab.panel%2===0?2:1),above=slab.j-b.j;
+   const shapes=slabs[cap?2:slab.j];
+   for(const shape of shapes)fling(slab,shape,shape.cx,shape.cy,1,above,kind);
+   for(let i=0;i<(above?3:kind==='blast'?13:9);i++){
+    fling(slab,chip[i%(kind==='crate'?5:4)],Math.random()*.47-.235,Math.random()*.36-.18,.028+Math.random()*.057,above,kind);
    }
-   for(let i=0;i<7;i++)fling(slab,chip,i%5,Math.random()*.45-.225,Math.random()*.351-.176,.027+Math.random()*.046,slab.j>b.j);
   }
  }
- const vertex=new V();
+ const vertex=new V(),spinStep=new T.Quaternion();
  function update(dt,moving){
+  if(!pieces.length)return;
+  if(reduced?.matches){clear();return}
+  const steps=Math.max(1,Math.ceil(dt*90)),h=dt/steps;
   for(let i=pieces.length-1;i>=0;i--){
-   const s=pieces[i],{obj,velocity:v,spin}=s,p=obj.position;
+   const s=pieces[i],{p,v,q}=s;
    s.life-=dt;
-   if(s.life<=0||p.y<-8){scene.remove(obj);pieces.splice(i,1);continue}
-   if(s.life<.364)obj.scale.setScalar(s.size*T.MathUtils.smoothstep(s.life,0,.364));
+   if(s.life<=0||p.y<-6){pool.push(pieces.splice(i,1)[0]);continue}
+   if(s.life<.37){
+    const next=s.size*T.MathUtils.smoothstep(s.life,0,.37);
+    if(s.asleep)p.y=.012+(p.y-.012)*next/s.scale;
+    s.scale=next;
+   }
    if(s.asleep)continue;
-   // Semi-implicit integration with short substeps prevents tunnelling at 15fps.
-   const steps=Math.max(1,Math.ceil(dt*95)),h=dt/steps;
    for(let n=0;n<steps;n++){
-    v.y-=h*11.8;p.addScaledVector(v,h);
-    obj.rotation.x+=h*spin.x;obj.rotation.y+=h*spin.y;obj.rotation.z+=h*spin.z;
+    if(s.delay>0){s.delay-=h;continue}
+    p.addScaledVector(v,h);p.y-=.5*h*h*11.8;v.y-=h*11.8;
+    q.multiply(spinStep.setFromAxisAngle(s.axis,s.spin*h));
     const local=s.far?-DIST-p.z:p.z;
     const inside=moving?Math.abs(local)<=2.08:local>=-1.86&&local<=4.94;
-    if(!inside||Math.abs(p.x)>(moving?6.5:7)||p.y>.452||p.y<-.51)continue;
-    // Find the current support point, so shards land on a corner or an edge.
-    let floor=.01;
-    const a=obj.geometry.attributes.position;
-    for(let k=0;k<a.count;k++)floor=Math.max(floor,.01-vertex.fromBufferAttribute(a,k).applyQuaternion(obj.quaternion).y*obj.scale.y);
+    if(!inside||Math.abs(p.x)>(moving?6.5:7)||p.y>.5||p.y<-.51)continue;
+    let floor=.012;
+    for(const vtx of s.shape.corners)floor=Math.max(floor,.012-vertex.copy(vtx).applyQuaternion(q).y*s.scale);
     if(p.y>floor)continue;
     p.y=floor;
     if(v.y>0)continue;
-    v.y*=-.348;v.x*=.68;v.z*=.68;spin.multiplyScalar(.52);
-    if(v.y<.25&&v.lengthSq()<.295){s.asleep=true;break}
+    v.y*=(s.small?-.49:-.32);v.x*=.67;v.z*=.67;s.spin*=.53;
+    if(v.y<.25&&v.lengthSq()<.29){s.asleep=true;break}
    }
   }
+  draw(pieces);
  }
  function tint(p){
-  paints[0].color.setHex(p.fill).multiplyScalar(.74);
-  paints[1].color.setHex(p.fill);
-  paints[3].color.setHex(p.frame);
-  paints[4].color.setHex(p.trim);
+  slabs=cells.map((layer,j)=>layer.map(cell=>shardShape(cell,p,j===2,j===0)));
  }
  return {hit,clear,crack,update,tint};
 }
 // The four fuses are independent of the rebuildable wall. Replaying a
 // reconnect snapshot silently starts with the same fuses already missing.
-function powerBoxes(scene){
+function powerBoxes(scene,reduced){
  const cabinet=batch(),mark=batch(),post=batch(),blast=batch(),core=batch();
  post.box(0x273451,0,.151,0,.124,.302,.109);
  post.box(steel,0,.048,0,.367,.096,.281);
@@ -297,16 +386,17 @@ function powerBoxes(scene){
    const absent=(b.far?g.enemyCrates:g.crates)&b.bit;
    if(absent&&!b.missing){
     b.age=0;b.unit.visible=false;b.missing=absent;
-    sound('crate');
+    sound('crate',b.unit.position.x/6);
+    if(reduced?.matches)b.age=1;
    }
    if(b.age>=.51)continue;
    const p=b.age/.51;
-   b.sparks.visible=p<.89;
+   b.sparks.visible=p<.72;
    b.sparks.scale.setScalar(.239+1.42*Math.sqrt(p));
    b.sparks.position.y=.64+p*.638-p*p*1.16;
    b.sparks.rotation.z=p*.24;
-   b.flash.visible=p<.57;
-   b.flash.scale.setScalar(Math.max(.02,(1-p/.57)*(.919+1.53*Math.sin(p*4))));
+   b.flash.visible=p<.41;
+   b.flash.scale.setScalar(Math.max(.02,(1-p/.41)*(.73+1.15*Math.sin(p*6))));
    b.flash.rotation.z=p*.91;
    b.age+=Math.max(0,dt);
    if(b.age>=.51)b.flash.visible=b.sparks.visible=false;
@@ -324,7 +414,8 @@ export function createArena(target){
  if(fallback) renderer=new SoftwareRenderer();
  target.replaceChildren(renderer.domElement);
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.08,108);
- const movie=finishingShot(scene),debris=breakage(scene),fuses=powerBoxes(scene);
+ const reduced=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
+ const movie=finishingShot(scene),debris=breakage(scene,reduced),fuses=powerBoxes(scene,reduced);
  const ambient=new T.HemisphereLight(0xfffaff,0x92add0,1.77);
  const sunlight=new T.DirectionalLight(0xffebc5,2.1);
  const rim=new T.DirectionalLight(0x95e2ff,.71);
@@ -393,8 +484,8 @@ export function createArena(target){
   }
   debris.clear(far);
  }
- function impact(b,animate=true){
-  debris.hit(blocks,b,animate);
+ function impact(b,animate=true,kind='block'){
+  debris.hit(blocks,b,animate,kind);
  }
  function render(g,dt=0){
   const {px=0,ex=0,t=0,pc=0,ec=0,es=0,ps=0,zoom=0,shake=0,recoil=0}=g;

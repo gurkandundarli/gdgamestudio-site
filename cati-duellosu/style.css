@@ -76,7 +76,7 @@ h2{font:900 clamp(2rem,5vh,3rem)/1 var(--head);transform:skew(-6deg);color:#ffd2
 p,#stats{font-size:1rem;line-height:1.36;color:#e4efff;margin-top:5px}
 #stats b{color:var(--teal)}
 #bg{background:url(city.webp) 50% 50%/cover no-repeat}
-#view,#view canvas{width:100%;height:100%;display:block}
+#view,#view canvas{touch-action:none;overscroll-behavior:none;width:100%;height:100%;display:block}
 #events,#hud{pointer-events:none}
 #score{position:absolute;display:flex;align-items:stretch;gap:clamp(7px,1.5vw,15px);top:var(--safe);width:min(94%,710px);left:50%;transform:translateX(-50%);height:clamp(46px,7.2vh,66px)}
 #pause{pointer-events:auto;height:100%;width:auto}
