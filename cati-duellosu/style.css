@@ -190,3 +190,15 @@ button:disabled{cursor:wait;filter:saturate(.45)}
  #help svg{width:22px;height:22px}
  #help:not([hidden])~#resume{width:46%;height:39px}
 }
+#bg:before,#bg:after{content:"";position:absolute;inset:0;pointer-events:none;animation-play-state:inherit}
+#bg:before{background:radial-gradient(ellipse 30% 11% at 22% 16%,#fffcde47,transparent),radial-gradient(ellipse 23% 8% at 68% 28%,#ffe8e224,transparent);animation:clouds45 39s ease-in-out infinite alternate;animation-play-state:inherit}
+#bg:after{background:radial-gradient(ellipse 22% 32% at 24% 18%,#ffce6a47,transparent),conic-gradient(from 119deg at 24% 18%,transparent,#fff2bd17 8deg,transparent 12deg,#fff4ba22 23deg,transparent 25deg,#fffbcf11 42deg,transparent 45deg)}
+#bg[data-sky=dark]:after{background:linear-gradient(#07256055,#21064112 63%,#24094d66)}
+#bg[data-sky=wet]:after{background:linear-gradient(#b4d8ec26,transparent)}
+#bg[data-sky=hot]:after{background:radial-gradient(ellipse at 75% 45%,#ff854032,transparent 44%)}
+#bg[data-sky=orbit]:before,#bg[data-sky=orbit]:after{display:none}
+@keyframes clouds45{from{translate:-19%}to{translate:26%}}
+#stage.directed #hud,#stage.directed #optic,#stage.directed #arenaEvent,#stage.directed #videoRate{visibility:hidden}
+#sequence{position:absolute;inset:0;box-shadow:inset 0 5.5vh #030915,inset 0 -5.5vh #030915;pointer-events:none;z-index:6;display:flex;justify-content:center;align-items:flex-end}
+#sequence strong{margin-bottom:9vh;font:900 clamp(20px,5vh,44px)/1 var(--head);text-shadow:0 3px 8px #040e22,0 1px 2px #09101a;letter-spacing:.045em;color:#ffdc68;transform:skew(-5deg)}
+#skip45{position:absolute;top:max(7vh,env(safe-area-inset-top));right:max(4vw,env(safe-area-inset-right));background:#081429d9;border:1px solid #ffffff77;border-radius:24px;color:#fff;min-height:42px;padding:8px 18px;font:800 15px var(--head);pointer-events:auto}

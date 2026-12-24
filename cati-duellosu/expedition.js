@@ -11,7 +11,9 @@ const missions={
  windows:[1,t('Gizli nişancı','Hidden sniper'),t('Tara, ateş et, yer değiştir.','Scan, shoot, relocate.')],
  hunt:[3,t('Avcı ve kaçak','Hunter & fugitive'),t('Sisle izini kaybettir.','Vanish in the smoke.')],
  coop:[4,t('İkili operasyon','Joint operation'),t('İşaretle, saldırıyı kes.','Mark and intercept.')],
- convoy:[8,t('Konvoy baskını','Convoy assault'),t('Zırhın zayıf noktasını vur.','Hit the weak spot.')]
+ convoy:[8,t('Konvoy baskını','Convoy assault'),t('Zırhın zayıf noktasını vur.','Hit the weak spot.')],
+ stealth:[10,t('Gece sızması','Night infiltration'),t('Işığa yakalanmadan röleleri devre dışı bırak.','Disable the relays outside the searchlight.')],
+ siege:[0,t('Kuşatma','Siege'),t('Sıhhiyecileri durdur, üç dalgayı püskürt.','Stop the medics. Hold for three waves.')]
 };
 const story=[
  ['windows',0,0,t('İlk sinyal','First signal'),t('Boğaz’daki sevkiyatı bir gözcü izliyor. Pencerelerdeki parıltıyı iki kez vur.','A watcher is tracking the shipment on the Bosphorus. Hit the glint twice.')],
@@ -23,7 +25,15 @@ const story=[
  ['coop',12,1,t('Açık deniz','Open sea'),t('Sinyal platformdan geliyor. Takım arkadaşınla kalkanı koru ve yolu aç.','The signal leads to the rig. Protect your shared shield and clear the route.')],
  ['convoy',14,0,t('Son uçuş','Last flight'),t('Filo limana giriyor. Son konvoyu durdur ve kaçış helikopterini indir.','The fleet is entering port. Stop the last convoy and down the escape helicopter.')]
 ];
-const extras=[t('Virajlarda sürücünün hareketini takip et.','Follow your driver through the bends.'),t('Dalga yükselirken atışını zamanla.','Time your shots with the swell.'),t('16 saniye içinde paraşütünü aç.','Deploy your parachute within 16 seconds.'),t('Balonun yükselişini hesaba kat.','Watch the climb of your balloon.'),t('Her 10 saniyede bir kenarlar çöker.','The edges give way every 10 seconds.')];
+const extras=[t('Virajlarda sürücünün hareketini takip et.','Follow your driver through the bends.'),t('Dalga yükselirken atışını zamanla.','Time your shots with the swell.'),t('16 saniye içinde paraşütünü aç.','Deploy your parachute within 16 seconds.'),t('Balonun yükselişini hesaba kat.','Watch the climb of your balloon.'),t('Her 10 saniyede bir kenarlar çöker.','The edges give way every 10 seconds.'),
+ t('Boğaz üzerinde sallanan bakım platformlarından düello yap.','Duel on suspended platforms above the strait.'),
+ t('Viraja girerken pilotun eğilişini takip et.','Watch the driver lean into the bend.'),
+ t('Güverteye vuran dalgalara dikkat et.','Watch waves break across the decks.'),
+ t('Kül bulutları arasında sarsıntıyı bekle.','Time the tremors under the ash cloud.'),
+ t('Yağmur perdesinin ardından rakibini takip et.','Track your rival through the rain.'),
+ t('Rüzgârsız yörüngede parçaların süzülüşünü izle.','Debris drifts in a windless orbit.'),
+ t('Bulutların üzerinde açık kargo rampalarından nişan al.','Aim from open cargo ramps above the clouds.'),
+ t('Kum tepesinden atlarken rakibini takip et.','Track your rival over the dunes.')];
 const read=(key,def)=>{try{return JSON.parse(localStorage.getItem('sr.'+key))??def}catch{return def}};
 const write=(key,data)=>{try{localStorage.setItem('sr.'+key,JSON.stringify(data));return true}catch{return false}};
 const rank=n=>Math.min(3,Math.floor(n/2));
@@ -37,13 +47,13 @@ const basic=()=>Array.from({length:15},(_,i)=>arenaCap(i));
 export function createExpedition({hub,beep,workshop,classic}){
  const ui=document.createElement('dialog');
  ui.className='xp';ui.setAttribute('aria-label',t('Operasyonlar','Operations'));
- ui.innerHTML='<header><h2>'+t('OPERASYONLAR','OPERATIONS')+' <sup>V36</sup></h2>'+
+ ui.innerHTML='<header><h2>'+t('OPERASYONLAR','OPERATIONS')+' <sup>V45</sup></h2>'+
   btn('workshop',icon('gear')+t('Atölye','Workshop'),'xp-chip')+btn('video',zoomIcon,'xp-chip','aria-label="'+t('Grafik ayarları','Graphics settings')+'"')+
   btn('exit',icon('close'),'xp-chip','aria-label="'+t('Kapat')+'"')+'</header><nav>'+
   tabs.map(([key,label])=>btn(key,label)).join('')+'</nav><div class="xp-main"></div>';
  const body=ui.querySelector('.xp-main'),q=s=>body.querySelector(s);
  document.body.append(ui);
- let page,cleanup,design,notice='',debrief='',choice=13,windDir=1;
+ let page,cleanup,design,notice='',debrief='',choice=18,windDir=1;
  const completed=()=>{const n=read('progress35',0);return Number.isInteger(n)&&n>=0&&n<=story.length?n:0};
  const maps=()=>{const saved=read('maps35',[]);return Array.isArray(saved)?saved.filter(c=>readMap(c)&&mapCode(readMap(c))===c).slice(0,6):[]};
  const clear=()=>{cleanup?.();cleanup=null};
@@ -75,8 +85,8 @@ export function createExpedition({hub,beep,workshop,classic}){
    btn('story','<small>'+t('HİKÂYE','STORY')+'　'+progress+' / 8</small><strong>'+t('Kayıp Sinyal','Lost Signal')+'</strong><span>'+ (progress===8?t('Tamamlandı','Completed'):t(arenas[chapter[1]])+' · '+chapter[3])+'</span><div class="xp-chain">'+chips+'</div><em>'+ (progress===8?t('Tekrar oyna','Play again'):progress?t('Devam et','Resume'):t('Hikâyeye başla','Start story'))+'　›</em>','xp-story-link')+
    '<div class="xp-pilot"></div>'+btn('wind','','xp-wind','title="'+t('Önizlemede rüzgârın yönünü çevir','Reverse wind in preview')+'"')+'</div>'+
    '<div class="xp-grid xp-modes">'+Object.entries(missions).map(([mode,[map,title,desc]],i)=>btn('go-'+mode,
-    '<small>'+icon(i<2?'target':'pair')+(i<2?'1 VS 1':t('2 KİŞİ · TAKIM','2P · CO-OP'))+'</small><strong>'+title+'</strong><span>'+desc+'</span>','xp-mission','style="--scene:url(op-'+mode+'.webp);--tint:'+['#fc91bf','#ffdc8f','#76ffe3','#ffb465'][i]+';"')).join('')+'</div>'+
-    '<h3>'+t('Düello arenaları','Duel arenas')+'</h3><div class="xp-arenas">'+extras.map((_,i)=>btn('pick-'+(13+i),t(arenas[13+i]),'xp-map',art(13+i)+active(choice===13+i))).join('')+'</div><div class="xp-route"></div>';
+    '<small>'+icon(i<2?'target':'pair')+(i<2?'1 VS 1':t('2 KİŞİ · TAKIM','2P · CO-OP'))+'</small><strong>'+title+'</strong><span>'+desc+'</span>','xp-mission','style="--scene:url(op-'+mode+'.webp);--tint:'+['#fc91bf','#ffdc8f','#76ffe3','#ffb465','#a1faff','#ffdb96'][i]+';"')).join('')+'</div>'+
+    '<h3>'+t('Düello arenaları','Duel arenas')+'</h3><div class="xp-arenas">'+[18,19,20,21,22,23,24,25,13,14,15,16,17].map(i=>btn('pick-'+i,t(arenas[i]),'xp-map',art(i)+active(choice===i))).join('')+'</div><div class="xp-route"></div>';
   route();windLabel();
   cleanup=preview(q('.xp-pilot'),pilot,{hero:true,wind:()=>windDir*8});
  }

@@ -1,3 +1,4 @@
+import {reflections,rainOn} from './atmosphere.js';
 import * as T from './three.module.js';
 import {makeFighter,costumeWind} from './fighter.js';
 import {t as translate} from './i18n.js';
@@ -28,6 +29,7 @@ export function preview(el,kit={},options={}){
   el.replaceChildren(canvas);
 
   const scene=new T.Scene(), camera=new T.OrthographicCamera(-1,1,1,-1,.1,10);
+  if(!software)reflections(scene);
   camera.position.set(0,hero?1.59:1.43,5);
   camera.lookAt(0,hero?1.268:1,0);
   const actor=makeFighter(false,kit.skin,kit.weapon,kit.paint,kit);
@@ -41,7 +43,7 @@ export function preview(el,kit={},options={}){
   const bounds=new T.Box3();
   const preference=window.matchMedia?.('(prefers-reduced-motion: reduce)');
   let still=!!preference?.matches;
-  let angle=hero?2.22:2.45, pointer=null, lastX=0, width=0, height=0;
+  let angle=hero?2.22:options.victory?3.34:2.45, pointer=null, lastX=0, width=0, height=0;
   let frame=0, lastDraw=-Infinity, dirty=true, stopped=false;
   function resize(){
     width=el.clientWidth;
@@ -56,7 +58,7 @@ export function preview(el,kit={},options={}){
     const aspect=width/height;
     if(hero){
       // Frame the eyes and shoulders consistently even as the hem flares.
-      const half=Math.max(.866,.975/aspect),offset=.092-.17*facing;
+      const half=Math.max(.914,.998/aspect),offset=.092-.17*facing;
       camera.left=offset-half*aspect;camera.right=offset+half*aspect;
       camera.top=half;camera.bottom=-half;
       camera.updateProjectionMatrix();
@@ -64,8 +66,8 @@ export function preview(el,kit={},options={}){
       return;
     }
     const {min,max}=bounds.setFromObject(actor.root,true);
-    const halfW=Math.max(1.19*aspect,(max.x-min.x)*.5+.168);
-    const center=T.MathUtils.clamp((max.x+min.x)*.15,max.x-halfW+.075,min.x+halfW-.075);
+    const halfW=options.victory?Math.max(1.33*aspect,1.25):Math.max(Math.max(1.16,max.y-.91)*aspect,(max.x-min.x)*.5+.112);
+    const center=options.victory?0:T.MathUtils.clamp((max.x+min.x)*.15,max.x-halfW+.075,min.x+halfW-.075);
     camera.left=center-halfW;
     camera.right=center+halfW;
     camera.top=halfW/aspect;
@@ -75,6 +77,8 @@ export function preview(el,kit={},options={}){
       (50-50*center/halfW)+'% '+(50+49/camera.top)+'%,#06152f99,transparent)';
   }
   let lastWind,facing=0;
+  const opened=performance.now();
+  const sample=(key,t)=>typeof options[key]==='function'?options[key](t):options[key];
   function draw(now){
     if(stopped)return;
     frame=requestAnimationFrame(draw);
@@ -95,8 +99,15 @@ export function preview(el,kit={},options={}){
     const local=Math.cos(actor.root.rotation.y);
     const wind=hero?requested*local*(still?.36:1+.19*Math.sin(t*2.21)+.1*Math.sin(t*4.57+.63)):
       costumeWind(kit.map||0,1,t,still);
-    actor.update(t,0,0,0,0,hero?.63+.23*facing:0,0,'body',1,{wind,windTime:t,reduced:still});
-    if(dirty){fit();dirty=false;}
+    const elapsed=still?0:Math.max(0,(now-opened)*.001);
+    const victory=sample('victory',elapsed)??0;
+    const cycle=elapsed%8.5;
+    const reload=sample('reload',elapsed)??(!hero&&cycle>4&&cycle<5.65?(cycle-4)/1.65:0);
+    actor.update(t,0,0,0,0,hero?.58+.17*facing:0,0,'body',1,{
+      wind,windTime:t,reduced:still,victory,reload,celebration:sample('celebration',elapsed),
+      map:kit.map,rain:rainOn({map:kit.map||0,turn:1}),gaze:hero?Math.sin(actor.root.rotation.y):undefined
+    });
+    if(dirty||victory){fit();dirty=false;}
     renderer.render(scene,camera);
   }
   function down(e){

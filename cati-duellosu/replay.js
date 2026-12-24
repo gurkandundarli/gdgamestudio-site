@@ -9,11 +9,10 @@ const clamp=n=>Math.max(0,Math.min(1,n));
 // resimulate hit detection, or award another result while seeking.
 export function replayFrame(state,progress,angle=0){
  const p=clamp(progress),hit=state.lastImpact,fall=clamp((p-.46)/.54);
- // On the winning client the regular cinematic starts at age zero.
- // The losing client plays only the reaction, so align that instant with impact.
+ // Align older reduced-motion matches with the guided replay timeline.
  const elapsed=state.cine?p*duration/1000:(p-.46)*duration/1000;
  const offset=elapsed-(state.age||0);
- return {...state,phase:'end',zoom:0,shake:0,injured:0,stun:0,recoil:0,eRecoil:0,
+ return {...state,phase:'end',victory:0,zoom:0,shake:0,injured:0,stun:0,recoil:0,eRecoil:0,
   t:state.t+offset,worldTime:(state.worldTime??state.t)+offset,
   cine:{...hit,p,angle},pFall:hit.mine===false?fall:0,eFall:hit.mine===false?0:fall};
 }

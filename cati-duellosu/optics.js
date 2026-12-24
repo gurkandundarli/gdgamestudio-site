@@ -172,7 +172,7 @@ export function createOptics(){
   const {kind}=skyConditions(g.map,g.turn);
   ctx.save();
   const a=(x/w-.5)*.6+(y/h-.5)*.25;
-  ctx.rotate(a);
+  ctx.rotate(a+(reduced?0:.06*Math.sin(1.9*g.t)));
   const glass=ctx.createRadialGradient(-.52*r,-.82*r,0,-.52*r,-.82*r,r*.79);
   glass.addColorStop(0,'#edffff61');glass.addColorStop(.44,'#76eeff22');glass.addColorStop(1,'#52dfff00');
   ctx.fillStyle=glass;ctx.fillRect(-r,-r,r*2,r*2);
@@ -188,7 +188,10 @@ export function createOptics(){
     if(Math.hypot(x,y)<r*.3)continue;
     const d=limit(r*.016,2,5)*(1+j%3*.32);
     ctx.save();ctx.globalAlpha*=Math.sin(Math.PI*age);
-    ctx.translate(x,y);ctx.scale(1,1.24+age*.26);ctx.beginPath();ctx.arc(0,0,d,0,TAU);ctx.fillStyle='#10335736';ctx.fill();
+    ctx.translate(x,y);
+    ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(-.64*d,-2*d,.12*d,-d*age*6);
+    ctx.strokeStyle='#bff9ff48';ctx.lineWidth=.55*d;ctx.stroke();
+    ctx.scale(1,1.24+age*.26);ctx.beginPath();ctx.arc(0,0,d,0,TAU);ctx.fillStyle='#10335736';ctx.fill();
     ctx.beginPath();ctx.arc(0,0,d,3.5,5.3);ctx.strokeStyle='#f9ffffb0';ctx.lineWidth=1;ctx.stroke();
     ctx.beginPath();ctx.arc(0,0,d*.84,.55,1.6);ctx.strokeStyle='#c2ffff73';ctx.stroke();ctx.restore();
    }

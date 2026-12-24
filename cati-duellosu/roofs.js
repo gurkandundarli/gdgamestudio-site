@@ -1,3 +1,5 @@
+import {lightRig,rainOn,finishSurface} from './atmosphere.js';
+import {actionEffects} from './action45.js';
 import * as T from './three.module.js';
 import {materialFor,hazardHeight} from './rules.js';
 import {batch,buildSet,themes,unlit} from './scenery.js';
@@ -132,7 +134,7 @@ function finishingShot(scene){
  }
  band(0xffe18c,-.315,.49,.007,.0001,glint);
  band(0xffffe0,-.184,.226,.013,.001,glint);
- spin.add(skin.mesh(),glint.mesh(unlit));
+ const slug=skin.mesh();finishSurface(slug,'brass');spin.add(slug,glint.mesh(unlit));
  const stars=batch();
  for(let k=0;k<24;k++){
   const a=pi*k/12,r=.12+.18*(.5+.5*Math.cos(k*37)),dx=Math.cos(a),dy=Math.sin(a),dz=.36*Math.sin(k*2.7);
@@ -382,6 +384,13 @@ function breakage(scene,reduced){
    if(glass)marks.beam(p.frame,b,point(.123,k*.146+.043),.009);
    else marks.beam(p.edge,a,point(.221,k*.072),.009);
   }
+  if(material==='metal'){
+   const spot=point(.205,.015);
+   for(let i=0;i<3;i++){
+    const shape=new T.CylinderGeometry(.058-i*.015,.063-i*.015,.012,9);
+    marks.solid(shape,[0xbfcad8,0x35415a,0x101829][i],spot.x,spot.y,.189+i*.009,1,1,.82,new T.Quaternion().setFromAxisAngle(new V(1,0,0),pi/2));shape.dispose();
+   }
+  }
   return marks.mesh();
  });
  function crack(blocks,b){
@@ -447,7 +456,8 @@ function breakage(scene,reduced){
   }
  }
  const vertex=new V(),spinStep=new T.Quaternion();
- function update(dt,moving,edge){
+ function update(dt,moving,edge,map){
+  const gravity=map===23?.11:11.8;
   if(!pieces.length)return;
   if(reduced?.matches){clear();return}
   const steps=Math.max(1,Math.ceil(dt*90)),h=dt/steps;
@@ -464,7 +474,7 @@ function breakage(scene,reduced){
    if(s.asleep)continue;
    for(let n=0;n<steps;n++){
     if(s.delay>0){s.delay-=h;continue}
-    p.addScaledVector(v,h);p.y-=.5*h*h*11.8;v.y-=h*11.8;
+    p.addScaledVector(v,h);p.y-=.5*h*h*gravity;v.y-=h*gravity;
     q.multiply(spinStep.setFromAxisAngle(s.axis,s.spin*h));
     const local=s.far?-DIST-p.z:p.z;
     const inside=moving?Math.abs(local)<=2.08:local>=-1.86&&local<=4.94;
@@ -546,7 +556,7 @@ function powerBoxes(scene,reduced){
    const x=(b.bit===1?-1:1)*((g?.mounts&mount)?1.16:3.48);
    for(const mesh of [b.base,b.unit,b.sparks,b.flash])mesh.position.x=x;
    b.missing=((b.far?g?.enemyCrates:g?.crates)||0)&b.bit;
-   const crane=g?.map===10,fuel=[7,8,11,12].includes(g?.map);
+   const crane=g?.map===10,fuel=[7,8,11,12,13,14,19,20,24,25].includes(g?.map);
    b.base.visible=!crane;b.power.visible=!crane&&!fuel;b.fuel.visible=fuel;
    b.weight.visible=b.wire.visible=crane;
    b.unit.position.y=hazardHeight(g?.map);b.unit.rotation.z=0;
@@ -612,6 +622,7 @@ export function createArena(target){
   sunlight.shadow.camera.updateProjectionMatrix();
   sunlight.shadow.bias=-.00038;sunlight.shadow.normalBias=.025;
  }
+ const rig=lightRig(scene,sunlight,ambient,rim,fallback),effects=actionEffects(scene,fallback);
  let currentMap,location,blocks=[],me,foe,decoy,meShadow,foeShadow,fakeShadow;
  function loadMap(map=0){
   if(!Number.isInteger(map)||!themes[map])map=0;
@@ -623,9 +634,10 @@ export function createArena(target){
   const theme=themes[map];
   ambient.color.setHex(theme.sky);sunlight.color.setHex(theme.sun);
   rim.color.setHex(theme.rim);rim.intensity=map===1?1.65:.71;
-  location=buildSet(map,DIST);
+  rig.load(map,theme);location=buildSet(map,DIST,fallback||light);
   const old=blocks;
   blocks=barricades(location.group,theme,map);
+  if(!fallback)for(const b of blocks)finishSurface(b.obj,b.material);
   // An online reconnect may reapply the damage history before the first render.
   old.forEach((b,i)=>{blocks[i].obj.visible=b.obj.visible});
   debris.tint(theme);
@@ -641,8 +653,8 @@ export function createArena(target){
   scene.add(next.root);
   return Object.assign(next,{skin,weapon,paint,gear});
  }
- loadMap();me=dress(null,false);foe=dress(null,true);
  let w,h,small,light=false,slow=0,quality=2,edge=7,layout;
+ loadMap();me=dress(null,false);foe=dress(null,true);
  function setQuality(level){
   quality=Number.isInteger(level)?clamp(level,0,3):2;
   light=quality===0;slow=0;
@@ -676,7 +688,7 @@ export function createArena(target){
    me=dress(me,false,g.skin,g.weapon,g.paint,g.gear);
    foe=dress(foe,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear);
   }
-  rebuild();fuses.reset(g);
+  rebuild();fuses.reset(g);effects.reset();
   if(decoy)decoy.root.visible=false;
   fakeShadow.visible=false;
  }
@@ -687,9 +699,10 @@ export function createArena(target){
    b.obj.visible=currentMap!==15&&Math.abs(b.x)<=edge&&(!layout||b.j<layout[b.far?14-column:column]);
    b.obj.clear();
   }
-  debris.clear(far);
+  debris.clear(far);effects.clear(far);
  }
  function impact(b,animate=true,kind='block'){
+  if(animate&&!reduced?.matches)effects.scar(b);
   debris.hit(blocks,b,animate,kind);
  }
  function render(g,dt=0){
@@ -728,18 +741,24 @@ export function createArena(target){
    const x=actor.root.position.x,air=currentMap===15;
    const lateral=currentMap<5&&Math.abs(x)>4.58&&
     (hit?.kind==='blast'||Math.sign(x)===(far?-sign:sign));
-   const over=lateral||air||currentMap===13||currentMap===16||
+   const over=lateral||air||[5,6,7,13,14,16,19,20,23,24,25].includes(currentMap)||
     (currentMap>=5&&(hit?.kind==='blast'||Math.abs(x)>edge-2.56));
    const launch=over?T.MathUtils.smoothstep(f,.068,.75):0;
    const tumble=over?clamp((f-(air?.14:.54))/(air?.86:.46),0,1):0;
    const dir=far?-1:1;
    if(f>0){
-    const drop=currentMap===14?2.08:currentMap===13?3.06:3.78;
+    const drop=[7,14].includes(currentMap)?2.1:currentMap===20?3.1:currentMap===13?3.06:currentMap===23?-.75:3.78;
     actor.root.position.x+=lateral?Math.sign(x)*(3.19*launch+.88*tumble):dir*sign*(.29*T.MathUtils.smoothstep(f,.06,.624)+.62*launch);
-    actor.root.position.z+=dir*(lateral?.72*launch:(air?1.2:2.51)*launch+.83*tumble);
+    actor.root.position.z+=dir*(lateral?.72*launch:(air?1.2:currentMap===24?3.5:2.51)*launch+.83*tumble);
     actor.root.position.y+=.36*Math.sin(pi*launch)-drop*tumble*tumble;
    }
-   return {wind:dir*wind,windTime,reduced:reduced?.matches,tumble,air:air?1:0,roll:reduced?.matches?0:far?g.eRoll:g.pRoll,dir:Math.sign(stride)||1};
+   const blast=g.detonated?clamp(1-(t-g.detonated.time)*1.65,0,1)*Math.min(1,3/Math.max(.01,Math.abs(g.detonated.z-actor.root.position.z))):0;
+   const region=f?(hit?.region||hit?.kind):far?g.eRegion:g.pRegion;
+   const reloadAt=far?g.eLoad:g.pLoad;
+   const victory=(far?pf:ef)?g.victory||0:0;
+   return {map:currentMap,blast,rain:rainOn(g),water:currentMap===20?.35+.3*Math.sin(windTime*1.55):0,
+    gaze:clamp((ex-px)*.19,-1,1),region,reload:clamp((t-(reloadAt??-100))/.98,0,1)%1,
+    victory,celebration:g.celebration||0,wind:dir*wind,windTime,reduced:reduced?.matches,tumble,air:air?1:0,roll:reduced?.matches?0:far?g.eRoll:g.pRoll,dir:Math.sign(stride)||1};
   }
   const player=pose(me,false,pf,psign,ps),opponent=pose(foe,true,ef,esign,-es);
   if(me.root.visible)me.update(t,g.shelter?1:pc,ps,g.recoil,pf,g.pAim,wound,hit?.kind,psign,player);
@@ -770,6 +789,7 @@ export function createArena(target){
    camera.fov=mix(portrait?54:48,fovScoped,zoom)-recoil*.16;
    const aim=new V(mix(px*.79,0,zoom)+shake*(Math.random()-.5),mix(1.04,1.1,zoom)+recoil*.24+shake*(Math.random()-.5),mix(-3.18,-DIST,zoom));
    camera.lookAt(aim);
+   if(!zoom&&g.quake)camera.rotateZ(.005*g.quake*Math.cos(22*t));
   }
   if(g.cine&&(pf||ef)){
    const who=pf?me:foe;
@@ -780,9 +800,31 @@ export function createArena(target){
    camera.fov+=12*tumble;
    camera.rotateX(-.227*tumble);
   }
+  if(g.victory>0){
+   const side=pf?1:-1,actor=pf?foe:me,angle=.61-.85*T.MathUtils.smoothstep(g.victory,0,1);
+   const x=actor.root.position.x,z=actor.root.position.z;
+   // An unobstructed portrait above the deck, then a wider shot on bikes.
+   const radius=(w<h?3.5:2.93)-g.victory*.28;
+   camera.position.set(x+side*radius*Math.sin(angle),1.96+.11*Math.sin(pi*g.victory),z+side*radius*Math.cos(angle));
+   camera.fov=w<h?48:39;
+   camera.lookAt(x,1.295,z);
+   if(currentMap===13){
+    const pull=T.MathUtils.smoothstep(g.victory,.25,.95);
+    camera.position.lerp(new V(side*4.8,-.45,z+side*(w<h?15:10)),pull);
+    camera.lookAt(x*(1-pull),1.295-2.27*pull,z);
+   }
+  }
   camera.updateProjectionMatrix();camera.updateMatrixWorld();
-  debris.update(dt,currentMap>=5,edge);fuses.update(g,dt);
-  renderer.render(scene,camera);
+  debris.update(dt,currentMap>=5,edge,currentMap);fuses.update(g,dt);
+  rig.step(g,reduced?.matches?0:windTime,light);
+  effects.update(g,dt,!!reduced?.matches,light,me,foe);
+  if(g.victory){
+   // Cut away the foreground on this camera only. Restore all damage state
+   // before a replay or rematch can begin.
+   const foreground=blocks.filter(b=>b.far===!!pf&&b.obj.visible);
+   for(const b of foreground)b.obj.visible=false;
+   try{renderer.render(scene,camera)}finally{for(const b of foreground)b.obj.visible=true}
+  }else renderer.render(scene,camera);
  }
  const tmp=new V();
  function screen(x,y,z){

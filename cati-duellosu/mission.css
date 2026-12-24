@@ -130,3 +130,11 @@ dialog.msn {
  .ms-panel{display:block}
  .ms-art{height:88px}
 }
+.ms-stealth{--ms-art:url(./op-stealth.webp)}
+.ms-siege{--ms-art:url(./op-siege.webp)}
+@media(max-width:410px){
+ .ms-stealth .ms-footer,.ms-siege .ms-footer{padding-inline:6px}
+ .ms-stealth .ms-footer button,.ms-siege .ms-footer button{font-size:13px;padding-inline:5px}
+ .ms-stealth .ms-top div{font-size:16px}
+ .ms-stealth .ms-radar{font-size:13px}
+}

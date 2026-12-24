@@ -1,0 +1,111 @@
+import * as T from './three.module.js';
+import {skyConditions} from './ballistics.js';
+import {skyline} from './rules.js';
+const {sin,cos,PI,abs}=Math;
+let studio,city;
+// The same small HDR sky lights the wardrobe and the scene until a panorama
+// arrives. Bright strips simulate the softboxes reflected across curved lenses.
+export function reflections(scene){
+ if(!studio){
+  const n=256,a=new Float32Array(n*n*2);
+  for(let y=0;y<n/2;y++)for(let x=0;x<n;x++){
+   const u=x/n,v=y*2/n,i=(y*n+x)*4;
+   const key=v>.55&&v<.8&&abs(u-.32)<.038?3.8:0;
+   const edge=v>.49&&v<.91&&abs(u-.89)<.017?3:0;
+   const strip=.68*Math.exp(-((v-.49)**2)*290);
+   a[i]=.035+v*.4+key+strip+edge*.36;
+   a[i+1]=.055+v*.52+key*.72+strip+edge*.79;
+   a[i+2]=.12+v*.67+key*.41+strip+edge;
+   a[i+3]=1;
+  }
+  studio=new T.DataTexture(a,n,n/2,T.RGBAFormat,T.FloatType);
+  studio.mapping=T.EquirectangularReflectionMapping;studio.needsUpdate=true;
+ }
+ // GURPC Cycles / OptiX panorama. Reuse across preview renderer lifetimes.
+ if(typeof Image!=='undefined'&&!city){
+  city=new T.TextureLoader().load('sr45-reflection.webp');
+  city.colorSpace=T.SRGBColorSpace;city.mapping=T.EquirectangularReflectionMapping;
+ }
+ scene.environment=city||studio;scene.environmentIntensity=1.34;
+}
+const surfaces={};
+export function finishSurface(m,key){
+ const [metalness,roughness]=({wood:[.015,.78],glass:[.32,.086],metal:[.68,.285],brass:[.74,.24],leather:[.03,.54]})[key]||[];
+ if(roughness!==undefined)m.material=surfaces[key]??=new T.MeshStandardMaterial({metalness,roughness,vertexColors:true,flatShading:true});
+}
+export const rainOn=g=>['rain','storm'].includes(skyConditions(g.map,g.turn).kind);
+const bright=new T.Color(0xffddb2),nightRim=new T.Color(0x43e6ff);
+export function lightRig(scene,sun,sky,rim,fallback){
+ const flash=new T.PointLight(0xff872a,0,7.2,1.7),fill=new T.PointLight(0x8c4bff,0,10,1.6);
+ const water=new T.MeshStandardMaterial({roughness:.09,metalness:.59,color:0x99c8d6,transparent:true,opacity:.43,depthWrite:false});
+ const puddles=new T.Group();
+ if(!fallback){
+  reflections(scene);scene.add(flash,fill,puddles);
+  const disk=new T.CircleGeometry(1,20);
+  for(let i=0;i<12;i++){
+   const p=new T.Mesh(disk,water);
+   p.rotation.order='YXZ';p.rotation.x=-PI/2;p.rotation.y=.16*sin(4*i);
+   p.scale.set(.42+.41*abs(sin(i*2.5)),.07+.17*abs(cos(i)),1);
+   p.position.set((i%6-2.5)*1.91,.011,(i<6?1:-1)*(.92+.54*sin(i*2.6))-(i<6?0:22));
+   puddles.add(p);
+  }
+ }
+ let current,texture,theme;
+ function load(map,p){
+  current=map;theme=p;
+  if(fallback||typeof Image==='undefined')return;
+  // Mirror the two halves at their seam. Arena switching may race decoding.
+  if([0,1,10,18].includes(map)){scene.environment=city||studio;texture?.dispose();texture=null;return}
+  const image=new Image();
+  image.onload=()=>{
+   if(map!==current)return;
+   const c=document.createElement('canvas');c.width=512;c.height=256;
+   const ctx=c.getContext('2d');
+   ctx.drawImage(image,0,0,256,256);ctx.translate(512,0);ctx.scale(-1,1);ctx.drawImage(image,0,0,256,256);
+   if(city?.image?.complete){
+    ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=.6;
+    ctx.globalCompositeOperation='screen';ctx.drawImage(city.image,0,0,512,256);
+   }
+   const next=new T.CanvasTexture(c);
+   next.mapping=T.EquirectangularReflectionMapping;next.colorSpace=T.SRGBColorSpace;
+   scene.environment=next;texture?.dispose();texture=next;
+  };
+  image.src=skyline(map);
+ }
+ function step(g,t,light){
+  if(fallback)return;
+  const night=g.night||current===1||current===23,wet=rainOn(g),pulse=.5+.5*sin(.46*t);
+  const flashAge=g.t-(g.detonated?.time??-100),force=Math.max(0,1-flashAge*1.95);
+  const glare=wet&&current!==22?Math.pow(Math.max(0,sin(t*1.38)*cos(t*.76)),46):0;
+  sun.position.set(-14+3.7*sin(t*.114),19+3*pulse,-4+5*cos(.099*t));
+  sun.color.setHex(theme.sun).lerp(bright,night?0:.17*pulse);
+  sun.intensity=(night?1.04:1.89+.36*pulse)+glare*2.3;
+  sky.intensity=(night?1.19:1.61)+.15*pulse+.21*force;
+  rim.color.setHex(theme.rim).lerp(nightRim,night?.19+.25*pulse:0);
+  rim.position.x=4*cos(.4*t);rim.intensity=night?1.84+.38*pulse:.78+glare;
+  scene.environmentIntensity=scene.environment===city?1.8:night?.68:1;
+  puddles.visible=!light&&wet;water.opacity=.35+.09*pulse;
+  if(puddles.visible)puddles.scale.x=1+.003*sin(t*6);
+  fill.position.set((g.zoom>.5?g.ex:g.px)+2.2,2.4,g.zoom>.5?-23.3:1.4);
+  fill.color.setHex(current===21?0xff6527:night?0xfc4b9f:theme.rim);
+  fill.intensity=light?0:night||current===21?9+2*pulse:2;
+  const enemy=g.eRecoil>g.recoil;
+  if(force>0){
+   const {x,y,z}=g.detonated;
+   flash.position.set(x,y+.6,z+.27);flash.intensity=48*force*force;
+  }else{
+   flash.position.set(enemy?g.ex:g.px,1.43,enemy?-20.88:-1.12);
+   flash.intensity=10*Math.pow(Math.max(g.eRecoil||0,g.recoil||0),2);
+  }
+ }
+ return {load,step};
+}
+// All moving sky layers stay behind geometry. Neither camera projection nor
+// pointer coordinates are modified by platform movement.
+export function skyLayer(g,bg,quiet){
+ const wet=rainOn(g),night=g.night||[1,20,23].includes(g.map);
+ const kind=g.map===23?'orbit':night?'dark':wet?'wet':g.map===21?'hot':'day';
+ if(bg.dataset.sky!==kind)bg.dataset.sky=kind;
+ const motion=quiet?'paused':'running';
+ if(bg.style.animationPlayState!==motion)bg.style.animationPlayState=motion;
+}

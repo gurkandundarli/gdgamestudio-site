@@ -265,9 +265,9 @@ function roof(scene,map,p,far,dist,animate) {
  const architecture=mesh();architecture.castShadow=true;
  scene.add(architecture,glow.mesh(unlit));
 }
-export function buildSet(map,dist){
+export function buildSet(map,dist,low=false){
  const group=new T.Group(),p=themes[map],animate=[];
- if(map>=5)movingArena(group,map,dist,p,animate,batch,unlit);
+ if(map>=5)movingArena(group,map,dist,p,animate,batch,unlit,low);
  else{
   skyline(group,map,p,animate);
   roof(group,map,p,false,dist,animate);

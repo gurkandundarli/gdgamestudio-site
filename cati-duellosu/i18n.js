@@ -10,6 +10,7 @@ function language(){
 }
 export const lang=language();
 const catalog={
+ 'Boğaz Köprüsü': 'Bosphorus Bridge', 'Formula': 'Formula', 'Süper Tankerler': 'Supertankers', 'Yanardağ': 'Volcano', 'Amazon': 'Amazon', 'Uzay İstasyonu': 'Space Station', 'Kargo Uçakları': 'Cargo Planes', 'Çöl Rallisi': 'Desert Rally',
  'Motosikletler':'Motorcycles','Savaş Gemileri':'Warships','Serbest Düşüş':'Freefall','Kapadokya':'Cappadocia','Çöken Gökdelen':'Falling Tower',
  'OPERASYONLAR':'OPERATIONS','ATÖLYE':'WORKSHOP','HARİTA TASARLA':'MAP EDITOR','GÖREVLER':'MISSIONS',
  'Teleferik':'Cable Cars','Gökdelen Vinçleri':'Skyline Cranes','Uçaklar':'Airplanes','Petrol Platformu':'Oil Rigs','CANLI MODLAR':'LIVE MODES',

@@ -7,11 +7,11 @@ import {preview} from './preview.js';
 const q=s=>document.querySelector(s);
 const key='catiduello.v7';
 const league=n=>n<950?t('Bronz','Bronze'):n<1050?t('Gümüş','Silver'):n<1150?t('Altın','Gold'):n<1300?t('Platin','Platinum'):t('Elmas','Diamond');
-const faces=[t('Kaptan','Captain'),'Neon',t('Serap','Mirage'),t('İzci','Scout'),t('Buzul','Glacier'),t('Amiral','Admiral')];
+const faces=[t('Kaptan','Captain'),'Neon',t('Serap','Mirage'),t('İzci','Scout'),t('Buzul','Glacier'),t('Amiral','Admiral'),t('Kıvılcım','Spark'),t('Kuzgun','Raven'),'Atlas',t('Mercan','Coral'),t('Şahin','Falcon'),t('Ayaz','Frost')];
 const paints=[t('Fildişi','Ivory'),t('Mavi akım','Blue Current'),t('Kor','Ember'),t('Siyah altın','Black Gold')];
-const prices={skin:[0,100,150,150,220,350],paint:[0,75,125,200]};
-const swatches={skin:['#3f5676','#9549f8','#ffdf90','#86b946','#d8ecf8','#433650'],paint:['#f4f4e7','#00faec','#d42735','#ffb128']};
-const sky=[t('Boğaz • Gündüz','Strait • Day'),t('Neon • Yağmur','Neon • Rain'),t('Çöl • Gün batımı','Desert • Dusk'),t('Kanallar • Öğle','Canals • Noon'),t('Zirve • Kar','Peak • Snow'),t('Trenin hızını izle','Track the train'),t('Sallanmayı takip et','Watch the sway'),t('Dalga ritmini izle','Time the waves'),t('Araçlara dikkat','Watch the trucks'),t('Buzul hattı','Glacier run'),t('Gün batımı','Golden hour'),t('Bulutların üstünde','Above the clouds'),t('Açık deniz','Offshore'),t('Sahil otoyolu','Coastal highway'),t('Fırtına hattı','Storm front'),t('Paraşütünü aç','Deploy your chute'),t('Sıcak hava balonları','Hot air balloons'),t('10 sn arayla çöküş','Collapse every 10 s')];
+const prices={skin:[0,100,150,150,220,350,0,130,180,220,270,320],paint:[0,75,125,200]};
+const swatches={skin:['#3f5676','#9549f8','#ffdf90','#86b946','#d8ecf8','#433650','#fa6040','#7569ed','#188f96','#f14682','#eba244','#82c8ff'],paint:['#f4f4e7','#00faec','#d42735','#ffb128']};
+const sky=[t('Boğaz • Gündüz','Strait • Day'),t('Neon • Yağmur','Neon • Rain'),t('Çöl • Gün batımı','Desert • Dusk'),t('Kanallar • Öğle','Canals • Noon'),t('Zirve • Kar','Peak • Snow'),t('Trenin hızını izle','Track the train'),t('Sallanmayı takip et','Watch the sway'),t('Dalga ritmini izle','Time the waves'),t('Araçlara dikkat','Watch the trucks'),t('Buzul hattı','Glacier run'),t('Gün batımı','Golden hour'),t('Bulutların üstünde','Above the clouds'),t('Açık deniz','Offshore'),t('Sahil otoyolu','Coastal highway'),t('Fırtına hattı','Storm front'),t('Paraşütünü aç','Deploy your chute'),t('Sıcak hava balonları','Hot air balloons'),t('10 sn arayla çöküş','Collapse every 10 s'),t('Köprü • Alacakaranlık','Bridge • Dusk'),t('Sahil pisti','Coastal circuit'),t('Dev dalgalar','Giant swells'),t('Lav ve kül','Lava and ash'),t('Yağmur ormanı','Rainforest'),t('Sıfır yerçekimi','Zero gravity'),t('Açık rampalar','Open ramps'),t('Kum tepeleri','Rolling dunes')];
 const titles={season:t('SEZON','SEASON'),gear:t('CEPHANELİK','ARMORY'),shop:t('MAĞAZA','SHOP'),profile:t('PROFİL','PROFILE'),board:t('LİDERLER','LEADERS'),ranked:t('LİG MAÇI','RANKED MATCH'),cup:t('TURNUVA','TOURNAMENT')};
 const errors={invalid:t('Takma adı, iki harfli ülke kodunu veya katılım kodunu kontrol et.','Check the nickname, two-letter country code or entry code.'),unauthorized:t('Bu profil artık geçerli değil.','This profile is no longer valid.'),not_found:t('Turnuva bulunamadı. Kodu kontrol et.','Tournament not found. Check the code.'),full:t('Bu turnuva dolu veya başlamış.','This tournament is full or has started.'),active:t('Devam eden bir maçın veya turnuvan var. Profilinden geri dön.','You have an active match or tournament. Return from your profile.'),expired:t('Bu turnuva kapandı veya bekleme süresi doldu.','This tournament has closed or timed out.'),busy:t('Sunucu meşgul. Tekrar dene.','Server busy. Try again.')};
 const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -25,10 +25,11 @@ export function createHub({beep,enter,workshop}){
  const db=read();
  let earnedXP=0;
  db.kit=kit(db.kit);db.owned=Array.isArray(db.owned)?db.owned:['skin0','paint0'];
+ if(!db.owned.includes('skin6'))db.owned.push('skin6');
  db.coins=Number.isSafeInteger(db.coins)?db.coins:125;
  const loadout=()=>({...db.kit});
  let page='',seq=0,poll,stopView,queued=false,tryKit,section='map',country='',assigned=null;
- let account=null,lastCup='';
+ let account=null,lastCup='',showPose=-1;
  function save(){
   const pass=season(db);
   try{localStorage.setItem(key,JSON.stringify(db))}catch{}
@@ -90,14 +91,15 @@ export function createHub({beep,enter,workshop}){
  function gear(){
   const shop=page==='shop',k=section,i=tryKit[k],id=k+i;
   const gun=weapons[tryKit.weapon],map=tryKit.map;
-  const owned=!shop||db.owned.includes(id),price=shop?prices[k][i]:0;
+  const owned=!shop||(prices[k][i]===0||db.owned.includes(id)),price=shop?prices[k][i]:0;
   const names=k==='skin'?faces:k==='paint'?paints:k==='map'?arenas:weapons.map(w=>w.name);
   const mapTab=k==='map';
   let html=tabs(shop?[['skin',t('Karakterler','Characters')],['paint',t('Kaplamalar','Finishes')]]:[['map',t('Haritalar','Maps')],['weapon',t('Silahlar','Weapons')],['workshop',t('Atölye','Workshop')]],k);
   if(mapTab){
-   html+='<div class="mapgrid">'+arenas.map((label,n)=>'<button type="button" class="maptile '+(n===map?'picked':'')+'" data-action="pick-'+n+'" style="background-image:linear-gradient(transparent 15%,#051226eb),url('+skyline(n)+')"><span>'+t(label)+'<small>'+sky[n]+'</small></span>'+(map===n?'<i>✓</i>':'')+'</button>').join('')+'</div>';
+   html+='<div class="mapgrid">'+arenas.map((label,n)=>'<button type="button" class="maptile '+(n===map?'picked':'')+'" data-action="pick-'+n+'" style="background-image:linear-gradient(transparent 15%,#051226eb),url('+skyline(n)+')"><span>'+t(label)+'<small>'+(n>=18?t('YENİ · ','NEW · '):'')+sky[n]+'</small></span>'+(map===n?'<i>✓</i>':'')+'</button>').join('')+'</div>';
   }else{
-   html+='<div class="kitgrid"><div class="displaycase"><div id="model"></div><strong>'+names[i]+'</strong></div><div class="itemrows">'+names.map((label,n)=>{
+   const pose=k==='skin'?button('pose',t('Zafer hareketi','Victory pose')+(showPose<0?'  ▷':'  '+(showPose+1)+'/5  ›'),'pose'):'';
+   html+='<div class="kitgrid '+(k==='skin'?'cast45':'')+'"><div class="displaycase">'+pose+'<div id="model"></div><strong>'+names[i]+'</strong></div><div class="itemrows">'+names.map((label,n)=>{
     const available=shop?db.owned.includes(k+n):true;
     const detail=shop?(db.kit[k]===n?t('Kuşanıldı','Equipped'):available?t('Sende','Owned'):'★ '+prices[k][n]):t(weapons[n].role);
     const dot=shop?'<i class="swatch" style="background:'+swatches[k][n]+'"></i>':'';
@@ -121,7 +123,9 @@ export function createHub({beep,enter,workshop}){
   draw(html);
   if(shop&&!owned&&price>db.coins)content.querySelector('[data-action=buy]').disabled=true;
   if(!mapTab){
-   stopView=preview(q('#model'),tryKit);
+   stopView=preview(q('#model'),tryKit,k==='skin'&&showPose>=0?{
+    victory:t=>Math.max(.001,Math.min(1,t/1.57)),celebration:showPose,reload:0
+   }:{});
    if(lang==='en')q('#model canvas')?.setAttribute('aria-label','Character preview. Drag or use the arrow keys to rotate.');
   }
  }
@@ -218,7 +222,7 @@ export function createHub({beep,enter,workshop}){
   content.scrollTop=0;
   if(kind==='season'){save();showSeason();return}
   if(kind==='gear'||kind==='shop'){
-   tryKit=loadout();section=kind==='gear'?'map':'skin';gear();return;
+   showPose=-1;tryKit=loadout();section=kind==='gear'?'map':'skin';gear();return;
   }
   draw('<p class="empty">' + t('Bağlanılıyor…','Connecting…') + '</p>');
   try{
@@ -237,6 +241,8 @@ export function createHub({beep,enter,workshop}){
   }catch(e){if(n===seq)failure(e)}
  }
  function act(action){
+  if(action==='pose'&&section==='skin'){showPose=showPose===4?-1:showPose+1;gear();return}
+  if(action.startsWith('pick-')||action.startsWith('tab-'))showPose=-1;
   if(action==='tab-workshop'){close();workshop?.();return}
   if(action==='rewards'&&page==='shop')return open('season');
   if(action==='store'&&page==='season')return open('shop');

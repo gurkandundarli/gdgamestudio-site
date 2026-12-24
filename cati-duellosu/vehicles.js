@@ -1,4 +1,5 @@
 import * as T from './three.module.js';
+import {locationThemes,locationMotion,location45,seaImpact} from './locations45.js';
 
 // All motion uses the shared moving frame of the two decks. Ballistics, cover
 // and camera projection stay in metres, even when the scenery rushes past.
@@ -15,7 +16,8 @@ export const vehicleThemes=[
  {deck:0x607a8f,line:0x233651,trim:0xf5c537,fill:0xc3d7e6,frame:0x233647,sky:0xc4e5ff,sun:0xffdcaa,rim:0x7aefff},
  {deck:0x98cfea,line:0x4087c6,trim:0xf55130,fill:0xf5fcff,frame:0x273552,sky:0xf2fdff,sun:0xffefc1,rim:0x6cd8ff},
  {deck:0xca914d,line:0x824f2a,trim:0xffe399,fill:0xffce85,frame:0x503333,sky:0xffe2d6,sun:0xffd49b,rim:0xff9176},
- {deck:0x888d9b,line:0x373443,trim:0xff9d19,fill:0xd2c5bc,frame:0x373147,sky:0xf5d7cc,sun:0xffbb78,rim:0xff6545}
+ {deck:0x888d9b,line:0x373443,trim:0xff9d19,fill:0xd2c5bc,frame:0x373147,sky:0xf5d7cc,sun:0xffbb78,rim:0xff6545},
+ ...locationThemes
 ];
 const pi=Math.PI,V=T.Vector3,signs=[-1,1],white=0xf8f5de,ink=0x19263c,black=0x121a2a,
  silver=0xb6cada,steel=0x566a88,orange=0xff751a,glass=0x1e4564,ice=0x58bedb;
@@ -74,12 +76,18 @@ function deck(b,map,p,accent){
   }
  }
 }
-function wheels(group,batch,animate,xs,z,y,r,rate,train=false){
+function wheels(group,batch,animate,xs,z,y,r,rate,train=false,twoSided=false){
  const b=batch();
  b.solid(drum,train?steel:black,0,0,0,r,.32,r,across);
  b.solid(drum,silver,0,0,.165,r*.62,.05,r*.62,across);
  b.solid(drum,ink,0,0,.202,r*.35,.049,r*.35,across);
  for(let n=0;n<3;n++)b.box(white,0,0,.23,r*.125,r*.94,.02,n*pi/3);
+ // The victory camera also sees the reverse side of the bike.
+ if(twoSided){
+  b.solid(drum,silver,0,0,-.165,r*.62,.05,r*.62,across);
+  b.solid(drum,ink,0,0,-.202,r*.35,.049,r*.35,across);
+  for(let n=0;n<3;n++)b.box(white,0,0,-.23,r*.125,r*.94,.02,n*pi/3);
+ }
  const template=b.mesh();
  for(const x of xs){
   const wheel=template.clone();group.add(wheel);wheel.position.set(x,y,z);
@@ -422,6 +430,7 @@ function highway(b,world,batch,animate,dist,racing=false){
 // Keep both fighting platforms in the same local frame. Pitch and altitude
 // displace the horizon, waves and surrounding skyline, never the hit tests.
 export function worldMotion(map,t){
+ if(map>=18)return locationMotion(map,t);
  let rise=0,bank=0,tunnel=0;
  if(map===5){
   const phase=((t%20)+20)%20;
@@ -797,10 +806,14 @@ function offshore(world,batch,animate,unlit){
  const tanker=ship.mesh();world.add(tanker);
  animate.push(t=>{tanker.position.set(Math.sin(.112*t)*41,-.47+.47*Math.sin(1.551*t),-53);tanker.rotation.z=.036*Math.sin(1.175*t)});
 }
-export function movingArena(group,map,dist,p,animate,batch,unlit){
+export function movingArena(group,map,dist,p,animate,batch,unlit,low=false){
  const world=new T.Group(),land=batch();
  const reduced=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
  world.name='moving-background';group.add(world);
+ if(map>=18){
+  location45({group,world,map,dist,p,animate,batch,unlit,reduced,low,hull,panel,stripe,deck,cloudbanks});
+  return;
+ }
  if(map===5){railBridge(land,world,batch,animate,dist);railTunnel(world,batch,animate,unlit)}
  if(map===6)airspace(world,batch,animate,unlit);
  if(map===7)sea(world,batch,animate,unlit);
@@ -834,6 +847,7 @@ export function movingArena(group,map,dist,p,animate,batch,unlit){
   group.add(vehicle);
   if(map===15){parachute(vehicle,far,batch,animate);continue}
   if(map===17){collapse(vehicle,batch,animate,p,accent,reduced);continue}
+  if(map===7||map===14)seaImpact(vehicle,far,batch,animate,unlit,map===7?1.6:2.7);
   deck(b,map,p,accent);
   [express,helicopter,launch,hauler,gondola,crane,airliner,rig,motorcycle,destroyer,undefined,balloon][map-5](vehicle,b,accent,far,batch,animate,unlit);
   vehicle.add(b.mesh());
@@ -861,11 +875,18 @@ function motorcycle(group,b,accent,far,batch,animate,unlit){
   bike.box(ink,-.8,1.87,0,1.44,.23,.86);
   bike.box(ice,1.39,2.17,0,.87,.166,.85,-.69);
   bike.box(steel,-1.47,.97,.57,1.69,.29,.31,-.31);
+  bike.box(steel,-1.47,.97,-.57,1.69,.29,.31,-.31);
+  for(const d of signs){
+   bike.box(white,.73,1.56,.562*d,1.09,.14,.044,.24);
+   bike.box(white,-1.53,1.85,.446*d,1.17,.091,.044,-.29);
+   bike.solid(drum,black,-.12,1.17,.55*d,.42,.102,.42,across);
+   bike.solid(drum,steel,-.12,1.17,.613*d,.26,.054,.26,across);
+  }
   bike.box(black,1,2.15,0,.15,.12,1.3);
   lamps.box(0xe2ffff,1.515,1.849,.036,.3,.183,1.12,.44);
   lamps.box(0xff3630,-2.52,2.127,0,.126,.18,.88);
   for(let n=0;n<5;n++)bike.box(silver,.65-.18*n,1.39,.585,.062,.5,.034,-.27);
-  wheels(frame,batch,animate,[-1.87,1.87],.25,.78,.78,18);
+  wheels(frame,batch,animate,[-1.87,1.87],.25,.78,.78,18,false,true);
   rider.box(ink,-.401,2.395,0,.79,1.31,.91,-.59);
   rider.box(fairing,-.414,2.43,0,.81,.74,.94,-.59);
   rider.solid(helmet,white,.17,3.096,0,.57,.538,.529);
@@ -880,10 +901,17 @@ function motorcycle(group,b,accent,far,batch,animate,unlit){
    rider.beam(black,new V(.33,2.32,.61*d),new V(1,2.15,.61*d),.203);
   }
   const pilot=rider.mesh();pilot.name='autopilot';frame.add(bike.mesh(),pilot,lamps.mesh(unlit));
-  animate.push(t=>{
+  animate.push((t,g={})=>{
    const bend=Math.sin(.93*t+.12*s);
+   // Hold the contact patch at the back wheel as the winning rider lifts.
+   const victory=(far?g.pFall:g.eFall)?g.victory??(far?g.pFall:g.eFall):0;
+   const lift=.39*T.MathUtils.smoothstep(victory,.03,.81);
+   frame.rotation.z=lift;
+   frame.position.y=-4.63+1.87*Math.sin(lift)+.78*(1-Math.cos(lift));
+   frame.position.x=3.4*s+1.87*(Math.cos(lift)-1)+.78*Math.sin(lift);
+   pilot.rotation.z=-.42*lift;
    frame.rotation.x=-.14*bend;frame.rotation.y=.049*bend;
-   pilot.position.y=.041*Math.sin(12*t+s);
+   pilot.position.y=.041*Math.sin(12*t+s)-.42*lift;
    pilot.rotation.x=-.069*bend;
   });
  }
@@ -978,10 +1006,12 @@ function parachute(group,far,batch,animate){
  const chute=new T.Group();chute.name='parachute';chute.add(fabric.mesh(),cords.mesh());group.add(chute);
  animate.push((t,g={})=>{
   const open=(far?g.eChute:g.pChute)??1,fall=(far?g.eFall:g.pFall)||0;
-  chute.visible=open>.01&&fall<.35&&(far||g.zoom<.43||g.zoom===undefined);
+  chute.visible=open>.01&&fall<.98&&(far||g.zoom<.43||g.zoom===undefined);
   chute.position.set((far?g.ex:g.px)||0,1.313-.66*((far?g.ec:g.pc)||0)+fall*6,far?-.18:.18);
-  chute.rotation.z=.064*Math.sin(t*2.28+(far?1:0));
-  chute.scale.set(open,.27+.73*open,open);
+  const vent=T.MathUtils.smoothstep(fall,.08,.98);
+  chute.position.x+=(far?-1:1)*3.8*vent;
+  chute.rotation.z=.064*Math.sin(t*2.28+(far?1:0))+(far?1:-1)*1.2*vent;
+  chute.scale.set(open*(1-.86*vent),.27+.73*open,open*(1-.55*vent));
  });
 }
 function envelope(b,c,a){

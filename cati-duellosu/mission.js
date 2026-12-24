@@ -1,3 +1,4 @@
+import {missionThermal} from './missionMotion.js';
 import {apiURL} from './endpoint.js';
 import {t} from './i18n.js';
 import {missionView,walker} from './missionView.js';
@@ -14,10 +15,17 @@ const ops={
   t('EMP saldırıyı 4,5 sn geciktirir. Delici mermiler 3 sn işaretsiz hedefleri de vurur. Önce saldırganı indir.','EMP delays fire by 4.5s. Pierce hits unmarked targets for 3s. Eliminate the next attacker first.')],
  convoy:[t('Konvoy baskını','Convoy assault'),
   t('Kamyonları durdurun. Son dalgada helikopteri düşürün. Merkezdeki zayıf noktayı vurmak iki kat hasar verir.','Stop the trucks, then down the helicopter. Hit the central weak spot for double damage.'),
-  t('Son saniyede kritik isabet saldırıyı keser. Her dalgada bir delici seri, maç başına bir onarım hakkın var.','A critical hit in the final second interrupts a volley. Use one piercing burst per wave and one repair per match.')]
+  t('Son saniyede kritik isabet saldırıyı keser. Her dalgada bir delici seri, maç başına bir onarım hakkın var.','A critical hit in the final second interrupts a volley. Use one piercing burst per wave and one repair per match.')],
+ stealth:[t('Gece sızması','Night infiltration'),
+  t('Termal görüşle üç bölgedeki güvenlik rölelerini vur. Sarı hedefler açık. Projektör altındaki kırmızı hedefe ateş etmek alarmı tetikler.','Disable security relays in three sectors using thermal vision. Shoot yellow targets. Firing into a searchlight triggers an alarm.'),
+  t('Termal görüş 8 saniyede bir açılır. Beklemek yerine dalga başına iki kez elle açabilirsin. Kırmızı halka tükenmeden hedefi indir.','Thermal vision pulses every 8 seconds. Activate it twice per wave on demand. Disable the relay before its red ring runs out.')],
+ siege:[t('Kuşatma','Siege'),
+  t('Binayı üç dalga boyunca savun. Çift şeritli ağır birlikler daha fazla hasar verir. Artı işaretli sıhhiyeciler yaralıları iyileştirir.','Defend the building for three waves. Heavy troops with double chevrons deal more damage. Medics with a cross heal wounded enemies.'),
+  t('Kalkan simgesi siper demek. Düşmanın çıkmasını bekle veya delici mermi kullan. Son saniyede kafadan vurarak saldırıyı kes.','A shield means cover. Wait for enemies to emerge or use Pierce. A last-second headshot interrupts their attack.')]
 };
-const abilities={scan:t('TARA','SCAN'),smoke:t('SİS','SMOKE'),emp:'EMP',pierce:t('DELİCİ','PIERCE')};
+const abilities={thermal:t('TERMAL','THERMAL'),scan:t('TARA','SCAN'),smoke:t('SİS','SMOKE'),emp:'EMP',pierce:t('DELİCİ','PIERCE')};
 const skillTips={
+ thermal:t('Röleleri 5,1 sn açığa çıkar','Expose relays for 5.1s'),
  scan:t('0,7 sn sonra konumu 2,2 sn gör','Reveal the target for 2.2s after a 0.7s lock'),
  smoke:t('2,8 sn görünmez ve korumalı kal','Hide and block shots for 2.8s'),
  emp:t('Saldırıyı 4,5 sn ertele ve saldırganı işaretle','Delay enemy fire by 4.5s and tag the attacker'),
@@ -25,15 +33,19 @@ const skillTips={
 };
 const levels=[t('Çaylak','Rookie'),t('Deneyimli','Veteran'),t('Uzman','Expert'),t('Elit','Elite')];
 const roles={hunter:t('AVCI','HUNTER'),runner:t('KAÇAK','FUGITIVE'),scout:t('KEŞİFÇİ','SCOUT'),sniper:t('NİŞANCI','SNIPER')};
-const events={scan:t('Tarama başladı','Scanning'),smoke:t('Sis perdesi','Smoke screen'),pierce:t('Delici seri · ×2','Piercing burst · ×2'),
+const events={thermal:t('Termal görüş açık','Thermal vision on'),cold:t('Termal görüşü aç','Activate thermal'),disabled:t('Röle kapatıldı','Relay offline'),
+ cover:t('Siperde · Delici kullan','In cover · Use Pierce'),detected:t('Alarm tetiklendi','Alarm triggered'),heal:t('Düşman iyileşti','Enemy healed'),scan:t('Tarama başladı','Scanning'),smoke:t('Sis perdesi','Smoke screen'),pierce:t('Delici seri · ×2','Piercing burst · ×2'),
  emp:t('EMP · +4,5 sn','EMP · +4.5s'),interrupt:t('Saldırı kesildi','Volley interrupted'),heat:t('Aşırı ısınma','Overheated'),
  evade:t('Takip kırıldı','Lock broken'),critical:t('Kritik isabet','Critical hit'),tagged:t('Zaten işaretli','Already marked'),miss:t('Iska','Miss'),mark:t('İşaretlendi','Marked'),locked:t('Önce işaretle','Mark first'),hit:t('İsabet','Hit'),head:t('Kafa vuruşu','Headshot'),kill:t('Hedef düştü','Target down'),repair:t('Kalkan onarıldı','Shield repaired'),attack:t('Kalkan hasarı','Shield damage')};
 const errors={full:t('Oda dolu.','Room full.'),missing:t('Oda bulunamadı.','Room not found.'),mode:t('Kod başka bir moda ait.','Code belongs to a different mode.'),unauthorized:t('Oturum sona erdi.','Session expired.')};
 const fmt=ms=>(Math.ceil(Math.max(ms,0)/100)/10).toFixed(1)+' s';
-const team=mode=>mode==='coop'||mode==='convoy';
+const team=mode=>['coop','convoy','stealth','siege'].includes(mode);
 
 export function openMission({mode='windows',loadout={},name='',onClose,onResult,solo=false,difficulty=0}={}){
  if(document.querySelector('dialog.msn')||!Object.hasOwn(ops,mode))return;
+ const dark=mode==='stealth',siege=mode==='siege';
+ const health=dark?t('Gizlilik','Stealth'):siege?t('Bina','Building'):t('Kalkan','Shield');
+ const hpLabel=dark?t('GİZLİLİK','STEALTH'):siege?t('BİNA','BUILDING'):t('KALKAN','SHIELD');
  const ui=document.createElement('dialog'),$=s=>ui.querySelector(s);
  ui.className='msn ms-'+mode;
  const artwork='<div class="ms-art"><span>'+t('OPERASYON','OPERATION')+' 0'+(Object.keys(ops).indexOf(mode)+1)+'</span></div>';
@@ -74,7 +86,7 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
  const credentials=()=>({token:session.token,code:session.code});
  function close(){
   if(closed)return;
-  closed=true;clearTimeout(poll);cancelAnimationFrame(frame);
+  closed=true;view?.dispose();clearTimeout(poll);cancelAnimationFrame(frame);
   if(session&&!done)leave(credentials());
   ui.close();ui.remove();onClose?.();
  }
@@ -94,7 +106,7 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
    [t('En iyi seri','Best streak'),'×'+(p.best||0)],
    team(mode)?[t('Engelleme','Interrupts'),p.stops||0]:[t('Kaçış','Escapes'),p.evades||0],
    mode==='coop'?[t('İşaret','Tags'),p.tags||0]:mode==='convoy'?[t('Kritik','Critical hits'),p.critical||0]:[t('Yetenek','Skills used'),p.uses||0],
-   team(mode)?[t('Kalkan','Shield'),s.hp+'%']:[t('Seviye','Level'),levels[s.level]]
+   team(mode)?[health,s.hp+'%']:[t('Seviye','Level'),levels[s.level]]
   ];
   $('.ms-results').innerHTML=stats.map(([k,v])=>'<div><strong>'+v+'</strong><span>'+k+'</span></div>').join('');
   $('.ms-lessons').textContent=won?(team(mode)?t('Takım puanı','Team score')+' · '+s.players.reduce((sum,player)=>sum+(player.points||0),0):
@@ -229,7 +241,7 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
   if(closed||done||stopped)return;
   if(Number.isFinite(frameTime)){
    if(frameTime<nextFrame-1.3){frame=requestAnimationFrame(draw);return}
-   const interval=1000/(mode==='hunt'&&canvas.clientWidth<750?30:60);
+   const interval=1000/(Math.min(canvas.clientWidth,canvas.clientHeight)<520?30:60);
    nextFrame=Math.max(frameTime,nextFrame)+interval;
   }
   const s=session.state,p=mine(),q=s.players[1-seat()],at=now(),ready=p.role==='runner'||relocate?p.move:p.ready;
@@ -247,7 +259,10 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
   const e=s.events.at(-1);
   const pulse=hide?5400:4800;
   const untilPulse=pulse-((Math.max(0,at-s.start)+(hide?3150:2400))%pulse);
-  const alert=s.alert?(hide?t('TARANDIN · YER DEĞİŞTİR','SCANNED · MOVE'):t('TARANDIN · SİS KULLAN','SCANNED · USE SMOKE')):
+  const ms=Math.max(0,at-s.start),hot=dark&&(missionThermal(ms)||boosted);
+  const thermalTime=(ms+3600)%8000;
+  const alert=dark?(hot?t('TERMAL','THERMAL')+' · '+fmt(Math.max(3200-thermalTime,p.boost-at)):t('TERMAL BEKLE','THERMAL IN')+' · '+fmt(8000-thermalTime)):
+   s.alert?(hide?t('TARANDIN · YER DEĞİŞTİR','SCANNED · MOVE'):t('TARANDIN · SİS KULLAN','SCANNED · USE SMOKE')):
    s.smoked?t('SİS','SMOKE')+' · '+fmt(s.smokeUntil-at):
    s.exposed?t('KONUMUN AÇIK','EXPOSED'):
    scanning?t('TARANIYOR','LOCKING')+' · '+fmt(p.lock-at):
@@ -256,36 +271,41 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
    s.glint!=null?t('SİNYAL VAR','SIGNAL LIVE'):t('SİNYAL','PULSE')+' · '+fmt(untilPulse);
   $('.ms-radar span').textContent=p.chain>1?'×'+p.chain+' · '+(p.points||0):(p.points||0)+t(' TAKTİK',' TACTICAL');
   $('.ms-radar b').textContent=active?alert:levels[s.level];
-  $('.ms-radar i').style.width=Math.min(100,Math.max(0,100*(wave?danger/5000:untilPulse/pulse)))+'%';
+  $('.ms-radar i').style.width=Math.min(100,Math.max(0,100*(dark?danger/8400:wave?danger/5000:untilPulse/pulse)))+'%';
   power.hidden=!p.ability;
-  power.disabled=!active||pending||!p.charges||p.cool>at||s.smoked;
+  power.disabled=!active||pending||!p.charges||p.cool>at||s.smoked||hot;
   power.title='Q · '+(skillTips[p.ability]||'');
   power.className='ms-power'+(boosted?' ms-live':'');
   power.textContent=(abilities[p.ability]||'')+' '+(boosted?fmt(p.boost-at):p.charges&&p.cool>at&&active?fmt(p.cool-at):'×'+(p.charges||0));
-  action.title='E · '+(hide?t('Yer değiştir','Relocate'):t('Kalkanı onar','Repair shield'));
-  const tip=hide?(relocate?t('Yeni pencereye dokun','Tap your new window'):t('Parıltıya ateş et','Fire at the glint')):
+  action.title='E · '+(hide?t('Yer değiştir','Relocate'):dark?t('İzini sil','Clear traces'):siege?t('Binayı onar','Repair building'):t('Kalkanı onar','Repair shield'));
+  const tip=dark?(hot?t('Sarı röleleri vur','Shoot yellow relays'):t('Termali aç · Işıktan kaçın','Use thermal · Avoid light')):
+   siege?t('Siperi del · Binayı koru','Pierce cover · Hold the line'):
+   hide?(relocate?t('Yeni pencereye dokun','Tap your new window'):t('Parıltıya ateş et','Fire at the glint')):
    hunter?(p.role==='runner'?t('Kılık değiştirmek için birine dokun','Tap a walker to switch disguise'):t('Kırmızı atkıyı vur','Shoot the red scarf')):
    mode==='coop'?(p.role==='scout'?t('Kırmızı hedeflere dokun','Tap red targets to mark'):t('Turkuaz hedeflere ateş et','Shoot turquoise targets')):
    s.round===3?t('Helikopterin merkezini vur','Aim at the helicopter core'):t('Merkezi vur · ×2','Hit the center · ×2');
   $('.ms-top div:first-child small').textContent=roles[p.role]+' · '+p.name;
-  $('.ms-top div:first-child b').textContent=hide?'♥ '+p.hp+'/2':hunter?p.score+t(' PUAN',' PTS'):t('KALKAN ','SHIELD ')+s.hp+'%';
+  $('.ms-top div:first-child b').textContent=hide?'♥ '+p.hp+'/2':hunter?p.score+t(' PUAN',' PTS'):hpLabel+' '+s.hp+'%';
   $('.ms-top strong').textContent=Math.ceil(Math.max(0,s.end-rendered)/1000);
   $('.ms-top div:last-child small').textContent=(q.bot?'BOT':roles[q.role])+' · '+q.name;
   $('.ms-top div:last-child b').textContent=hide?'♥ '+q.hp+'/2':hunter?q.score+t(' PUAN',' PTS'):t('DALGA ','WAVE ')+s.round+'/3';
   $('.ms-footer b').textContent=ready>at?fmt(ready-at):pending?'…':roles[p.role]+(hunter?' · '+(3-s.misses)+t(' HAK',' TRIES'):'');
   $('.ms-footer p').textContent=!active?tip:
    s.smoked?(p.role==='runner'?t('Şimdi kılık değiştir','Switch disguise now'):t('Sis dağılana kadar bekle','Wait for smoke to clear')):
+   dark&&danger<=1300?t('Kırmızı halkayı durdur','Stop the red ring'):
    wave&&danger<=1100?(p.role==='scout'?t('Saldırganı işaretle','Tag the attacker'):t('Kritik vuruşla durdur','Interrupt with a critical hit')):
-   boosted&&p.ability==='pierce'?(mode==='convoy'?t('Delici mermi · ×2','Piercing rounds · ×2'):t('İşaretsiz vur · ×2','Bypass tags · ×2')):
+   boosted&&p.ability==='pierce'?(mode!=='coop'?t('Delici mermi · ×2','Piercing rounds · ×2'):t('İşaretsiz vur · ×2','Bypass tags · ×2')):
    hide&&p.heat===2?t('Bir atış daha silahı ısıtır','Next shot overheats'):
    tip;
   action.hidden=hunter;
   action.disabled=pending||s.status!=='playing'||at<s.start||(hide?p.move>at:!p.repair||s.hp===100);
-  action.textContent=hide?(p.move>at?fmt(p.move-at):relocate?t('İPTAL','CANCEL'):t('YER DEĞİŞTİR','RELOCATE')):p.repair?t('ONAR +30','REPAIR +30'):t('KULLANILDI','USED');
+  action.textContent=hide?(p.move>at?fmt(p.move-at):relocate?t('İPTAL','CANCEL'):t('YER DEĞİŞTİR','RELOCATE')):p.repair?dark?t('GİZLEN +30','HIDE +30'):t('ONAR +30','REPAIR +30'):t('KULLANILDI','USED');
   const special=s.events.findLast(v=>at-v.time<830&&['interrupt','heat','evade'].includes(v.kind));
   const feedback=special||e;
+  const eventName=feedback?.kind==='attack'&&dark?t('Tespit edildin','Detected'):feedback?.kind==='attack'&&siege?t('Bina hasarı','Building damage'):
+   feedback?.kind==='repair'&&(dark||siege)?health+' +30':events[feedback?.kind];
   note.textContent=Date.now()-lastSuccess>3500?t('Bağlanıyor…','Reconnecting…'):
-   feedback&&at-feedback.time<830?(feedback.src===1-seat()?q.name+' · ':'')+(events[feedback.kind]||'')+(feedback.damage>1?'  −'+feedback.damage:''):'';
+   feedback&&at-feedback.time<830?(feedback.src===1-seat()?q.name+' · ':'')+(eventName||'')+(feedback.damage>1?'  −'+feedback.damage:''):'';
 
   banner.textContent=s.status==='break'?(hunter?t('ROLLER DEĞİŞİYOR','SWITCHING ROLES'):t('DALGA TAMAM','WAVE CLEAR')):
    at<s.start?roles[p.role]+' · '+Math.ceil((s.start-at)/1000)+'\n'+tip+(p.ability?'\n'+abilities[p.ability]+' · '+skillTips[p.ability]:''):'';
