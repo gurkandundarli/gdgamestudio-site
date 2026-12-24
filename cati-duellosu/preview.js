@@ -28,7 +28,7 @@ export function preview(el,kit={}){
   const scene=new T.Scene(), camera=new T.OrthographicCamera(-1,1,1,-1,.1,10);
   camera.position.set(0,1.43,5);
   camera.lookAt(0,1,0);
-  const actor=makeFighter(false,kit.skin,kit.weapon,kit.paint);
+  const actor=makeFighter(false,kit.skin,kit.weapon,kit.paint,kit);
   const sky=new T.HemisphereLight(0xfffaff,0x94b0e0,1.88);
   const key=new T.DirectionalLight(0xffe2b2,2.17);
   const rim=new T.DirectionalLight(0x61efff,2.5);

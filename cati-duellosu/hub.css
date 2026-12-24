@@ -11,7 +11,7 @@
 .menu #ranked,.split,#dock{width:var(--menuwidth);margin-top:var(--space)}
 .menu #ranked{background:linear-gradient(174deg,#14546b,#07334c);height:min(5.45vw,7.85vh,72px);font-size:min(2.05vw,3.7vh,36px);margin-top:calc(var(--space) + 4px)}
 .split,#dock{display:flex;justify-content:space-between;gap:3%}
-.split #play,.split #cup{margin:0;width:49%;height:min(4.9vw,7.3vh,67px);padding:0;font-size:min(1.69vw,2.95vh,30px)}
+.split #play,.split #expedition{margin:0;width:49%;height:min(4.9vw,7.3vh,67px);padding:0;font-size:min(1.69vw,2.95vh,30px)}
 #cup svg,#shop svg,#shop small,.prize{color:var(--yellow)}#board svg{color:#8bc8ff}
 #dock{margin-top:calc(var(--space) + 7px);border:2px solid #06182f;border-radius:12px;background:#081b31f5;box-shadow:0 4px #061428aa,inset 0 2px #8197a94c;padding:0 1.2%;gap:0}
 #dock button{flex:1;gap:.45em;line-height:1.05;padding:.78em 0;position:relative;font-size:min(1.22vw,2.03vh,21px)}
@@ -31,7 +31,7 @@
  .menu h1{width:96%;margin-bottom:3.2dvh}
  .menu #online{font-size:min(6.27vw,3.4dvh);height:min(16vw,7.4dvh)}
  .menu #ranked{font-size:min(5.7vw,3.05dvh);height:6.45dvh}
- .split #play,.split #cup{font-size:min(4.7vw,2.4dvh);height:5.9dvh}
+ .split #play,.split #expedition{font-size:min(4.7vw,2.4dvh);height:5.9dvh}
  #dock{margin-top:calc(var(--space) + 5px)}
  #dock button{font-size:min(3.65vw,1.86dvh);gap:.35em;padding:.85em 0}
  #profile{left:14px;top:max(15px,env(safe-area-inset-top));padding:0 .64em}
@@ -45,7 +45,7 @@
  .menu h1{width:85%;margin-bottom:3.8vh}
  .menu #online{height:12.9vh;font-size:min(3.2vw,4.95vh);border-width:3px}
  .menu #ranked{height:10vh;font-size:min(2.9vw,4.5vh)}
- .split #play,.split #cup{height:9.7vh;font-size:min(2.1vw,3.65vh)}
+ .split #play,.split #expedition{height:9.7vh;font-size:min(2.1vw,3.65vh)}
  #dock{margin-top:3.9vh}#dock button{font-size:min(1.66vw,3.0vh)}
  #profile,#tools .icon{height:36px;border-radius:9px}
  #tools .icon{width:36px;font-size:18px}#tools{top:9px;right:10px;gap:6px}

@@ -11,7 +11,7 @@ const faces=[t('Kaptan','Captain'),'Neon',t('Serap','Mirage'),t('İzci','Scout')
 const paints=[t('Fildişi','Ivory'),t('Mavi akım','Blue Current'),t('Kor','Ember'),t('Siyah altın','Black Gold')];
 const prices={skin:[0,100,150,150,220,350],paint:[0,75,125,200]};
 const swatches={skin:['#3f5676','#9549f8','#ffdf90','#86b946','#d8ecf8','#433650'],paint:['#f4f4e7','#00faec','#d42735','#ffb128']};
-const sky=[t('Boğaz • Gündüz','Strait • Day'),t('Neon • Yağmur','Neon • Rain'),t('Çöl • Gün batımı','Desert • Dusk'),t('Kanallar • Öğle','Canals • Noon'),t('Zirve • Kar','Peak • Snow'),t('Trenin hızını izle','Track the train'),t('Sallanmayı takip et','Watch the sway'),t('Dalga ritmini izle','Time the waves'),t('Araçlara dikkat','Watch the trucks'),t('Buzul hattı','Glacier run'),t('Gün batımı','Golden hour'),t('Bulutların üstünde','Above the clouds'),t('Açık deniz','Offshore')];
+const sky=[t('Boğaz • Gündüz','Strait • Day'),t('Neon • Yağmur','Neon • Rain'),t('Çöl • Gün batımı','Desert • Dusk'),t('Kanallar • Öğle','Canals • Noon'),t('Zirve • Kar','Peak • Snow'),t('Trenin hızını izle','Track the train'),t('Sallanmayı takip et','Watch the sway'),t('Dalga ritmini izle','Time the waves'),t('Araçlara dikkat','Watch the trucks'),t('Buzul hattı','Glacier run'),t('Gün batımı','Golden hour'),t('Bulutların üstünde','Above the clouds'),t('Açık deniz','Offshore'),t('Sahil otoyolu','Coastal highway'),t('Fırtına hattı','Storm front'),t('Paraşütünü aç','Deploy your chute'),t('Sıcak hava balonları','Hot air balloons'),t('10 sn arayla çöküş','Collapse every 10 s')];
 const titles={season:t('SEZON','SEASON'),gear:t('CEPHANELİK','ARMORY'),shop:t('MAĞAZA','SHOP'),profile:t('PROFİL','PROFILE'),board:t('LİDERLER','LEADERS'),ranked:t('LİG MAÇI','RANKED MATCH'),cup:t('TURNUVA','TOURNAMENT')};
 const errors={invalid:t('Takma adı, iki harfli ülke kodunu veya katılım kodunu kontrol et.','Check the nickname, two-letter country code or entry code.'),unauthorized:t('Bu profil artık geçerli değil.','This profile is no longer valid.'),not_found:t('Turnuva bulunamadı. Kodu kontrol et.','Tournament not found. Check the code.'),full:t('Bu turnuva dolu veya başlamış.','This tournament is full or has started.'),active:t('Devam eden bir maçın veya turnuvan var. Profilinden geri dön.','You have an active match or tournament. Return from your profile.'),expired:t('Bu turnuva kapandı veya bekleme süresi doldu.','This tournament has closed or timed out.'),busy:t('Sunucu meşgul. Tekrar dene.','Server busy. Try again.')};
 const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -19,7 +19,7 @@ const button=(id,label,css='gold')=>'<button type="button" class="hb '+css+'" da
 const emblem='<svg viewBox="0 0 24 24"><use href="#ico-cup"/></svg>';
 function read(){try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}}
 
-export function createHub({beep,enter}){
+export function createHub({beep,enter,workshop}){
  const box=q('#hub'),content=q('#hubContent'),notice=q('#hubMessage');
  initLanguage();
  const db=read();
@@ -93,7 +93,7 @@ export function createHub({beep,enter}){
   const owned=!shop||db.owned.includes(id),price=shop?prices[k][i]:0;
   const names=k==='skin'?faces:k==='paint'?paints:k==='map'?arenas:weapons.map(w=>w.name);
   const mapTab=k==='map';
-  let html=tabs(shop?[['skin',t('Karakterler','Characters')],['paint',t('Kaplamalar','Finishes')]]:[['map',t('Haritalar','Maps')],['weapon',t('Silahlar','Weapons')]],k);
+  let html=tabs(shop?[['skin',t('Karakterler','Characters')],['paint',t('Kaplamalar','Finishes')]]:[['map',t('Haritalar','Maps')],['weapon',t('Silahlar','Weapons')],['workshop',t('Atölye','Workshop')]],k);
   if(mapTab){
    html+='<div class="mapgrid">'+arenas.map((label,n)=>'<button type="button" class="maptile '+(n===map?'picked':'')+'" data-action="pick-'+n+'" style="background-image:linear-gradient(transparent 15%,#051226eb),url('+skyline(n)+')"><span>'+t(label)+'<small>'+sky[n]+'</small></span>'+(map===n?'<i>✓</i>':'')+'</button>').join('')+'</div>';
   }else{
@@ -237,6 +237,7 @@ export function createHub({beep,enter}){
   }catch(e){if(n===seq)failure(e)}
  }
  function act(action){
+  if(action==='tab-workshop'){close();workshop?.();return}
   if(action==='rewards'&&page==='shop')return open('season');
   if(action==='store'&&page==='season')return open('shop');
   if(action.startsWith('claim-')&&page==='season'){
@@ -290,6 +291,9 @@ export function createHub({beep,enter}){
   }
  }
  return {loadout,earn,open,
+  configureGear(gear){db.kit=kit({...db.kit,gear});save()},
+  chooseArena(map,night){db.kit=kit({...db.kit,map,night});save()},
+  promote(id,gold){if(!db.ribbons?.includes(id)){db.ribbons=[...(db.ribbons||[]),id];db.coins+=gold;save()}},
   configure(role,night){db.kit=kit({...db.kit,role,night});save()},
   player:()=>db.profile?.name||'',
   prize(entry){if(!entry || db.prizes?.includes(entry.week))return;db.prizes=[...(db.prizes||[]),entry.week];db.coins+=entry.gold;save()},

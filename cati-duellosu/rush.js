@@ -1,3 +1,4 @@
+import {tuneGun} from './ballistics.js';
 import {apiURL} from './endpoint.js';
 import {t} from './i18n.js';
 import {weapons} from './rules.js';
@@ -245,7 +246,7 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
   const wait=Math.max(nextFire,mine().ready)-now();
   if(pending||wait>0){if(wait<230)buffered=shot;return}
   buffered=null;pending=true;sound('shot');
-  shotAt=now();nextFire=shotAt+weapons[mine().kit.weapon].bolt+14;
+  shotAt=now();nextFire=shotAt+tuneGun(weapons[mine().kit.weapon],mine().kit.gear).bolt+14;
   command('fire',{aim:shot.aim,at:shot.at});
  }
  function release(){
@@ -334,7 +335,7 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
   }
   dodge();
   const other=s.players.find((q,i)=>q.team===p.team&&i!==seat),alive=s.players.filter(q=>q.hp).length;
-  const bolt=weapons[p.kit.weapon].bolt,charge=p.ammo?clamp(1-(Math.max(p.ready,nextFire)-time)/bolt,0,1):0;
+  const bolt=tuneGun(weapons[p.kit.weapon],p.kit.gear).bolt,charge=p.ammo?clamp(1-(Math.max(p.ready,nextFire)-time)/bolt,0,1):0;
   view.draw(s,time,aim,charge,clamp(1-(time-shotAt)/110,0,1));
   const x=rushPosition(p,time),width=safeWidth(s,time),danger=Math.abs(x)>width;
   text(status.firstElementChild,'♥ '+p.hp+'   ◈ '+p.wall+'/2');

@@ -10,6 +10,8 @@ function language(){
 }
 export const lang=language();
 const catalog={
+ 'Motosikletler':'Motorcycles','Savaş Gemileri':'Warships','Serbest Düşüş':'Freefall','Kapadokya':'Cappadocia','Çöken Gökdelen':'Falling Tower',
+ 'OPERASYONLAR':'OPERATIONS','ATÖLYE':'WORKSHOP','HARİTA TASARLA':'MAP EDITOR','GÖREVLER':'MISSIONS',
  'Teleferik':'Cable Cars','Gökdelen Vinçleri':'Skyline Cranes','Uçaklar':'Airplanes','Petrol Platformu':'Oil Rigs','CANLI MODLAR':'LIVE MODES',
  'Beş yetenek · Mühendise iki onarım':'Five abilities · Engineers get two repairs',
  'SEN':'YOU','Duraklat':'Pause','Maç menüsü':'Match menu','DELİCİ':'PIERCE','PATLAYICI':'BLAST',

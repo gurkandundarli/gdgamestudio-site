@@ -1,3 +1,4 @@
+import {tuneGun} from './ballistics.js';
 // The image in the optic and the unprojected shot use the very same camera.
 import * as T from './three.module.js';
 import {batch,buildSet,themes,unlit} from './scenery.js';
@@ -56,7 +57,7 @@ export function rushView(canvas,s,seat){
  camera.position.set(0,1.98,-1.61);camera.lookAt(0,1.1,-22);
  const actors=s.players.map(p=>{
   if(p.team===me.team)return null;
-  const fighter=makeFighter(true,p.kit.skin,p.kit.weapon,p.kit.paint),cover=shield();
+  const fighter=makeFighter(true,p.kit.skin,p.kit.weapon,p.kit.paint,p.kit),cover=shield();
   fighter.root.rotation.y=Math.PI;
   const smear=batch();smear.box(0x253248,0,.009,0,.84,.012,.48);
   const shadow=smear.mesh(unlit);
@@ -65,7 +66,7 @@ export function rushView(canvas,s,seat){
  });
  const overlay=document.createElement('canvas'),back=overlay.getContext('2d',{alpha:false});
  let w=0,h=0,ratio=1,r=0,rendered=0;
- const mag=(me.role===0?2:1.58)*weapons[me.kit.weapon].zoom;
+ const mag=(me.role===0?2:1.58)*tuneGun(weapons[me.kit.weapon],me.kit.gear).zoom;
  function resize(aim){
   const width=canvas.clientWidth,height=canvas.clientHeight;
   if(!width||!height||(w===width&&h===height))return;

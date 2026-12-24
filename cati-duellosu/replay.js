@@ -1,5 +1,6 @@
 import {floodlights} from './night.js';
 import {t} from './i18n.js';
+import {arenas} from './rules.js';
 
 const duration=2720;
 const clamp=n=>Math.max(0,Math.min(1,n));
@@ -17,13 +18,44 @@ export function replayFrame(state,progress,angle=0){
   cine:{...hit,p,angle},pFall:hit.mine===false?fall:0,eFall:hit.mine===false?0:fall};
 }
 
+// A shareable score never includes room codes, account IDs or player names.
+export function matchSummary(state,won=state.me>0){
+ const {round=1,hits=0,shots=0,heads=0}=state;
+ const outcome=won?t('Zafer','Victory'):t('Yenilgi','Defeat');
+ const accuracy=shots?Math.round(100*hits/shots)+'%':'—';
+ const map=t(arenas[state.map]||arenas[0]);
+ return ['Scope Rivals · '+outcome,map+' · '+t(round+'. tur','Round '+round),
+  t('İsabet','Hits')+' '+hits+'/'+shots+'  ·  '+t('İsabet oranı','Accuracy')+' '+accuracy,
+  t('Kafa vuruşu','Headshots')+' '+heads].join('\n');
+}
 export function createReplay(){
  const stats=document.querySelector?.('#stats');
  if(!stats?.insertAdjacentElement)return {offer(){},close(){}};
  const opener=document.createElement('button');
  opener.id='watchFinal';opener.hidden=true;opener.type='button';
  opener.textContent=t('▶  SON ATIŞI İZLE','▶  WATCH FINAL SHOT');
- stats.insertAdjacentElement('afterend',opener);
+ const summary=document.createElement('button'),saveSummary=document.createElement('a'),result=document.createElement('span');
+ summary.type='button';summary.id='shareMatch34';saveSummary.id='saveMatch34';result.id='matchResult34';
+ result.setAttribute('role','status');
+ summary.textContent=globalThis.navigator?.share?t('Özeti paylaş','Share stats'):t('Özeti kopyala','Copy stats');
+ saveSummary.textContent=t('Özeti indir (.txt)','Download stats (.txt)');
+ saveSummary.download='scope-rivals.txt';
+ for(const el of [result,saveSummary,summary,opener]){
+  el.hidden=true;stats.insertAdjacentElement('afterend',el);
+ }
+ let summaryText='',summaryUrl='';
+ summary.onclick=async()=>{
+  if(!summaryText)return;
+  try{
+   if(navigator.share)await navigator.share({title:'Scope Rivals',text:summaryText});
+   else{
+    await navigator.clipboard.writeText(summaryText);
+    result.textContent=t('Özet kopyalandı.','Stats copied.');
+   }
+  }catch(error){
+   if(error.name!=='AbortError')result.textContent=t('Özeti .txt olarak indirebilirsin.','Download your stats as a .txt file.');
+  }
+ };
  const panel=document.createElement('dialog');
  panel.id='film25';panel.setAttribute('aria-labelledby','film25Title');
  const angles=[t('Mermi','Bullet'),t('Yan açı','Side'),t('Yukarıdan','Overhead')];
@@ -32,6 +64,7 @@ export function createReplay(){
  panel.innerHTML=`
  <div class="film25Bar"><strong id="film25Title">${t('SON ATIŞ','FINAL SHOT')}</strong>
  <small id="film25Kind"></small>
+ <button type="button" id="film34Portrait" aria-pressed="false">${t('Dikey','Portrait')} 9:16</button>
  <button type="button" id="film25Close" aria-label="${t('Kapat','Close')}">×</button></div>
  <canvas aria-label="${t('Son atışın üç boyutlu tekrarı','3D replay of the final shot')}"></canvas>
  <div class="film25Bar film25Scrub">
@@ -52,6 +85,8 @@ export function createReplay(){
  const closeBtn=get('#film25Close'),play=get('#film25Play'),rate=get('#film25Rate');
  const slider=get('input'),views=[...panel.querySelectorAll('[data-view]')];
  const prepare=get('#film25Export'),share=get('#film25Share'),download=get('a'),info=get('[role=status]');
+ const portraitBtn=get('#film34Portrait');
+ let portrait=false;
  const canRecord=!!(canvas.captureStream&&globalThis.MediaRecorder);
  const rates=[1,.5,.25];
  let game,arena,sky,ctx,frame=0,playing=false,p=0,angle=0,speed=1,then=0;
@@ -71,7 +106,8 @@ export function createReplay(){
   rate.setAttribute('aria-label',t('Oynatma hızı ','Playback speed ')+rate.textContent);
   views.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===angle?'true':'false'));
   prepare.textContent=capture?labels.wait:canRecord?labels.export:labels.still;
-  for(const el of [play,slider,rate,...views,prepare])el.disabled=!!capture;
+  portraitBtn.setAttribute('aria-pressed',String(portrait));
+  for(const el of [play,slider,rate,...views,prepare,portraitBtn])el.disabled=!!capture;
  }
  function draw(){
   const current=replayFrame(preview,p,angle);
@@ -89,7 +125,21 @@ export function createReplay(){
   const size=Math.max(12,Math.round(Math.min(w,h)*.033));
   ctx.save();ctx.font='900 '+size+'px "Barlow Condensed",sans-serif';
   ctx.shadowBlur=4;ctx.shadowColor='#081c36';ctx.fillStyle='#fff';
-  ctx.fillText('SCOPE RIVALS',size*.79,h-size*.75);ctx.restore();
+  if(portrait){
+   // Reserve the lower edge for the receiving app's playback controls.
+   ctx.shadowBlur=0;ctx.fillStyle='#07172bd9';ctx.fillRect(30,69,660,96);
+   ctx.fillStyle='#55f5d6';ctx.fillRect(30,69,8,96);
+   ctx.font='900 40px "Barlow Condensed",sans-serif';
+   ctx.fillText('SCOPE RIVALS',58,112);
+   ctx.fillStyle='#fff';ctx.font='700 26px "Barlow Condensed",sans-serif';
+   ctx.fillText(t(arenas[current.map]||arenas[0])+'   /   '+get('#film25Kind').textContent,58,145,590);
+   ctx.fillStyle='#07172bd9';ctx.fillRect(30,h-203,660,65);
+   ctx.fillStyle='#ffca36';ctx.fillRect(30,h-142,660*p,5);
+   ctx.fillStyle='#fff';ctx.font='900 29px "Barlow Condensed",sans-serif';
+   ctx.fillText(t('İsabet','Hits')+'  '+(current.hits||0)+' / '+(current.shots||0)+'    ·    '+
+    t('Kafa vuruşu','Headshots')+'  '+(current.heads||0),56,h-162,604);
+  }else ctx.fillText('SCOPE RIVALS',size*.79,h-size*.75);
+  ctx.restore();
   slider.value=Math.round(p*1000);
  }
  function tick(now){
@@ -110,12 +160,21 @@ export function createReplay(){
   playing=true;then=performance.now();mark();draw();
   cancelAnimationFrame(frame);frame=requestAnimationFrame(tick);
  }
+ function setFormat(vertical){
+  portrait=vertical;
+  arena.setPortrait?.(vertical);
+  const src=arena.canvas,scale=Math.min(1,1280/Math.max(src.width,src.height));
+  canvas.width=portrait?720:Math.max(2,2*Math.round(src.width*scale/2));
+  canvas.height=portrait?1280:Math.max(2,2*Math.round(src.height*scale/2));
+  ctx=canvas.getContext('2d',{alpha:false});
+ }
+ portraitBtn.onclick=()=>{
+  if(capture)return;
+  resetFile();setFormat(!portrait);mark();draw();
+ };
  function show(){
   if(!preview||panel.open)return;
-  const src=arena.canvas,scale=Math.min(1,1280/Math.max(src.width,src.height));
-  canvas.width=Math.max(2,2*Math.round(src.width*scale/2));
-  canvas.height=Math.max(2,2*Math.round(src.height*scale/2));
-  ctx=canvas.getContext('2d',{alpha:false});
+  setFormat(false);
   if(!ctx)return;
   resetFile();p=0;angle=0;speed=1;
   get('#film25Kind').textContent=preview.lastImpact.kind==='head'?t('KAFA VURUŞU','HEADSHOT'):
@@ -139,6 +198,8 @@ export function createReplay(){
   }
   if(!wasOpen)return;
   if(typeof panel.close==='function')panel.close();else panel.removeAttribute('open');
+  if(portrait)arena.setPortrait?.(false);
+  portrait=false;
   if(game)arena.render(game,0);
   opener.focus({preventScroll:true});
  }
@@ -146,9 +207,11 @@ export function createReplay(){
   if(id!==generation)return;
   if(!blob?.size){info.textContent=t('Kayıt yapılamadı.','Capture failed.');return}
   const type=blob.type||'video/webm',ext=type.includes('png')?'png':type.includes('mp4')?'mp4':'webm';
-  const name='scope-rivals-'+Date.now()+'.'+ext;
+  const name='scope-rivals-'+(portrait?'9x16-':'')+Date.now()+'.'+ext;
   url=URL.createObjectURL(blob);download.href=url;download.download=name;
   download.hidden=false;prepare.hidden=true;
+  download.textContent=t('İndir','Download')+' · '+ext.toUpperCase();
+  download.setAttribute('aria-label',t('Kaydı indir','Download capture')+' '+ext.toUpperCase()+(portrait?' 9:16':''));
   try{
    file=new File([blob],name,{type:type.split(';')[0]});
    share.hidden=!(navigator.share&&navigator.canShare?.({files:[file]}));
@@ -206,8 +269,17 @@ export function createReplay(){
  opener.onclick=show;closeBtn.onclick=close;
  panel.oncancel=e=>{e.preventDefault();close()};
  panel.onkeydown=e=>e.stopPropagation();
- return {close,offer(state,scene,panorama){
+ return {close,offer(state,scene,panorama,won){
   close();game=state;arena=scene;sky=panorama;
+  if(summaryUrl)URL.revokeObjectURL(summaryUrl);
+  summaryUrl='';summaryText='';result.textContent='';
+  saveSummary.hidden=result.hidden=!state;
+  summary.hidden=!state||!(globalThis.navigator?.share||globalThis.navigator?.clipboard?.writeText);
+  if(state){
+   summaryText=matchSummary(state,won);
+   summaryUrl=URL.createObjectURL(new Blob([summaryText],{type:'text/plain;charset=utf-8'}));
+   saveSummary.href=summaryUrl;
+  }
   const impact=state?.lastImpact;
   preview=impact&&Number.isFinite(impact.y)?{...state,lastImpact:{...impact}}:null;
   opener.hidden=!preview;

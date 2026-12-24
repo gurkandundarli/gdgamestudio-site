@@ -163,7 +163,8 @@ function finishingShot(scene){
   const fx=(reverse?g.ex:g.px)||0, c=(reverse?g.pc:g.ec)||0;
   const height=.885-.68*c+.034*c*c,headshot=shot.kind==='head';
   const blast=shot.kind==='blast';
-  const x=blast?Math.sign(tx)*3.48:tx+clamp((shot.x??tx)-tx,-.142,.142);
+  const mountBit=(reverse?tx:-tx)<0?1:2;
+  const x=blast?Math.sign(tx)*((g.mounts&mountBit)?1.16:3.48):tx+clamp((shot.x??tx)-tx,-.142,.142);
   const y=blast?hazardHeight(g.map):height+clamp(shot.y-height,headshot?.708:.133,headshot?.886:.497);
   origin.set(fx*.27,1.98,tz+heading*(DIST-1.61));
   end.set(x,y,tz+heading*(blast?WALL:headshot?.199:.129));
@@ -446,7 +447,7 @@ function breakage(scene,reduced){
   }
  }
  const vertex=new V(),spinStep=new T.Quaternion();
- function update(dt,moving){
+ function update(dt,moving,edge){
   if(!pieces.length)return;
   if(reduced?.matches){clear();return}
   const steps=Math.max(1,Math.ceil(dt*90)),h=dt/steps;
@@ -459,6 +460,7 @@ function breakage(scene,reduced){
     if(s.asleep)p.y=.012+(p.y-.012)*next/s.scale;
     s.scale=next;
    }
+   if(s.asleep&&Math.abs(p.x)>edge)s.asleep=false;
    if(s.asleep)continue;
    for(let n=0;n<steps;n++){
     if(s.delay>0){s.delay-=h;continue}
@@ -466,7 +468,7 @@ function breakage(scene,reduced){
     q.multiply(spinStep.setFromAxisAngle(s.axis,s.spin*h));
     const local=s.far?-DIST-p.z:p.z;
     const inside=moving?Math.abs(local)<=2.08:local>=-1.86&&local<=4.94;
-    if(!inside||Math.abs(p.x)>(moving?6.5:7)||p.y>.5||p.y<-.51)continue;
+    if(!inside||Math.abs(p.x)>edge||p.y>.5||p.y<-.51)continue;
     let floor=.012;
     for(const vtx of s.shape.corners)floor=Math.max(floor,.012-vertex.copy(vtx).applyQuaternion(q).y*s.scale);
     if(p.y>floor)continue;
@@ -540,17 +542,23 @@ function powerBoxes(scene,reduced){
  }
  function reset(g){
   for(const b of boxes){
+   const mount=b.far?3-b.bit:b.bit;
+   const x=(b.bit===1?-1:1)*((g?.mounts&mount)?1.16:3.48);
+   for(const mesh of [b.base,b.unit,b.sparks,b.flash])mesh.position.x=x;
    b.missing=((b.far?g?.enemyCrates:g?.crates)||0)&b.bit;
    const crane=g?.map===10,fuel=[7,8,11,12].includes(g?.map);
    b.base.visible=!crane;b.power.visible=!crane&&!fuel;b.fuel.visible=fuel;
    b.weight.visible=b.wire.visible=crane;
    b.unit.position.y=hazardHeight(g?.map);b.unit.rotation.z=0;
-   b.unit.visible=!b.missing;
+   b.unit.visible=!b.missing;b.base.visible=b.base.visible&&!b.missing;
    b.sparks.visible=b.flash.visible=false;b.age=1;
   }
  }
  function update(g,dt){
   for(const b of boxes){
+   if(g.map===15||(g.map===17&&g.collapse>=4)){
+    b.unit.visible=b.base.visible=b.sparks.visible=b.flash.visible=false;continue;
+   }
    const absent=(b.far?g.enemyCrates:g.crates)&b.bit;
    if(absent&&!b.missing){
     b.age=0;b.unit.visible=false;b.missing=absent;
@@ -626,27 +634,47 @@ export function createArena(target){
   fakeShadow=shade(location.group,theme);fakeShadow.visible=false;
   scene.add(location.group);
  }
- function dress(actor,enemy,skin=0,weapon=0,paint=0){
-  if(actor&&actor.skin===skin&&actor.weapon===weapon&&actor.paint===paint)return actor;
+ function dress(actor,enemy,skin=0,weapon=0,paint=0,gear=0){
+  if(actor&&actor.skin===skin&&actor.weapon===weapon&&actor.paint===paint&&actor.gear===gear)return actor;
   if(actor){scene.remove(actor.root);actor.dispose()}
-  const next=makeFighter(enemy,skin,weapon,paint);
+  const next=makeFighter(enemy,skin,weapon,paint,{gear});
   scene.add(next.root);
-  return Object.assign(next,{skin,weapon,paint});
+  return Object.assign(next,{skin,weapon,paint,gear});
  }
  loadMap();me=dress(null,false);foe=dress(null,true);
- let w,h,small,light=false,slow=0;
+ let w,h,small,light=false,slow=0,quality=2,edge=7,layout;
+ function setQuality(level){
+  quality=Number.isInteger(level)?clamp(level,0,3):2;
+  light=quality===0;slow=0;
+  if(!fallback){
+   renderer.shadowMap.enabled=quality>=2;sunlight.castShadow=quality>=2;
+  }
+  if(w&&h)resize(viewportWidth,viewportHeight);
+ }
+ // Preserve the actual viewport through device rotations during a 9:16 export.
+ let portraitCapture=false,viewportWidth=0,viewportHeight=0;
+ function setPortrait(on){
+  if(portraitCapture===on)return;
+  portraitCapture=on;resize(viewportWidth,viewportHeight);
+ }
  function resize(width,height){
-  w=width;h=height;small=Math.min(w,h);
-  const ratio=light?Math.min(1,Math.sqrt(510000/(w*h))):fallback?Math.min(1.5,Math.sqrt(780000/(w*h))):Math.min(devicePixelRatio||1,2,Math.sqrt(2600000/(w*h)));
-  renderer.setSize(Math.round(width*ratio),Math.round(height*ratio),false);
+  viewportWidth=width;viewportHeight=height;
+  w=portraitCapture?720:width;h=portraitCapture?1280:height;small=Math.min(w,h);
+  const budget=light?510000:fallback?[510000,630000,780000,1050000][quality]:[510000,1250000,2600000,4400000][quality];
+  const ratio=Math.min(light?1:fallback?1.5:Math.min(globalThis.devicePixelRatio||1,quality===3?3:2),Math.sqrt(budget/(w*h)));
+  renderer.setSize(Math.round(w*ratio),Math.round(h*ratio),false);
   renderer.domElement.style.cssText='display:block;width:100%;height:100%';
   camera.aspect=w/h;camera.updateProjectionMatrix();
  }
+ function setBounds(g){
+  edge=currentMap===17?6.5-(g.collapse||0):currentMap>=5?6.5:7;
+  layout=g.layout?.length===15?g.layout:null;
+ }
  function reset(g){
   if(g){
-   loadMap(g.map);
-   me=dress(me,false,g.skin,g.weapon,g.paint);
-   foe=dress(foe,true,g.enemySkin,g.enemyWeapon,g.enemyPaint);
+   loadMap(g.map);setBounds(g);
+   me=dress(me,false,g.skin,g.weapon,g.paint,g.gear);
+   foe=dress(foe,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear);
   }
   rebuild();fuses.reset(g);
   if(decoy)decoy.root.visible=false;
@@ -655,7 +683,9 @@ export function createArena(target){
  function rebuild(far){
   for(const b of blocks){
    if(far!==undefined&&far!==b.far)continue;
-   b.obj.visible=true;b.obj.clear();
+   const column=(b.panel+2)*3+b.i+1;
+   b.obj.visible=currentMap!==15&&Math.abs(b.x)<=edge&&(!layout||b.j<layout[b.far?14-column:column]);
+   b.obj.clear();
   }
   debris.clear(far);
  }
@@ -670,13 +700,15 @@ export function createArena(target){
    if(slow>=10){
     light=true;
     if(!fallback){renderer.shadowMap.enabled=false;sunlight.castShadow=false}
-    resize(w,h);
+    resize(viewportWidth,viewportHeight);
    }
   }
-  loadMap(g.map);location.update(g.worldTime??t);
+  loadMap(g.map);location.update(g.worldTime??t,g);
+  setBounds(g);
+  if(currentMap===17||currentMap===15)for(const b of blocks)if(currentMap===15||Math.abs(b.x)>edge)b.obj.visible=false;
   if(currentMap>=5&&dt>0&&g.phase!=='end')motorSound(currentMap,zoom);
-  me=dress(me,false,g.skin,g.weapon,g.paint);
-  foe=dress(foe,true,g.enemySkin,g.enemyWeapon,g.enemyPaint);
+  me=dress(me,false,g.skin,g.weapon,g.paint,g.gear);
+  foe=dress(foe,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear);
   me.root.position.set(px,0,0);foe.root.position.set(ex,0,-DIST);
   me.root.rotation.y=Math.atan2(px-ex,DIST);
   foe.root.rotation.y=pi+Math.atan2(px-ex,DIST);
@@ -688,19 +720,41 @@ export function createArena(target){
   me.root.rotation.x=.113*Math.sin(pi*wound);
   me.root.rotation.z=-.062*Math.sin(pi*wound);
   const psign=(hit?.x??px)>px?-1:1, esign=(hit?.x??ex)>ex?1:-1;
-  if(me.root.visible)me.update(t,g.shelter?1:pc,ps,g.recoil,pf,g.pAim,wound,hit?.kind,psign);
-  foe.update(t+.7,ec,-es,g.eRecoil,ef,g.eAim,ef?0:clamp((g.stun||0)/.32,0,1),hit?.kind,esign);
+  // Keep gameplay coordinates authoritative. Only the post-impact skeleton
+  // travels beyond a platform, driven by replay time rather than frame count.
+  function pose(actor,far,f,sign,stride){
+   const x=actor.root.position.x,air=currentMap===15;
+   const lateral=currentMap<5&&Math.abs(x)>4.58&&
+    (hit?.kind==='blast'||Math.sign(x)===(far?-sign:sign));
+   const over=lateral||air||currentMap===13||currentMap===16||
+    (currentMap>=5&&(hit?.kind==='blast'||Math.abs(x)>edge-2.56));
+   const launch=over?T.MathUtils.smoothstep(f,.068,.75):0;
+   const tumble=over?clamp((f-(air?.14:.54))/(air?.86:.46),0,1):0;
+   const dir=far?-1:1;
+   if(f>0){
+    const drop=currentMap===14?2.08:currentMap===13?3.06:3.78;
+    actor.root.position.x+=lateral?Math.sign(x)*(3.19*launch+.88*tumble):dir*sign*(.29*T.MathUtils.smoothstep(f,.06,.624)+.62*launch);
+    actor.root.position.z+=dir*(lateral?.72*launch:(air?1.2:2.51)*launch+.83*tumble);
+    actor.root.position.y+=.36*Math.sin(pi*launch)-drop*tumble*tumble;
+   }
+   return {tumble,air:air?1:0,roll:reduced?.matches?0:far?g.eRoll:g.pRoll,dir:Math.sign(stride)||1};
+  }
+  const player=pose(me,false,pf,psign,ps),opponent=pose(foe,true,ef,esign,-es);
+  if(me.root.visible)me.update(t,g.shelter?1:pc,ps,g.recoil,pf,g.pAim,wound,hit?.kind,psign,player);
+  foe.update(t+.7,ec,-es,g.eRecoil,ef,g.eAim,ef?0:clamp((g.stun||0)/.32,0,1),hit?.kind,esign,opponent);
   fakeShadow.visible=Number.isFinite(g.decoy)&&!g.cine;
   if(fakeShadow.visible){
-   decoy=dress(decoy,true,g.enemySkin,g.enemyWeapon,g.enemyPaint);
+   decoy=dress(decoy,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear);
    decoy.root.position.set(g.decoy,0,-DIST);
    decoy.root.rotation.y=pi+Math.atan2(px-g.decoy,DIST);
    decoy.update(t+.12,ec,0,0,0,g.eAim);
    fakeShadow.position.set(g.decoy,0,-DIST);
   }
   if(decoy)decoy.root.visible=fakeShadow.visible;
+  if(currentMap===15)fakeShadow.visible=false;
   for(const [shadow,who,f,sign] of [[meShadow,me,pf,psign],[foeShadow,foe,ef,esign]]){
    const down=T.MathUtils.smoothstep(f,.122,.657),a=who.root.rotation.y+sign*down*.134;
+   shadow.visible=currentMap!==15&&Math.abs(who.root.position.x)<edge&&Math.abs(who.root.position.z+(who===foe?DIST:0))<1.29;
    shadow.rotation.y=a;
    shadow.position.set(who.root.position.x+.82*down*Math.sin(a),0,who.root.position.z+.82*down*Math.cos(a));
    shadow.scale.set(1-.11*down,1,1+down*1.79);
@@ -715,8 +769,17 @@ export function createArena(target){
    const aim=new V(mix(px*.79,0,zoom)+shake*(Math.random()-.5),mix(1.04,1.1,zoom)+recoil*.24+shake*(Math.random()-.5),mix(-3.18,-DIST,zoom));
    camera.lookAt(aim);
   }
+  if(g.cine&&(pf||ef)){
+   const who=pf?me:foe;
+   camera.position.x+=who.root.position.x-(pf?px:ex);
+   camera.position.z+=who.root.position.z+(pf?0:DIST);
+   camera.position.y+=who.root.position.y;
+   const tumble=(pf?player:opponent).tumble;
+   camera.fov+=12*tumble;
+   camera.rotateX(-.227*tumble);
+  }
   camera.updateProjectionMatrix();camera.updateMatrixWorld();
-  debris.update(dt,currentMap>=5);fuses.update(g,dt);
+  debris.update(dt,currentMap>=5,edge);fuses.update(g,dt);
   renderer.render(scene,camera);
  }
  const tmp=new V();
@@ -732,5 +795,5 @@ export function createArena(target){
  function blockAt(far,x,y){
   return blocks.find(b=>b.far===far&&b.obj.visible&&Math.abs(x-b.x)<=PITCH*.5&&Math.abs(y-b.y)<=STEP*.5);
  }
- return {resize,render,reset,rebuild,impact,screen,toPlane,blockAt,get me(){return me},get foe(){return foe},camera,fallback,canvas:renderer.domElement};
+ return {resize,setQuality,setPortrait,render,reset,rebuild,impact,screen,toPlane,blockAt,get me(){return me},get foe(){return foe},camera,fallback,canvas:renderer.domElement};
 }

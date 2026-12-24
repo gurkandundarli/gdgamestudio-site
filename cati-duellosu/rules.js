@@ -1,3 +1,4 @@
+import {gearCode,tuneGun} from './ballistics.js';
 // Shared defaults for the server referee, the training arena and the kit screen.
 export const weapons=[
  {name:'Poyraz',head:65,body:45,bolt:760,zoom:1,role:'Dengeli'},
@@ -6,14 +7,15 @@ export const weapons=[
  {name:'Şahin',head:80,body:33,bolt:1120,zoom:1.33,role:'Uzak görüş'},
  {name:'Pars',head:55,body:51,bolt:990,zoom:1.08,role:'Taktik'}
 ];
-export const arenas=['İstanbul','Tokyo','Dubai','Venedik','Alpler','Ekspres','Helikopter','Sürat Tekneleri','Tır Konvoyu','Teleferik','Gökdelen Vinçleri','Uçaklar','Petrol Platformu'];
+export const arenas=['İstanbul','Tokyo','Dubai','Venedik','Alpler','Ekspres','Helikopter','Sürat Tekneleri','Tır Konvoyu','Teleferik','Gökdelen Vinçleri','Uçaklar','Petrol Platformu','Motosikletler','Savaş Gemileri','Serbest Düşüş','Kapadokya','Çöken Gökdelen'];
 export const skyline=map=>map?'arena'+map+'.webp':'city.webp';
 export function kit(raw) {
  const item=(k,num)=>Number.isInteger(raw?.[k])&&raw[k]>=0&&raw[k]<num?raw[k]:0;
- return {map:item('map',arenas.length),weapon:item('weapon',5),skin:item('skin',6),paint:item('paint',4),...(item('role',4)?{role:raw.role}:{}),...(item('night',2)?{night:1}:{})};
+ const custom=arenaCustom(raw);
+ return {...custom,...(gearCode(raw?.gear)?{gear:raw.gear}:{}),map:item('map',arenas.length),weapon:item('weapon',5),skin:item('skin',6),paint:item('paint',4),...(item('role',4)?{role:raw.role}:{}),...(item('night',2)?{night:1}:{})};
 }
-export function hitResult(weapon,round,cover,head,body){
- const gun=weapons[weapon]||weapons[0];
+export function hitResult(weapon,round,cover,head,body,gear=0){
+ const gun=tuneGun(weapons[weapon]||weapons[0],gear);
  const kind=cover&&round!==1?'block':head?'head':body?'body':cover?'block':'miss';
  let damage=kind==='head'?gun.head:kind==='body'?gun.body:0;
  if(round===1)damage=Math.round(damage*70/100);
@@ -23,13 +25,14 @@ export function hitResult(weapon,round,cover,head,body){
 
 // Colors and positions use the local coordinates of the player looking at the crates.
 export const hazardHeight=map=>map===10?2.56:.64;
-export function supplyBox(x,y,missing=0,map=0){
- if(Math.abs(Math.abs(x)-3.48)>.22||Math.abs(y-hazardHeight(map))>.34)return 0;
+export function hazardX(sign,mounts=0){return sign*((mounts&(sign<0?1:2))?1.16:3.48)}
+export function supplyBox(x,y,missing=0,map=0,mounts=0){
+ if(map===15||Math.abs(x-hazardX(x<0?-1:1,mounts))>.22||Math.abs(y-hazardHeight(map))>.34)return 0;
  const bit=x<0?1:2;
  return missing&bit?0:bit;
 }
 export function nextDash(x){return Math.max(-4.85,Math.min(4.85,x+(x>=0?-1:1)*2.35))}
-export const skillFlags={focus:1,decoy:2,smoke:4,dash:8,repair:16};
+export const skillFlags={focus:1,decoy:2,smoke:4,dash:8,repair:16,chute:32};
 export function materialFor(panel,map=0){return panel===0?'concrete':Math.abs(panel)===2?'metal':map%2===1?'glass':'wood'}
 
 // panel and i use the same orientation as the target. Mirror only on the way
@@ -44,16 +47,32 @@ export function fracture(block,round,map,role){
   out.push({panel,i:k,j:mat==='metal'&&role!==2&&k!==i?Math.min(2,row+1):row});
  return out;
 }
-export function detonation(box,block,round,role,missing,target){
+export function detonation(box,block,round,role,missing,target,mounts=0){
  let mask=box;
  if(round===2){
   if(box)mask=3;
-  else if(block?.panel && (role===2||Math.abs(block.panel*2.32+block.i*.6-Math.sign(block.panel)*3.48)<.85))
-   mask=block.panel<0?1:2;
+  else if(block){
+   const b=block.panel*2.32+block.i*.6,sign=Math.sign(b),bit=sign<0?1:2;
+   if(sign&&((role===2&&block.panel)||Math.abs(b-hazardX(sign,mounts))<.85))mask=bit;
+  }
  }
  mask&=~missing;
  let damage=0;
- for(const [bit,x] of [[1,-3.48],[2,3.48]])
+ for(const [bit,x] of [[1,hazardX(-1,mounts)],[2,hazardX(1,mounts)]])
   if(mask&bit&&Math.abs(x-target)<(role===2?1.85:1.28))damage=role===2?34:22;
  return {mask,damage};
 }
+
+// Custom layouts use the defender's coordinates and are confined to private games.
+export const arenaCap=k=>Math.floor(k/3)%2?2:3;
+export function arenaCustom(raw){
+ if(raw?.map===15||!Array.isArray(raw?.layout)||raw.layout.length!==15||
+    !raw.layout.every((n,i)=>Number.isInteger(n)&&n>=0&&n<=arenaCap(i)))return {};
+ return {layout:raw.layout.slice(),boxes:[0,1,2,3].includes(raw.boxes)?raw.boxes:3,mounts:[0,1,2,3].includes(raw.mounts)?raw.mounts:0};
+}
+export function arenaRange(collapse=0){return Math.min(4.85,6.12-collapse)}
+export function arenaEvent(map,elapsed){
+ const collapse=map===17?Math.min(4,Math.max(0,Math.floor(elapsed/10000))):0;
+ return {collapse,collapseAge:Math.max(0,(elapsed-collapse*10000)/1000),limit:arenaRange(collapse)};
+}
+export const arenaMissing=(map,boxes=3,collapse=0)=>map===15||collapse===4?3:3^boxes;

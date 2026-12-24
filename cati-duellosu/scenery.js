@@ -273,5 +273,5 @@ export function buildSet(map,dist){
   roof(group,map,p,false,dist,animate);
   roof(group,map,p,true,dist,animate);
  }
- return {group,update(t){for(const f of animate)f(t)},dispose(){group.traverse(part=>part.geometry?.dispose())}};
+ return {group,update(t,state){for(const f of animate)f(t,state)},dispose(){group.traverse(part=>part.geometry?.dispose())}};
 }

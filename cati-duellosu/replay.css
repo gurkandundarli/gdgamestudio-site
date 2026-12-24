@@ -29,3 +29,14 @@
  #film25 canvas{max-height:calc(98dvh - 151px)}
  #film25 .film25Scrub{margin:1px 0}
 }
+#film34Portrait{margin-left:auto}
+#film25 #film25Close{margin-left:3px}
+#shareMatch34,#saveMatch34{display:inline-flex;align-items:center;justify-content:center;color:#f4faff;margin:8px 3px 0;background:#213e5a;border:1px solid #63809a;border-radius:9px;font:800 1rem/1.1 var(--head);min-height:40px;padding:6px 12px;text-decoration:none;touch-action:manipulation}
+#matchResult34:not(:empty){display:block;margin-top:6px;color:var(--teal)}
+#film25 :focus-visible,#shareMatch34:focus-visible,#saveMatch34:focus-visible,#watchFinal:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+@media(max-width:500px){
+ #film25Kind{order:4;flex:1 0 100%;margin-left:0}
+ #film25Title{font-size:1.25rem}
+ #film25 #film34Portrait{padding:6px 8px;font-size:.95rem}
+ #film25 canvas{max-height:calc(94dvh - 275px)}
+}

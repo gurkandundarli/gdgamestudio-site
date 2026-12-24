@@ -1,4 +1,4 @@
-import {hazardHeight} from './rules.js';
+import {hazardHeight,hazardX} from './rules.js';
 // The same room clock drives the sweep of both lights. The sights are optical
 // effects only. The thermal layer samples exposed sections at the cover plane.
 export function floodlights(ctx,w,h,g,now,reduced){
@@ -69,9 +69,9 @@ function thermalFighter(ctx,root,g,r,arena,x,y,mag){
   }
  }
  for(const side of [-1,1]){
-  if(Math.abs(side*3.48-wallX)>1.24||g.enemyCrates&(side<0?1:2))continue;
+  if(Math.abs(-hazardX(-side,g.mounts)-wallX)>1.24||g.enemyCrates&(side<0?1:2))continue;
   const h=hazardHeight(g.map);
-  exclude(side*3.48,.44,h+.34,h-.34);
+  exclude(-hazardX(-side,g.mounts),.44,h+.34,h-.34);
  }
  ctx.globalCompositeOperation='source-over';
  ctx.lineCap=ctx.lineJoin='round';

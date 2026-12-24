@@ -1,0 +1,180 @@
+import {t} from './i18n.js';
+import {arenas,skyline,arenaCap} from './rules.js';
+import {mapCode,readMap} from './mapcode.js';
+import {deviceVideo,storeVideo} from './video.js';
+import {openMission} from './mission.js';
+import {openGhost} from './ghost.js';
+
+const tabs=[['missions',t('Görevler','Missions')],['story',t('Hikâye','Story')],['editor',t('Harita','Editor')],['ghost',t('Hayalet','Ghost')]];
+const missions={
+ windows:[1,t('Gizli nişancı','Hidden sniper'),t('50 pencerede dürbün parıltısını ara.','Find a glint in 50 windows.')],
+ hunt:[3,t('Avcı ve kaçak','Hunter & fugitive'),t('Kalabalığa karış. Sonra rolleri değiştir.','Blend into the crowd. Then switch sides.')],
+ coop:[4,t('İkili operasyon','Joint operation'),t('Keşifçi işaretler, nişancı vurur.','The scout marks. The sniper strikes.')],
+ convoy:[8,t('Konvoy baskını','Convoy assault'),t('Üç dalgaya dayan, helikopteri düşür.','Survive three waves. Bring down the helicopter.')]
+};
+const story=[
+ ['windows',0,0,t('İlk sinyal','First signal'),t('Boğaz’daki sevkiyatı bir gözcü izliyor. Pencerelerdeki parıltıyı iki kez vur.','A watcher is tracking the shipment on the Bosphorus. Hit the glint twice.')],
+ ['hunt',3,0,t('Kırmızı atkı','Red scarf'),t('Kanal kıyısındaki kuryeyi bul. Roller değiştiğinde kalabalıkta izini kaybettir.','Find the courier by the canal. When roles switch, lose your tail in the crowd.')],
+ ['coop',4,0,t('Dağ geçidi','Mountain pass'),t('Kurye bir koordinat bıraktı. Eşinle nöbet değiştirerek geçidi üç dalga boyunca savun.','The courier left coordinates. Trade duties with your partner and hold the pass for three waves.')],
+ ['convoy',8,0,t('Kayıp sevkiyat','Missing cargo'),t('Kayıp kasalar otoyolda. Kamyonları ve hava desteğini durdur.','The missing crates are on the road. Stop the trucks and their air support.')],
+ ['windows',1,1,t('Neon izleri','Neon trail'),t('Kasalar boş çıktı. Tokyo’daki sahte alıcıyı gözetleyen nişancıyı bul.','The crates were empty. Find the sniper watching the decoy buyer in Tokyo.')],
+ ['hunt',2,1,t('Son tanık','Last witness'),t('Tanık kaçıyor. Kırmızı atkıyı gözden kaçırma, sonra kendi kimliğini gizle.','The witness is on the move. Track the red scarf, then conceal your identity.')],
+ ['coop',12,1,t('Açık deniz','Open sea'),t('Sinyal platformdan geliyor. Takım arkadaşınla kalkanı koru ve yolu aç.','The signal leads to the rig. Protect your shared shield and clear the route.')],
+ ['convoy',14,0,t('Son uçuş','Last flight'),t('Filo limana giriyor. Son konvoyu durdur ve kaçış helikopterini indir.','The fleet is entering port. Stop the last convoy and down the escape helicopter.')]
+];
+const extras=[t('Virajlarda sürücünün hareketini takip et.','Follow your driver through the bends.'),t('Dalga yükselirken atışını zamanla.','Time your shots with the swell.'),t('16 saniye içinde paraşütünü aç.','Deploy your parachute within 16 seconds.'),t('Balonun yükselişini hesaba kat.','Watch the climb of your balloon.'),t('Her 10 saniyede bir kenarlar çöker.','The edges give way every 10 seconds.')];
+const read=(key,def)=>{try{return JSON.parse(localStorage.getItem('sr.'+key))??def}catch{return def}};
+const write=(key,data)=>{try{localStorage.setItem('sr.'+key,JSON.stringify(data));return true}catch{return false}};
+const rank=n=>Math.min(3,Math.floor(n/2));
+const reward=i=>50+10*i;
+const art=n=>'style="--scene:url('+skyline(n)+')"';
+const icon=id=>'<svg aria-hidden="true"><use href="#ico-'+id+'"/></svg>';
+const btn=(action,label,css='',extra='')=>'<button type="button" data-x="'+action+'" class="'+css+'" '+extra+'>'+label+'</button>';
+const zoomIcon='<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
+const active=b=>' aria-pressed="'+!!b+'"';
+const basic=()=>Array.from({length:15},(_,i)=>arenaCap(i));
+export function createExpedition({hub,beep,workshop,classic}){
+ const ui=document.createElement('dialog');
+ ui.className='xp';ui.setAttribute('aria-label',t('Operasyonlar','Operations'));
+ ui.innerHTML='<header><h2>'+t('OPERASYONLAR','OPERATIONS')+' <sup>V35</sup></h2>'+
+  btn('workshop',icon('gear')+t('Atölye','Workshop'),'xp-chip')+btn('video',zoomIcon,'xp-chip','aria-label="'+t('Grafik ayarları','Graphics settings')+'"')+
+  btn('exit',icon('close'),'xp-chip','aria-label="'+t('Kapat')+'"')+'</header><nav>'+
+  tabs.map(([key,label])=>btn(key,label)).join('')+'</nav><div class="xp-main"></div>';
+ const body=ui.querySelector('.xp-main'),q=s=>body.querySelector(s);
+ document.body.append(ui);
+ let page,cleanup,design,notice='',debrief='',choice=13;
+ const completed=()=>{const n=read('progress35',0);return Number.isInteger(n)&&n>=0&&n<=story.length?n:0};
+ const maps=()=>{const saved=read('maps35',[]);return Array.isArray(saved)?saved.filter(c=>readMap(c)&&mapCode(readMap(c))===c).slice(0,6):[]};
+ const clear=()=>{cleanup?.();cleanup=null};
+ const close=()=>{clear();ui.close()};
+ ui.oncancel=e=>{e.preventDefault();close()};
+ function open(tab='missions',code){
+  page=tab;clear();
+  for(const b of ui.querySelectorAll('nav button,button[data-x="video"]'))b.setAttribute('aria-pressed',b.dataset.x===page);
+  if(!ui.open)ui.showModal();
+  body.replaceChildren();body.scrollTop=0;
+  if(tab==='ghost'){cleanup=openGhost({container:body,hub,beep,code});return}
+  if(tab==='story')return campaign();
+  if(tab==='video')return settings();
+  if(tab==='editor'){
+   if(code){design=readMap(code);notice=design?t('Harita yüklendi.','Map loaded.'):t('Geçersiz harita kodu.','Invalid map code.')}
+   const kit=hub.loadout();
+   design??={map:kit.map===15?0:kit.map,night:kit.night||0,layout:basic(),boxes:3,mounts:0};
+   return editor();
+  }
+  dashboard();
+ }
+ function dashboard(){
+  const progress=completed();
+  body.innerHTML=btn('story','<small>'+t('HİKÂYE','STORY')+'　'+progress+' / 8</small><strong>'+t('Kayıp Sinyal','Lost Signal')+'</strong><span>'+
+    (progress===8?t('Tamamlandı','Completed'):story[progress][3])+'　›</span><i style="--bar:'+12.5*progress+'%"></i>','xp-banner')+
+    '<div class="xp-grid">'+Object.entries(missions).map(([mode,[map,title,desc]],i)=>btn('go-'+mode,
+    '<small>'+(i<2?'1 VS 1':t('2 KİŞİ · TAKIM','2P · CO-OP'))+'</small><strong>'+title+'</strong><span>'+desc+'</span>','xp-mission',art(map))).join('')+'</div>'+
+    '<h3>'+t('Yeni düello arenaları','New duel arenas')+'</h3><div class="xp-arenas">'+extras.map((_,i)=>btn('pick-'+(13+i),t(arenas[13+i]),'xp-map',art(13+i)+active(choice===13+i))).join('')+'</div><div class="xp-route"></div>';
+  route();
+ }
+ function route(){
+  for(const e of body.querySelectorAll('.xp-map'))e.setAttribute('aria-pressed',e.dataset.x==='pick-'+choice);
+  q('.xp-route').innerHTML='<p>'+extras[choice-13]+'</p><div class="xp-flex">'+btn('train',t('Bota karşı','Vs bot'),'xp-cta')+btn('friend',t('Arkadaşınla oyna','Play with a friend'),'xp-cta gold')+'</div>';
+ }
+ function campaign(){
+  const n=completed(),tier=rank(n);
+  const badge=[t('Acemi','Rookie'),t('Gözcü','Scout'),t('Uzman','Specialist'),t('Usta','Master')][tier];
+  const rows=story.map(([mode,map,night,title,line],i)=>{
+   const current=i===Math.min(n,7);
+   return btn('chapter-'+i,'<b>'+(i<n?'✓':'0'+(i+1))+'</b><div><small>'+t(arenas[map])+' · '+missions[mode][1]+(night?' ◆ '+t('Gece','Night'):'')+'</small><strong>'+title+'</strong>'+(current||i<n?'<span>'+line+'</span>':'')+'</div><em>'+(i>n?t('Kilitli','Locked'):i<n?'↻':'★ '+reward(i)+' ›')+'</em>',
+    'xp-episode'+(current?' now':''),art(map)+(i>n?' disabled':''));
+  });
+  body.innerHTML='<div class="xp-brief"><small>'+t('KAYIP SİNYAL','LOST SIGNAL')+' · '+n+' / 8</small><h3>'+badge+' · '+t('Bekleme süresi','Cooldown')+' '+(tier?t('−%'+tier*5,'−'+tier*5+'%'):t('standart','standard'))+'</h3><p>'+
+   (n===8?t('Sevkiyat güvende. Tüm bölümleri yeniden oynayabilirsin.','The cargo is safe. Replay any chapter.'):t('Tek oyuncu · İki bölümde bir bekleme süren azalır. İlerleme bu tarayıcıya kaydedilir.','Solo · Cooldowns improve every two chapters. Progress saves in this browser.'))+
+   '</p></div>'+(debrief?'<div class="xp-notice">'+debrief+'</div>':'')+rows.splice(Math.min(n,7),1)[0]+
+   '<h3>'+t('Bölümler','Chapters')+'</h3>'+rows.join('');
+  debrief='';
+ }
+ function play(mode,i){
+  const solo=i!==undefined,n=completed();
+  if(solo&&i>n)return;
+  const loadout=hub.loadout();
+  if(solo)Object.assign(loadout,{map:story[i][1],night:story[i][2],training:rank(n)});
+  else loadout.map=missions[mode][0];
+  close();
+  openMission({mode,loadout,name:hub.player(),solo,difficulty:solo?rank(i):0,onResult:r=>{
+   const gold=hub.earn(r.won,r.id,r.shots,r.heads),xp=hub.xp();
+   if(!solo)return;
+   const advance=r.won&&i===completed();
+   const ok=!advance||write('progress35',i+1);
+   if(advance)hub.promote('expedition35-'+i,reward(i));
+   debrief=(r.won?t('Görev tamamlandı','Mission complete'):t('Yeniden dene','Try again'))+' · +'+xp+' XP　★ +'+(gold+(advance?reward(i):0));
+   if(!ok)debrief+=' · '+t('Kayıt için tarayıcı depolamasını aç.','Enable browser storage to save.');
+  },onClose:()=>open(solo?'story':'missions')});
+ }
+ function settings(){
+  const v=deviceVideo();
+  const group=(label,items,type,selected)=>'<h3>'+label+'</h3><div class="xp-flex">'+items.map(([value,title])=>btn(type+'-'+value,title,'xp-cta',active(value===selected))).join('')+'</div>';
+  body.innerHTML='<div class="xp-brief"><small>'+t('3D DÜELLO','3D DUEL')+'</small><h3>'+t('Grafik ayarları','Graphics settings')+'</h3><p>'+t('Ayarlar bir sonraki düelloda geçerli olur. Akıcılık için düşük kaliteyi, daha net gölge ve ayrıntı için yüksek kaliteyi seç.','Changes take effect in the next duel. Choose Low for performance or High for sharper shadows and detail.')+'</p></div>'+
+  group(t('Kalite','Quality'),[[0,t('Düşük','Low')],[1,t('Standart','Standard')],[2,t('Yüksek','High')],[3,'Ultra']],'quality',v.quality)+
+  group(t('Kare hızı sınırı','Frame rate limit'),[30,60,120].map(k=>[k,k+' FPS']),'fps',v.fps)+
+  group(t('FPS sayacı','Frame counter'),[[0,t('Kapalı','Off')],[1,t('Açık','On')]],'show',+v.show)+
+  '<p class="xp-help">'+t('120 FPS için cihaz, ekran ve tarayıcı desteği gerekir.','120 FPS requires a compatible device, display and browser.')+'</p>';
+ }
+ function status(note){const el=q('.xp-notice');if(el)el.textContent=note}
+ function editor(){
+  const {map,night,layout,boxes,mounts}=design,code=mapCode(design),saved=maps(),y=body.scrollTop;
+  const opts=arenas.map((a,i)=>i===15?'':'<option value="'+i+'" '+(i===map?'selected':'')+'>'+t(a)+'</option>').join('');
+  const grid=layout.map((z,i)=>btn('cell-'+i,[2,1,0].map(k=>'<i class="'+(k>=arenaCap(i)?'void':k>=z?'empty':'')+'"></i>').join(''),'xp-tile','aria-label="'+t('Sütun','Column')+' '+(i+1)+' · '+z+'"')).join('');
+  const crate=(bit)=>btn('box-'+bit,(bit===1?t('Sol','Left'):t('Sağ','Right'))+' · '+(!(boxes&bit)?t('Yok','Off'):mounts&bit?t('İçte','Inner'):t('Dışta','Outer')),'xp-cta',active(boxes&bit));
+  const dots=[1,2].map(b=>boxes&b?'<b style="left:'+(50+(b===1?-1:1)*(mounts&b?10:30))+'%">✦</b>':'').join('');
+  body.innerHTML='<div class="xp-flex"><select aria-label="'+t('Arena','Arena')+'">'+opts+'</select>'+btn('night',night?t('Gece','Night'):t('Gündüz','Day'),'xp-cta')+btn('reset',t('Sıfırla','Reset'),'xp-cta')+'</div>'+
+   '<p class="xp-help">'+t('Yüksekliği değiştirmek için sütunlara dokun. İki taraf aynı siperlerle başlar.','Tap a column to change its height. Both players start with matching cover.')+'</p>'+
+   '<div class="xp-plan '+(night?'night':'')+'" '+art(map)+'>'+grid+dots+'</div>'+
+   '<div class="xp-flex"><small>'+t('Patlayıcılar','Explosives')+'</small>'+crate(1)+crate(2)+'</div>'+
+   '<div class="xp-flex">'+btn('test',t('Bota karşı dene','Test vs bot'),'xp-cta')+btn('host',t('Özel oda kur','Host private game'),'xp-cta gold')+'</div>'+
+   '<div class="xp-flex"><code>'+code+'</code>'+btn('save',t('Kaydet','Save'),'xp-cta')+btn('copy',t('Linki kopyala','Copy link'),'xp-cta')+'</div>'+
+   '<div class="xp-flex"><input aria-label="'+t('Harita kodu','Map code')+'" placeholder="'+t('Harita kodu','Map code')+'" autocapitalize="characters" autocomplete="off" maxlength="10">'+btn('load',t('Yükle','Load'),'xp-cta')+'</div><div class="xp-notice" role="status"></div>'+
+   (saved.length?'<h3>'+t('Son kayıtlar','Saved maps')+'</h3><div class="xp-grid">'+saved.map(c=>btn('saved-'+c,t(arenas[readMap(c).map])+' · '+c,'xp-cta')).join('')+'</div>':'');
+  status(notice);notice='';body.scrollTop=y;
+  q('select').onchange=e=>{design.map=Number(e.target.value);editor()};
+ }
+ ui.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-x]');if(!b||b.disabled)return;
+  beep();
+  const a=b.dataset.x,[type,arg]=a.split('-'),i=Number(arg);
+  if(a==='exit')return close();
+  if(a==='workshop'){const last=page;close();return workshop(()=>open(last))}
+  if(tabs.some(([id])=>id===a)||a==='video')return open(a);
+  if(type==='go')return play(arg);
+  if(type==='chapter')return play(story[i][0],i);
+  if(type==='pick'){choice=i;return route()}
+  if(['quality','fps','show'].includes(type)){
+   storeVideo({...deviceVideo(),[type]:type==='show'?!!i:i});return settings();
+  }
+  if(['test','host','train','friend'].includes(a)){
+   const data=page==='editor'?{...design,layout:[...design.layout]}:{map:choice,night:hub.loadout().night||0};
+   close();return classic(data,a==='host'||a==='friend');
+  }
+  if(page!=='editor')return;
+  if(type==='cell')design.layout[i]=(design.layout[i]+1)%(arenaCap(i)+1);
+  if(type==='box'){
+   if(!(design.boxes&i)){design.boxes|=i;design.mounts&=~i}
+   else if(design.mounts&i){design.boxes&=~i;design.mounts&=~i}
+   else design.mounts|=i;
+  }
+  if(a==='night')design.night^=1;
+  if(a==='reset')Object.assign(design,{layout:basic(),boxes:3,mounts:0});
+  if(a==='load'||type==='saved'){
+   const val=readMap(arg||q('input').value);
+   if(!val)return status(t('Geçersiz harita kodu.','Invalid map code.'));
+   design=val;notice=t('Harita yüklendi.','Map loaded.');
+  }
+  const code=mapCode(design);
+  if(a==='save')notice=write('maps35',[code,...maps().filter(c=>c!==code)].slice(0,6))?t('Bu cihazda kaydedildi.','Saved on this device.'):t('Kaydedilemedi.','Save failed.');
+  if(a==='copy'){
+   const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('harita',code);
+   try{await navigator.clipboard.writeText(u.href);status(t('Bağlantı kopyalandı.','Link copied.'))}
+   catch{if(page==='editor'){q('input').value=code;q('input').select();status(t('Kodu kopyalayıp arkadaşına gönder.','Copy the code and send it to a friend.'))}}
+   return;
+  }
+  editor();
+ });
+ return {open};
+}
