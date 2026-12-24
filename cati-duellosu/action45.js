@@ -4,7 +4,7 @@ import {skyConditions} from './ballistics.js';
 import {batch,unlit} from './scenery.js';
 import {finishSurface,rainOn} from './atmosphere.js';
 const V=T.Vector3,{sin,cos,PI,exp,abs,max,min}=Math,clamp=n=>min(1,max(0,n));
-const cars=[5,8,13,19,25,26,32];
+const cars=[5,8,13,19,25,26,32,36,45,46];
 export function hitRegion(g,point,far,kind){
  if(kind==='head'||kind==='blast')return kind;
  const x=far?g.ex:g.px,h=1-(far?g.ec:g.pc)*.41;
@@ -14,10 +14,10 @@ export function salute(g,mine){
  if(g.map===6||g.map===24)return 4;
  if(cars.includes(g.map))return 3;
  if([11,15,27,33].includes(g.map))return 5;
- if([7,14,20,29,34].includes(g.map))return 6;
+ if([7,14,20,29,34,39,40].includes(g.map))return 6;
  if([23,31].includes(g.map))return 7;
  if([10,17,30,35].includes(g.map))return 8;
- if([1,21,28].includes(g.map))return 9;
+ if([1,21,28,41,43,44].includes(g.map))return 9;
  const skin=mine?g.skin:g.enemySkin;
  return [0,1,2,5,8,11].includes(skin)&&g.map%2?1:(g.map+(skin||0))%2?2:0;
 }
@@ -35,7 +35,23 @@ function pile(key){
    rocks.beam(0x9d6041,b,new V(j*.123,.194,-.038),.017);
   }
  }
+ if(key==='glass'){
+  // Splinters and a jagged section of laminate remain in the bottom clip.
+  rocks.box(0x283348,0,.026,0,.496,.045,.137);
+  for(let i=0;i<7;i++){
+   const x=i*.065-.224,a=[x,.04,.049],c=[x+.063,.04,.049],tip=[x+.029,.14+.077*cos(i*4),.046];
+   rocks.tri(i%2?0x6fbcd7:0x99eefc,a,c,tip);rocks.tri(0x4e86a2,c,a,tip);
+   rocks.beam(0xecffff,new V(...c),new V(...tip),.006);
+  }
+ }
  if(key==='metal'){
+  for(const d of [-1,1]){
+   let a=new V(-.19,.018,d*.067);
+   for(let i=1;i<=6;i++){
+    const p=new V(-.19+i*.048,.03+i*.032+.051*sin(i*.76),d*.072+.043*sin(i*1.7));
+    rocks.beam(i===6?0xe48a41:d>0?0xb03922:0x162131,a,p,.018);a=p;
+   }
+  }
   rocks.quad(0x3b455e,[-.234,.013,.14],[.124,.037,.144],[.154,.093,-.148],[-.197,.018,-.192]);
   rocks.tri(0x97a7ad,[.12,.034,.144],[.206,.148,.021],[.154,.093,-.148]);
  }
@@ -45,16 +61,27 @@ export function actionEffects(scene,fallback){
  const fx=new T.Group();scene.add(fx);
  const hull=hullDamage(fx),splash=seaSplash(fx);
  const piles=['wood','metal','glass','concrete'].map(pile);
- const marks=Array.from({length:24},()=>{const m=piles[0].clone();fx.add(m);return m});
- let cursor=0,fireIndex=0,lastTime,prev=[0,0],lastBlast;
+ const discharge=batch();
+ for(let i=0;i<9;i++){
+  const p=new V(.098,.185,.097),q=p.clone().add(new V(.146*sin(i*16),.073+.137*abs(sin(i*4)),.087*cos(i*6)));
+  discharge.beam(i%2?0xffbe44:0xfff7b0,p,q,.007);
+ }
+ const arc=discharge.mesh(unlit);arc.name='live-wire';
+ // At most one permanent pile per column. Reuse the same mesh for repeated
+ // impacts higher up, and leave distant damage untouched by local repairs.
+ const marks=Array.from({length:30},()=>{
+  const m=piles[0].clone();m.name='fallen-cover';m.add(arc.clone());fx.add(m);return m;
+ });
+ let fireIndex=0,lastTime,prev=[0,0],lastBlast;
  function scar(b,map,kind){
   if(!b?.obj?.visible)return;
   if(map===15)return;
   hull.scar(b.far,b.x,kind==='blast'||kind==='crate');
-  const mesh=marks[cursor++%marks.length];
+  const mesh=marks[(b.far?15:0)+(b.panel+2)*3+b.i+1];
+  mesh.userData.wired=b.material==='metal';
   const k=['wood','metal','glass','concrete'].indexOf(b.material);
   mesh.geometry=piles[k<0?3:k].geometry;mesh.visible=true;
-  mesh.position.set(b.x,.005,b.z);mesh.rotation.y=b.x*3;
+  mesh.position.set(b.x,.005,b.z+(b.far?1:-1)*.17);mesh.rotation.y=b.x*3;
   mesh.userData.far=b.far;mesh.userData.age=0;
  }
  const plume=new T.IcosahedronGeometry(1,0);
@@ -93,7 +120,7 @@ export function actionEffects(scene,fallback){
   for(const m of marks)if(far==null||far===m.userData.far)m.visible=false;
  }
  function reset(){
-  hull.clear();lastTime=lastBlast=null;prev=[0,0];cursor=fireIndex=0;
+  hull.clear();lastTime=lastBlast=null;prev=[0,0];fireIndex=0;
   for(const m of fx.children)m.visible=false;
  }
  function update(g,dt,quiet,light,me,foe,group){
@@ -129,6 +156,9 @@ export function actionEffects(scene,fallback){
   for(const m of marks)if(m.visible){
    if(orbit||g.map===15||g.map===17&&abs(m.position.x)>6.5-g.collapse)m.visible=false;
    m.scale.setScalar(quiet?1:T.MathUtils.smoothstep(m.userData.age+=dt,.24,.72));
+   const spark=m.children[0],u=m.userData.age;
+   spark.visible=m.userData.wired&&!quiet&&u<4.5&&sin(u*34+m.position.x)>.47;
+   if(spark.visible)spark.rotation.y=sin(27*u)*.89;
   }
   const blast=g.detonated;
   if(blast&&blast.time<=t&&blast!==lastBlast){

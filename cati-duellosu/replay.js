@@ -5,16 +5,23 @@ import {arenas} from './rules.js';
 const duration=2720;
 const clamp=n=>Math.max(0,Math.min(1,n));
 
-// Capture a single immutable pose, without recursively retaining older highlights.
+// Keep at most three poses and never retain another replay inside a clip.
+export function montageFrame(clips,progress,angle=0){
+ const cursor=clamp(progress)*clips.length;
+ const scene=Math.min(clips.length-1,Math.floor(cursor));
+ return {scene,frame:replayFrame(clips[scene],cursor-scene,(angle+scene)%3)};
+}
 export function recordHighlight(g,hit){
  if(!hit?.damage||!Number.isFinite(hit.x)||!Number.isFinite(hit.y))return;
  const lethal=(hit.mine?g.them:g.me)===0;
  g[hit.mine?'pMood':'eMood']=1;
  const score=hit.damage+(hit.kind==='head'?48:hit.kind==='blast'?26:0)+(hit.glass?18:0)+(lethal?8:0);
- if(score<=(g.bestShot?.score||0))return;
- const {bestShot,frame,snap,blend,burst,tracePoint,lock,...pose}=g;
- g.bestShot={...pose,score,age:0,phase:'end',showIntro:false,intro:0,cine:null,
+ const {bestShot,clips=[],frame,snap,blend,burst,tracePoint,lock,...pose}=g;
+ if(clips.length===3&&score<=clips[2].score)return;
+ const clip={...pose,score,age:0,phase:'end',showIntro:false,showFly:false,intro:0,cine:null,
   lastImpact:{...hit,nonLethal:!lethal},trace:0,flash:0,marker:0,feedback:0};
+ g.clips=[...clips,clip].sort((a,b)=>b.score-a.score).slice(0,3);
+ g.bestShot=g.clips[0];
 }
 // Replays are local. Never send an input, mutate match state,
 // resimulate hit detection, or award another result while seeking.
@@ -42,6 +49,8 @@ export function matchSummary(state,won=state.me>0){
 export function createReplay(){
  const stats=document.querySelector?.('#stats');
  if(!stats?.insertAdjacentElement)return {offer(){},close(){}};
+ const reel=document.createElement('button');
+ reel.type='button';reel.id='reel65';
  const best=document.createElement('button');
  best.id='watchBest55';best.type='button';
  best.textContent=t('✦  MAÇIN ATIŞI','✦  SHOT OF THE MATCH');
@@ -54,7 +63,7 @@ export function createReplay(){
  summary.textContent=globalThis.navigator?.share?t('Özeti paylaş','Share stats'):t('Özeti kopyala','Copy stats');
  saveSummary.textContent=t('Özeti indir (.txt)','Download stats (.txt)');
  saveSummary.download='scope-rivals.txt';
- for(const el of [result,saveSummary,summary,best,opener]){
+ for(const el of [result,saveSummary,summary,reel,best,opener]){
   el.hidden=true;stats.insertAdjacentElement('afterend',el);
  }
  let summaryText='',summaryUrl='';
@@ -80,7 +89,7 @@ export function createReplay(){
  <small id="film25Kind"></small>
  <button type="button" id="film34Portrait" aria-pressed="false">${t('Dikey','Portrait')} 9:16</button>
  <button type="button" id="film25Close" aria-label="${t('Kapat','Close')}">×</button></div>
- <canvas aria-label="${t('Son atışın üç boyutlu tekrarı','3D replay of the final shot')}"></canvas>
+ <canvas aria-label="${t('Üç boyutlu tekrar','3D replay')}"></canvas>
  <div class="film25Bar film25Scrub">
  <button type="button" id="film25Play"></button>
  <input type="range" min="0" max="1000" step="1" value="0" aria-label="${t('Sahneyi sar','Seek through replay')}">
@@ -100,7 +109,8 @@ export function createReplay(){
  const slider=get('input'),views=[...panel.querySelectorAll('[data-view]')];
  const prepare=get('#film25Export'),share=get('#film25Share'),download=get('a'),info=get('[role=status]');
  const portraitBtn=get('#film34Portrait');
- let portrait=false;
+ let portrait=false,montage=null;
+ const hitTitle=hit=>hit.kind==='head'?t('KAFA VURUŞU','HEADSHOT'):hit.kind==='blast'?t('PATLAMA','BLAST'):t('GÖVDE','BODY HIT');
  const canRecord=!!(canvas.captureStream&&globalThis.MediaRecorder);
  const rates=[1,.5,.25];
  let game,arena,sky,ctx,frame=0,playing=false,p=0,angle=0,speed=1,then=0;
@@ -118,13 +128,17 @@ export function createReplay(){
   play.setAttribute('aria-label',playing?labels.pause:labels.play);
   rate.textContent=speed+'×';
   rate.setAttribute('aria-label',t('Oynatma hızı ','Playback speed ')+rate.textContent);
-  views.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===angle?'true':'false'));
+  views.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===(angle+(montage?Math.min(montage.length-1,Math.floor(p*montage.length)):0))%3?'true':'false'));
   prepare.textContent=capture?labels.wait:canRecord?labels.export:labels.still;
   portraitBtn.setAttribute('aria-pressed',String(portrait));
   for(const el of [play,slider,rate,...views,prepare,portraitBtn])el.disabled=!!capture;
  }
  function draw(){
-  const current=replayFrame(preview,p,angle);
+  const {scene,frame:current}=montage?montageFrame(montage,p,angle):{scene:0,frame:replayFrame(preview,p,angle)};
+  if(montage){
+   const tag=(scene+1)+' / '+montage.length+'  ·  '+hitTitle(current.lastImpact)+'  −'+current.lastImpact.damage;
+   if(get('#film25Kind').textContent!==tag){get('#film25Kind').textContent=tag;mark()}
+  }
   arena.render(current,0);
   const w=canvas.width,h=canvas.height;
   ctx.fillStyle='#82bdff';ctx.fillRect(0,0,w,h);
@@ -150,7 +164,8 @@ export function createReplay(){
    ctx.fillStyle='#07172bd9';ctx.fillRect(30,h-203,660,65);
    ctx.fillStyle='#ffca36';ctx.fillRect(30,h-142,660*p,5);
    ctx.fillStyle='#fff';ctx.font='900 29px "Barlow Condensed",sans-serif';
-   ctx.fillText(t('İsabet','Hits')+'  '+(current.hits||0)+' / '+(current.shots||0)+'    ·    '+
+   if(montage)ctx.fillText((current.lastImpact.mine?t('SEN','YOU'):t('RAKİP','RIVAL'))+'   /   '+t('TUR','ROUND')+' '+(current.round||1)+'    •    '+current.lastImpact.damage+' '+t('HASAR','DAMAGE'),56,h-162,604);
+   else ctx.fillText(t('İsabet','Hits')+'  '+(current.hits||0)+' / '+(current.shots||0)+'    ·    '+
     t('Kafa vuruşu','Headshots')+'  '+(current.heads||0),56,h-162,604);
   }else ctx.fillText('SCOPE RIVALS',size*.79,h-size*.75);
   ctx.restore();
@@ -159,7 +174,7 @@ export function createReplay(){
  function tick(now){
   frame=0;
   if(!playing)return;
-  p=clamp(p+Math.min(125,Math.max(0,now-then))*speed/duration);then=now;draw();
+  p=clamp(p+Math.min(125,Math.max(0,now-then))*speed/(duration*(montage?.length||1)));then=now;draw();
   if(p<1)frame=requestAnimationFrame(tick);
   else{
    pause();
@@ -188,14 +203,15 @@ export function createReplay(){
  };
  let finalFrame,trigger;
  function show(choice){
-  trigger=choice;preview=choice===best?game?.bestShot:finalFrame;
-  get('#film25Title').textContent=choice===best?t('MAÇIN ATIŞI','SHOT OF THE MATCH'):t('SON ATIŞ','FINAL SHOT');
+  trigger=choice;
+  montage=choice===reel&&game?.clips?.length?[...game.clips].reverse():null;
+  preview=montage?.[0]||(choice===best?game?.bestShot:finalFrame);
+  get('#film25Title').textContent=montage?t('MAÇ ÖZETİ','HIGHLIGHTS'):choice===best?t('MAÇIN ATIŞI','SHOT OF THE MATCH'):t('SON ATIŞ','FINAL SHOT');
   if(!preview||panel.open)return;
-  setFormat(false);
+  setFormat(!!montage);
   if(!ctx)return;
   resetFile();p=0;angle=0;speed=1;
-  get('#film25Kind').textContent=preview.lastImpact.kind==='head'?t('KAFA VURUŞU','HEADSHOT'):
-   preview.lastImpact.kind==='blast'?t('PATLAMA','BLAST'):t('GÖVDE','BODY HIT');
+  get('#film25Kind').textContent=hitTitle(preview.lastImpact);
   if(typeof panel.showModal==='function')panel.showModal();else panel.setAttribute('open','');
   closeBtn.focus({preventScroll:true});run();
  }
@@ -280,10 +296,12 @@ export function createReplay(){
  play.onclick=()=>{if(playing)pause();else{if(!canRecord)resetFile();run()}};
  rate.onclick=()=>{resetFile();speed=rates[(rates.indexOf(speed)+1)%rates.length];mark()};
  views.forEach((btn,i)=>btn.onclick=()=>{
-  resetFile();angle=i;
+  resetFile();
+  const idx=montage&&p<1?Math.floor(p*montage.length):0;
+  angle=(i+3-idx)%3;
   if(p>=1)run();else{mark();draw()}
  });
- opener.onclick=()=>show(opener);best.onclick=()=>show(best);closeBtn.onclick=close;
+ reel.onclick=()=>show(reel);opener.onclick=()=>show(opener);best.onclick=()=>show(best);closeBtn.onclick=close;
  panel.oncancel=e=>{e.preventDefault();close()};
  panel.onkeydown=e=>e.stopPropagation();
  return {close,offer(state,scene,panorama,won){
@@ -300,6 +318,8 @@ export function createReplay(){
   const impact=state?.lastImpact;
   finalFrame=impact&&Number.isFinite(impact.y)?{...state,lastImpact:{...impact}}:null;
   opener.hidden=!finalFrame;
+  reel.hidden=!state?.clips?.length;
+  if(!reel.hidden)reel.textContent=t('▶  DİKEY ÖZET','▶  VERTICAL REEL')+'   ·   '+state.clips.length+t(' ATIŞ',' SHOT'+(state.clips.length===1?'':'S'));
   best.hidden=!state?.bestShot||(!state.bestShot.lastImpact.nonLethal&&!!finalFrame);
  }};
 }

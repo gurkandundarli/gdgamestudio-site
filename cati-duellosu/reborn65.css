@@ -1,0 +1,67 @@
+/* Reborn • featured mountain route and cinematic controls. */
+#gs65{position:absolute;bottom:max(4.5dvh,env(safe-area-inset-bottom));right:max(3.6vw,env(safe-area-inset-right));width:clamp(260px,29vw,490px);height:clamp(83px,12dvh,132px);justify-content:space-between;padding:0 1.2em 0 1em;text-align:left;z-index:2;border:2px solid #fff4ccbf;border-radius:17px;overflow:hidden;box-shadow:0 6px 25px #00142875,inset 0 -3px #07132782;background:linear-gradient(92deg,#071725 0%,#081827d9 28%,transparent 78%),url(toros65.avif) 61% 49%/cover}
+#gs65:after{content:"";position:absolute;left:0;top:18%;height:64%;width:4px;background:#ffd76c}
+#gs65 span{display:grid;gap:.29em;line-height:1;text-shadow:0 2px 6px #041221}
+#gs65 small{font-size:clamp(12px,1.03vw,16px);letter-spacing:.09em;color:#ffd361}
+#gs65 strong{font-size:clamp(22px,2.12vw,38px)}
+#gs65 b{font-size:1.75em;text-shadow:0 2px 3px #06152c}
+@media(max-width:980px) and (orientation:landscape){#gs65{width:32vw;height:17vh;padding:0 10px;border-radius:11px}#gs65 strong{font-size:2.5vw}#gs65 small{font-size:12px}}
+@media(orientation:portrait){
+ #gs65{right:4.5%;width:min(46.5vw,294px);top:max(10.4dvh,calc(env(safe-area-inset-top) + 65px));height:clamp(53px,7dvh,89px);padding:0 9px 0 12px;border-radius:12px;background-position:70% 41%;left:5%}
+ #gs65 strong{font-size:clamp(15px,4.2vw,23px)}#gs65 small{font-size:clamp(11px,2.85vw,14px)}
+ #gs65 span{gap:4px}#gs65 b{font-size:21px}
+}
+@media(max-height:675px) and (orientation:portrait){#gs65{top:12.5dvh;height:8dvh}}
+.xp-main:has(.tour65){overflow:hidden;padding:0}
+.tour65{height:100%;display:grid;grid-template-rows:clamp(150px,27vh,275px) minmax(0,1fr) auto;isolation:isolate;min-height:0}
+.spot65{display:flex;align-items:center;position:relative;isolation:isolate;background:linear-gradient(90deg,#081729f7,#09192ec7 30%,transparent 71%),var(--scene) center 43%/cover;border-bottom:1px solid #9ce1fd55;padding:0 4%;margin:0}
+.spot65.night:before{content:"";position:absolute;inset:0;background:linear-gradient(50deg,#09214415,#061f5d83);z-index:-1}
+.spot65 div{max-width:50%;text-shadow:0 2px 7px #03162be6}
+.spot65 small{font:900 clamp(13px,1.8vh,16px)/1.2 var(--head);letter-spacing:.1em;color:#ffe283}
+.spot65 h3{font:900 clamp(31px,5.2vh,55px)/.97 var(--head);margin:7px 0 11px;letter-spacing:-.01em}
+.spot65 p{margin:0;max-width:360px;color:#deefff;font:600 clamp(16px,1.92vh,20px)/1.22 Barlow,sans-serif}
+.tourList65{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y;padding:0 19px 16px}
+.tourList65 h4{margin:16px 0 12px;font:900 23px/1.02 var(--head)}
+.tourList65 h4 span{color:var(--teal);font-size:.82em}
+.xp .tourList65 .xp-map{position:relative;min-height:96px;align-items:flex-start;text-align:left;justify-content:flex-end;background:linear-gradient(transparent 10%,#04112216 25%,#06152bed 100%),var(--scene) center/cover}
+.xp .tourList65 .xp-map b{font-weight:900}
+.xp .tourList65 .xp-map[aria-pressed=true]:before{content:"✓";position:absolute;right:8px;top:7px;width:22px;height:22px;display:grid;place-items:center;color:#071829;background:var(--teal);border-radius:50%;text-shadow:none}
+.tourActions65{display:flex;gap:10px;padding:14px 20px 16px;background:#07172b;border-top:1px solid #dafaff2b}
+.tourActions65 .xp-cta:first-child{margin-right:auto;background:#103652;color:#81e7fd}
+.tourActions65 .xp-cta{padding:12px 27px;font-size:20px}
+@media(max-width:650px){
+ .xp nav{gap:1px;padding:0 5px}
+ .xp nav button{font-size:clamp(14px,4.2vw,18px);letter-spacing:-.02em}
+ .tour65{grid-template-rows:clamp(128px,23dvh,226px) 1fr auto}
+ .spot65 div{max-width:64%}.spot65 h3{font-size:clamp(25px,6.4vw,32px);margin:7px 0}
+ .spot65 p{font-size:14px}.spot65 small{font-size:12px}
+ .tourList65{padding:0 11px 15px}.tourList65 h4{margin:10px 0;font-size:20px}
+ .tourActions65{padding:9px;gap:5px}
+ .tourActions65 .xp-cta{flex:1;min-height:44px;font-size:clamp(15px,4.45vw,19px);padding:8px 4px}
+ .tourActions65 .xp-cta.gold{flex:1.45}
+ .xp .tourList65 .xp-map{min-height:76px;font-size:16px}
+ .xp .tourList65 .xp-map:first-child{grid-column:span 6}
+ .xp .tourList65 .xp-map:nth-child(n+2){grid-column:span 3}
+}
+@media(max-height:550px) and (orientation:landscape){
+ .tour65{grid-template-columns:40% 60%;grid-template-rows:1fr auto}
+ .tourList65{padding:0 9px 8px}.tourList65 h4{margin:7px 0;font-size:19px}
+ .tourList65 .xp-arenas{grid-template-columns:repeat(3,1fr)}
+ .xp .tourList65 .xp-map:nth-child(n){grid-column:span 1;min-height:69px;font-size:15px;padding:5px}
+ .tourActions65{grid-column:span 2;padding:6px 12px}
+ .tourActions65 .xp-cta{font-size:16px;padding:7px 14px;min-height:34px}
+ .spot65{align-items:flex-end;padding:12px;background:linear-gradient(0deg,#03152cf9,transparent 86%),var(--scene) 72% 38%/cover}
+ .spot65 div{max-width:100%}.spot65 p{font-size:14px}.spot65 h3{font-size:25px;margin:4px 0}.spot65 small{font-size:11px}
+}
+#gesture65{position:absolute;z-index:5;right:max(12px,env(safe-area-inset-right));top:46%;height:44px;width:44px;font-size:22px;background:#05172ccc;border:1px solid #ffffff89;color:#ffe294;border-radius:50%}
+#gesture65:disabled{opacity:.43}
+#quip65{position:absolute;z-index:5;pointer-events:none;top:23%;left:50%;transform:translateX(-50%);min-width:13em;max-width:75vw;padding:7px 16px;border:1px solid #a9f8ff52;background:#07182ddc;border-radius:12px;text-align:center;color:white;font:600 16px/1.2 Barlow,sans-serif}
+#quip65 strong{color:var(--teal);display:block;font:900 19px/1.12 var(--head)}
+#intro55 .fly65 strong{font-size:clamp(31px,6.2vw,72px)}
+#intro55 .fly65 small{color:#ffdb72}
+#intro55 aside{max-width:85vw}
+#reel65{display:flex;margin:10px auto 0;padding:10px 19px;min-height:41px;color:#081527;font:900 1.18rem/1 var(--head);border-radius:10px;background:linear-gradient(147deg,#bafad4,#60efd9)}
+#overlay .dialog:has(#reel65:not([hidden])){overflow-y:auto;max-height:95dvh;touch-action:pan-y;overscroll-behavior:contain}
+@media(max-height:540px){#gesture65{height:34px;width:34px;font-size:18px}#quip65{font-size:13px;top:21%;padding:3px 10px}#quip65 strong{display:inline;font-size:15px;margin-right:7px}}
+@media(max-width:650px) and (orientation:portrait){#gesture65{top:24%;height:38px;width:38px}#quip65{top:18%}}
+

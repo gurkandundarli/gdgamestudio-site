@@ -87,6 +87,14 @@ function paint(ctx,e,unit){
   const glow=arc?sheet.arc:sheet.light;
   stamp(ctx,glow,0,0,(.31+.44*ease(t*20))*unit*f,heat*1.2);
   stamp(ctx,glow,0,0,unit*f*(.38+heat),heat**2,.102);
+  // Hot fragments separate from the white core during the first flash.
+  if(blast&&t<.095){
+   const k=t/.095;
+   for(const p of e.trails.slice(0,5)){
+    const d=unit*f*(.017+.062*k);
+    stamp(ctx,glow,p.vx*d,p.vy*d,unit*f*.122,(1-k)*.8);
+   }
+  }
  }
  const k=unit*f;
  for(const p of e.trails){
@@ -104,9 +112,10 @@ function paint(ctx,e,unit){
 }
 export function createImpacts(){
  const active=[];
+ let overlay=null;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  function reset(){
-  active.length=0;sheet??=textures();
+  active.length=0;overlay=null;sheet??=textures();
  }
  function hit(point,kind,far){
   const f=power[kind]||1,big=f>1;
@@ -129,19 +138,29 @@ export function createImpacts(){
    }
   }
   if(active.length>=4)active.shift();
-  active.push({point:{...point},kind,far,strength:f,reduced,clouds,trails,life:reduced?.18:big?1.18:.91,age:0});
+  const effect={point:{...point},kind,far,strength:f,reduced,clouds,trails,life:reduced?.18:big?1.18:.91,age:0};
+  active.push(effect);
+  // The authoritative packet may arrive between two rate-limited frames.
+  // Light the defender's last displayed view immediately. The next redraw
+  // clears this overlay and continues the same effect on the game clock.
+  if(!far&&big&&!reduced&&overlay){
+   const {ctx,arena,size}=overlay;
+   project(effect,ctx,arena,size,0,0,1);
+  }
  }
  function step(dt){
   for(let i=active.length-1;i>=0;i--)if((active[i].age+=dt)>active[i].life)active.splice(i,1);
  }
  function clearSide(far){for(let i=active.length-1;i>=0;i--)if(active[i].far===far)active.splice(i,1)}
- function draw(ctx,arena,size,x=0,y=0,mag=1){
-  for(const e of active){
+ function project(e,ctx,arena,size,x,y,mag){
    const {x:a,y:b,z}=e.point,p=arena.screen(a,b,z),edge=arena.screen(a+1,b,z);
    const unit=Math.min(size*.24,Math.max(size*.057,Math.hypot(edge.x-p.x,edge.y-p.y)));
    ctx.save();ctx.translate((p.x-x)*mag,(p.y-y)*mag);ctx.scale(mag,mag);
    paint(ctx,e,unit);ctx.restore();
-  }
+ }
+ function draw(ctx,arena,size,x=0,y=0,mag=1){
+  if(!x&&!y&&mag===1)overlay={ctx,arena,size};
+  for(const e of active)project(e,ctx,arena,size,x,y,mag);
  }
  return {hit,step,reset,clearSide,draw};
 }

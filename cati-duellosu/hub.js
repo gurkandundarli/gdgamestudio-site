@@ -21,7 +21,18 @@ const sky=[t('Boğaz • Gündüz','Strait • Day'),t('Neon • Yağmur','Neon 
  t('Hologram • Yağmur','Holograms • Rain'),
  t('Bulutlar • Sürat','Clouds • Speed'),
  t('Dalga • Sel','Wave • Flood'),
- t('Kuleler • Kuşatma','Towers • Siege')];
+ t('Kuleler • Kuşatma','Towers • Siege'),
+ t('Spor otomobiller','Sports cars'),
+ t('Kum fırtınası','Sandstorm'),
+ t('Kiraz çiçekleri','Cherry blossom'),
+ t('Asma köprüler','Rope bridges'),
+ t('Buz kütleleri','Ice floes'),
+ t('Volkanik kayalar','Volcanic rocks'),
+ t('Kızıl fırtına','Red dust storm'),
+ t('Dönme dolap','Ferris wheels'),
+ t('Cam asansörler','Glass elevators'),
+ t('Posta arabaları','Stagecoaches'),
+ t('Dağ geçidi','Mountain pass')];
 const titles={season:t('SEZON','SEASON'),gear:t('CEPHANELİK','ARMORY'),shop:t('MAĞAZA','SHOP'),profile:t('PROFİL','PROFILE'),board:t('LİDERLER','LEADERS'),ranked:t('LİG MAÇI','RANKED MATCH'),cup:t('TURNUVA','TOURNAMENT')};
 const errors={invalid:t('Takma adı, iki harfli ülke kodunu veya katılım kodunu kontrol et.','Check the nickname, two-letter country code or entry code.'),unauthorized:t('Bu profil artık geçerli değil.','This profile is no longer valid.'),not_found:t('Turnuva bulunamadı. Kodu kontrol et.','Tournament not found. Check the code.'),full:t('Bu turnuva dolu veya başlamış.','This tournament is full or has started.'),active:t('Devam eden bir maçın veya turnuvan var. Profilinden geri dön.','You have an active match or tournament. Return from your profile.'),expired:t('Bu turnuva kapandı veya bekleme süresi doldu.','This tournament has closed or timed out.'),busy:t('Sunucu meşgul. Tekrar dene.','Server busy. Try again.')};
 const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -112,7 +123,7 @@ export function createHub({beep,enter,workshop}){
   const mapTab=k==='map';
   let html=tabs(shop?[['skin',t('Karakterler','Characters')],['paint',t('Kaplamalar','Finishes')]]:[['map',t('Haritalar','Maps')],['weapon',t('Silahlar','Weapons')],['workshop',t('Atölye','Workshop')]],k);
   if(mapTab){
-   html+='<div class="mapgrid">'+arenas.map((label,n)=>[label,n]).sort((a,b)=>(b[1]>=26)-(a[1]>=26)).map(([label,n])=>'<button type="button" class="maptile '+(n===map?'picked':'')+'" data-action="pick-'+n+'" style="background-image:linear-gradient(transparent 15%,#051226eb),url('+skyline(n)+')"><span>'+t(label)+'<small>'+(n>=26?t('YENİ · ','NEW · '):'')+sky[n]+'</small></span>'+(map===n?'<i>✓</i>':'')+'</button>').join('')+'</div>';
+   html+='<div class="mapgrid">'+arenas.map((label,n)=>[label,n]).sort((a,b)=>(b[1]===46)-(a[1]===46)||(b[1]>=36)-(a[1]>=36)).map(([label,n])=>'<button type="button" class="maptile '+(n===map?'picked':'')+'" data-action="pick-'+n+'" style="background-image:linear-gradient(transparent 15%,#051226eb),url('+(n===46?'toros65.avif':skyline(n))+')"><span>'+t(label)+'<small>'+(n>=36?t('YENİ · ','NEW · '):'')+sky[n]+'</small></span>'+(map===n?'<i>✓</i>':'')+'</button>').join('')+'</div>';
   }else{
    html+='<div class="kitgrid"><div class="displaycase"><div id="model"></div><strong>'+names[i]+'</strong></div><div class="itemrows">'+names.map((label,n)=>{
     const available=shop?db.owned.includes(k+n):true;

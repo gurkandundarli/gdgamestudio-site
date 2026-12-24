@@ -12,6 +12,7 @@ export const lang=language();
 const catalog={
  'Boğaz Köprüsü': 'Bosphorus Bridge', 'Formula': 'Formula', 'Süper Tankerler': 'Supertankers', 'Yanardağ': 'Volcano', 'Amazon': 'Amazon', 'Uzay İstasyonu': 'Space Station', 'Kargo Uçakları': 'Cargo Planes', 'Çöl Rallisi': 'Desert Rally',
  'İstanbul Otoyolu': 'Istanbul Highway', 'Alp Kayak Merkezi': 'Alpine Ski Resort', 'Hortum': 'Tornado', 'Korsan Gemileri': 'Pirate Ships', 'Şantiye': 'Construction Site', 'Ay Yüzeyi': 'Moon Surface', 'Siber Şehir': 'Cyber City', 'Savaş Jetleri': 'Fighter Jets', 'Tsunami': 'Tsunami', 'Orta Çağ Kalesi': 'Medieval Castle',
+ 'Antalya Sahil Yolu': 'Antalya Coast', 'Gize Piramitleri': 'Giza Pyramids', 'Japon Tapınağı': 'Japanese Temple', 'Amazon Şelalesi': 'Amazon Falls', 'Antarktika': 'Antarctica', 'Lav Nehri': 'Lava River', 'Mars Kolonisi': 'Mars Colony', 'Lunapark': 'Funfair', 'Las Vegas': 'Las Vegas', 'Vahşi Batı': 'Wild West', 'Toroslar · BMW GS': 'Taurus Mountains · BMW GS',
  'Motosikletler':'Motorcycles','Savaş Gemileri':'Warships','Serbest Düşüş':'Freefall','Kapadokya':'Cappadocia','Çöken Gökdelen':'Falling Tower',
  'OPERASYONLAR':'OPERATIONS','ATÖLYE':'WORKSHOP','HARİTA TASARLA':'MAP EDITOR','GÖREVLER':'MISSIONS',
  'Teleferik':'Cable Cars','Gökdelen Vinçleri':'Skyline Cranes','Uçaklar':'Airplanes','Petrol Platformu':'Oil Rigs','CANLI MODLAR':'LIVE MODES',

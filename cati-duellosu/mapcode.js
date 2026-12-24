@@ -1,5 +1,5 @@
 import {arenaCustom,arenas} from './rules.js';
-// Forty bits fit exactly in a JS integer. Each column occupies two bits.
+// Forty-one bits fit exactly in a JS integer. Each column occupies two bits.
 // A two-digit check prevents single-character typos from silently changing maps.
 const check=n=>(n%97).toString().padStart(2,'0');
 export function mapCode(data){

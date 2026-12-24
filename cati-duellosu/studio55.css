@@ -1,9 +1,9 @@
-/* V55 / cast room. The model and the actions remain visible when the roster scrolls. */
+/* V65 / cast room. The model and the actions remain visible when the roster scrolls. */
 #hub:has(.studio55){width:100vw;max-width:100vw;height:100dvh;max-height:100dvh}
 #hub:has(.studio55) .hubinner{height:100%;max-height:none;border:none;border-radius:0;background:radial-gradient(ellipse at 35% 38%,#133654,#07152a 80%);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #hub:has(.studio55) header{padding:7px 3%;background:#09182dcc}
 #hub:has(.studio55) #hubTitle{font-size:clamp(21px,3.1vh,30px);letter-spacing:.08em}
-#hub:has(.studio55) #hubTitle:after{content:" / V55";color:#65ffe9;font-weight:600;font-size:.7em}
+#hub:has(.studio55) #hubTitle:after{content:" / V65";color:#65ffe9;font-weight:600;font-size:.7em}
 #hubContent:has(.studio55){flex:1;min-height:0;padding:0;overflow:hidden}
 .studio55{display:grid;grid-template-columns:1.08fr 1fr;height:100%;text-align:left;isolation:isolate;font-family:var(--head)}
 .stage55{overflow:hidden;position:relative;isolation:isolate;background:linear-gradient(0deg,#041126 0%,transparent 32%),radial-gradient(ellipse at 48% 42%,color-mix(in srgb,var(--accent) 47%,#255677),#0c2142ad 68%),url(arena32.avif) center/cover}
@@ -26,7 +26,7 @@
 .scroll55{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y;padding:3px}
 .grid55{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,minmax(111px,1fr));gap:clamp(6px,1.35vh,14px)}
 .card55{border:1px solid #2c506d;border-radius:13px;position:relative;display:flex;flex-direction:column;justify-content:center;gap:2px;overflow:hidden;min-width:0;border-bottom-width:3px;background:#0b213e;padding:0 0 6px;transition:background .18s}
-.card55 i{flex:auto;min-height:48px;width:100%;background:linear-gradient(transparent 75%,#0b213e),url(roster55.webp) 50% var(--at)/auto 1200% no-repeat,radial-gradient(ellipse at bottom,color-mix(in srgb,var(--tone) 63%,transparent),#182c42)}
+.card55 i{flex:auto;min-height:48px;width:100%;background:linear-gradient(transparent 75%,#0b213e),url(roster65.webp) 50% var(--at)/auto 1200% no-repeat,radial-gradient(ellipse at bottom,color-mix(in srgb,var(--tone) 63%,transparent),#182c42)}
 .card55 strong{font:800 clamp(16px,2.16vh,23px)/1.08 var(--head)}
 #hub .card55 small{font-size:clamp(11px,1.65vh,15px);color:#ffe39b}
 .card55[aria-pressed=true]{box-shadow:0 0 0 1px var(--teal)}
@@ -41,8 +41,8 @@
 #hub .studio55 button:hover{border-color:var(--teal)}
 .xp-fleet55 .xp-route{position:sticky;bottom:0;border-radius:10px;border:1px solid #659fbd77;background:#061933f5;padding:8px;z-index:1}
 .xp-fleet55 .xp-route b{color:var(--teal)}
-.xp-fleet55 .xp-map:nth-child(-n+10){border-color:#66ddcf91}
-.xp-fleet55 .xp-map:nth-child(-n+10):before{content:"V55";position:absolute;top:5px;right:6px;color:#06162e;background:#78ffdd;border-radius:5px;font:900 12px var(--head);text-shadow:none;padding:3px 5px}
+.xp-fleet55 .xp-map:nth-child(-n+11){border-color:#66ddcf91}
+.xp-fleet55 .xp-map:nth-child(-n+11):before{content:"V65";position:absolute;top:5px;right:6px;color:#06162e;background:#78ffdd;border-radius:5px;font:900 12px var(--head);text-shadow:none;padding:3px 5px}
 .xp-fleet55 .xp-map{position:relative}
 @media(max-aspect-ratio:10/11){
  .studio55{grid-template-columns:1fr;grid-template-rows:43% 57%}

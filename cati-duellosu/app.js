@@ -10,7 +10,7 @@ import {floodlights,nightScope} from './night.js';
 import {createOps} from './operations.js';
 import {createImpacts} from './impacts.js';
 import {createHub} from './hub.js';
-import {weapons,kit,skyline,hitResult,skillFlags,nextDash,supplyBox,hazardX,hazardHeight,fracture,detonation,arenaEvent,arenaMissing} from './rules.js';
+import {arenas,weapons,kit,skyline,hitResult,skillFlags,nextDash,supplyBox,hazardX,hazardHeight,fracture,detonation,arenaEvent,arenaMissing} from './rules.js';
 import {createArena, DIST,WALL} from './roofs.js';
 import {enableSound,sound} from './audio.js';
 import {Duel, savedSeat} from './duel.js';
@@ -57,6 +57,8 @@ async function showHQ(section,code){
   hq.open(section,code);
  }catch(e){console.error(e);loadFailed()}finally{opening=false}
 }
+$('#gs65 strong').textContent=tr('TOROSLAR · BMW GS','TAURUS · BMW GS');
+$('#gs65').onclick=()=>{optsBeep();showHQ('tour',46)};
 $('#expedition').onclick=()=>{optsBeep();showHQ()};
 const keys=new Set(),impacts=createImpacts();
 const lowMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -182,6 +184,7 @@ function clearControls(){
 }
 function dialog(kind){
  if(!kind&&modal==='pause'&&g&&!net)g.readyAt=performance.now()+g.cool*1000;
+ if(!kind&&modal==='pause'&&g?.showIntro&&!net)g.introClock=performance.now()-1000*g.age;
  modal=kind;overlay.hidden=!kind;clearControls();
  const paused=kind==='pause', help=kind==='help', won=kind==='win', finished=won||kind==='lose';
  replay.offer(finished?g:null,arena,panorama,won);
@@ -242,6 +245,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('blur',()=>{clearControls();if(!net)pause()});
 function start(){
+ wave65.hidden=quip65.hidden=true;
  replay.close();
  cancelAnimationFrame(raf);enableSound(audible);sound('button');
  if(!arena)arena=createArena(pad);
@@ -272,7 +276,7 @@ function start(){
  $('#rival .teamtext b').textContent=net?(rival?.name||tr('RAKİP','RIVAL')):faces[theirs.skin];
  setIcon('#pause',net?'settings':'pause',net?'Maç menüsü':'Duraklat');
  $('#turn').hidden=false;$('#foot').hidden=false;
- if(!net){setPhase('intro');run()}
+ if(!net){setPhase('intro');g.introClock=performance.now();run()}
 }
 const isDefense=()=>['hide','incoming','recover','return'].includes(g.phase);
 // A bolt or an outstanding request locks firing, never the start of a drag.
@@ -540,25 +544,62 @@ function updateArena(){
   eventButton.textContent=tr('PARAŞÜTÜ AÇ','DEPLOY CHUTE')+' · '+Math.ceil(Math.max(0,16000-elapsed)/1000)+' s';
  }
 }
-// Both players see the same two slices of the existing four-second preparation.
-// Never postpone an online turn, even on a reconnect, a skip, or a slow device.
+// The first camera pass, then two portraits, all inside server prep time.
+// Local playback can be longer without giving an online player extra aim time.
 function intro55(progress){
  const active=video.intro&&!lowMotion.matches&&g.turn===1&&!g.skipped&&progress>=0&&progress<1&&g.phase!=='end';
- if(active){
-  const side=progress<.5?0:1,skin=side?g.enemySkin:g.skin;
-  if(!g.showIntro||g.introSide!==side){
-   g.introSide=side;
-   $('#intro55 strong').textContent=faces[skin];
-   $('#intro55 em').textContent='“'+lines[skin]+'”';
-   $('#intro55 small').textContent=side?tr('RAKİP','RIVAL'):tr('SEN','YOU');
-   $('#skipIntro55').textContent=tr('Atla »','Skip »');
-  }
+ const split=net?.state?.status==='playing'?.305:.366;
+ const local=clamp((progress-split)/(1-split),0,1);
+ const side=progress<split?-1:local<.5?0:1;
+ if(active&&(!g.showIntro||g.introSide!==side)){
+  g.introSide=side;
+  const skin=side?g.enemySkin:g.skin,location=side===-1;
+  $('#intro55 strong').textContent=location?tr(arenas[g.map]):faces[skin];
+  $('#intro55 em').textContent=location?'':('“'+lines[skin]+'”');
+  $('#intro55 small').textContent=location?'SCOPE RIVALS   /   '+String(g.map+1).padStart(2,'0'):side?tr('RAKİP','RIVAL'):tr('SEN','YOU');
+  $('#intro55 aside').classList.toggle('fly65',location);
+  $('#skipIntro55').textContent=tr('Atla »','Skip »');
  }
- g.intro=active?progress:0;
+ g.showFly=active&&side===-1;
+ g.fly=g.showFly?clamp(progress/split,0,1):0;
+ g.intro=active?local:0;
  if(active!==g.showIntro){
   g.showIntro=active;stage.classList.toggle('enter55',active);
   $('#intro55').hidden=!active;
  }
+}
+const wave65=$('#gesture65'),quip65=$('#quip65');
+wave65.title=tr('Karakter hareketi gönder','Send signature move');
+wave65.setAttribute('aria-label',wave65.title);
+function signal65(mine,at){
+ const slot=mine?'pWave':'eWave';
+ if((g[slot]||0)>=at)return;
+ g[slot]=at;
+ const skin=mine?g.skin:g.enemySkin;
+ $('#quip65 strong').textContent=faces[skin];
+ $('#quip65 span').textContent=lines[skin];
+ quip65.hidden=false;g.sayUntil=at+2050;
+}
+wave65.onclick=()=>{
+ if(watching()||!g||g.showIntro||modal||g.phase==='end'||wave65.disabled)return;
+ if(net){
+  // Ride on the next ordinary input packet. Don't occupy the pending shot slot.
+  g.waveRequest=net.now()+1000;net.wake();
+ }else{
+  signal65(true,gameTime());g.answerAt=gameTime()+2410;
+ }
+};
+function gestureFrame(){
+ const now=gameTime();
+ if(g.phase==='end'){wave65.hidden=quip65.hidden=true;g.pGesture=g.eGesture=0;return}
+ wave65.hidden=g.showIntro||watching()||g.phase==='intro';
+ wave65.disabled=now<(g.waveRequest||0)||!!g.pWave&&now<g.pWave+7500;
+ if(!net&&g.answerAt&&now>=g.answerAt){
+  g.answerAt=0;signal65(false,now);
+ }
+ if(g.sayUntil<=now)quip65.hidden=true;
+ const progress=t=>!t||lowMotion.matches||now-t>1720?0:clamp((now-t)/1720,0,1);
+ g.pGesture=progress(g.pWave);g.eGesture=progress(g.eWave);
 }
 function skipIntro(){
  if(!g?.showIntro||modal)return;
@@ -589,7 +630,9 @@ function drive(dt){
  if(net)liveFrame(dt,horizontal,vertical,sway);
  else switch(g.phase){
  case 'intro':{
-  const opening=g.turn===1&&!g.skipped&&video.intro&&!lowMotion.matches?2.6:0;
+  const opening=g.turn===1&&!g.skipped&&video.intro&&!lowMotion.matches?4.6:0;
+  // Avoid stretching the introduction on devices using software rasterization.
+  if(opening&&g.introClock!=null&&!modal&&g.age<opening)g.age=Math.max(g.age,Math.min(opening,(performance.now()-g.introClock)*.001));
   intro55(opening?g.age/opening:-1);
   g.zoom=ease((g.age-opening-.68)/.78);
   if(g.age>=opening+1.48)setPhase('aim');
@@ -641,14 +684,14 @@ function drive(dt){
   finishFrame(g.me>0);
   break;
  }
- powersFrame(dt);
+ gestureFrame();powersFrame(dt);
  g.ps=lerp(g.ps,clamp((g.px-oldX)/dt/4,-1,1),sway);
  g.es=lerp(g.es,clamp((g.ex-oldE)/dt/2,-1,1),sway);
 }
 function draw(dt){
  const drift=optics.step(g,dt,size,canAim());
  if(drift.x||drift.y)snapAim(mx+drift.x,my+drift.y);
- g.worldTime=(g.map===34?Math.max(0,gameTime()-g.began):gameTime())/1000;
+ g.worldTime=(g.map===34||g.map>=36?Math.max(0,gameTime()-g.began):gameTime())/1000;
  const motion=worldMotion(g.map,g.worldTime);
  g.bank=lowMotion.matches?0:motion.bank;
  g.sway=lowMotion.matches?0:motion.sway||0;
@@ -901,10 +944,11 @@ document.addEventListener('keyup',e=>keys.delete(e.code));
 // mirrored around the centre of the arena, including its destructible columns.
 function sendView(s){
  if(!g||!net||watching()||g.match!==s.match||s.next||g.turn!==s.turn||g.phase==='end'||modal)return {};
- if(s.shooter!==net.seat)return {x:Math.round(g.px*1000)/1000};
- if(g.phase!=='aim'||(g.cool>.45&&!drag))return {};
+ const gesture=g.waveRequest>net.now()?{gesture:1}:{};
+ if(s.shooter!==net.seat)return {...gesture,x:Math.round(g.px*1000)/1000};
+ if(g.phase!=='aim'||(g.cool>.45&&!drag))return gesture;
  const point=arena.toPlane(mx,my,-DIST);
- return {aim:{x:Math.round(point.x*1000)/1000,y:Math.round(point.y*1000)/1000}};
+ return {...gesture,aim:{x:Math.round(point.x*1000)/1000,y:Math.round(point.y*1000)/1000}};
 }
 function onlineResult(){
  const s=net.state;
@@ -1010,6 +1054,14 @@ function receiveRoom(s){
   g.won=false;
  }
  g.outage=s.outage||0;
+ if(s.waves){
+  if(s.waves[seat]&&s.waves[seat]!==g.pWave){
+   g.waveRequest=0;
+   if(net.now()-s.waves[seat]<1850)signal65(true,s.waves[seat]);
+   else g.pWave=s.waves[seat];
+  }
+  if(s.waves[other]&&net.now()-s.waves[other]<1850)signal65(false,s.waves[other]);
+ }
  const before=[g.powers,g.enemyPowers];
  g.powers=s.powers?.[seat]||{mask:0};g.enemyPowers=s.powers?.[other]||{mask:0};
  g.crates=s.crates?.[seat]||0;g.enemyCrates=mirror(s.crates?.[other]);
@@ -1079,7 +1131,7 @@ function liveFrame(dt,horizontal,vertical,sway){
   }
  }
  const until=s.start-now,prep=until>0;
- intro55(prep?(4000-until)/2550:-1);
+ intro55(prep?(4000-until)/3100:-1);
  const phase=g.aiming?(prep?'intro':'aim'):(prep?'hide':'incoming');
  if(g.phase!==phase){
   g.age=0;g.phase=phase;callout.textContent='';refresh();
@@ -1149,6 +1201,8 @@ if(invited&&/^[A-Za-z0-9]{6}$/.test(invited)){
  if(saved)enterRoom('sync',saved.code,saved.token);
  else if(params35.has('harita'))showHQ('editor',params35.get('harita'));
  else if(params35.has('ghost'))showHQ('ghost',params35.get('ghost'));
+ else if(params35.has('gs'))showHQ('tour',46);
+ else if(params35.has('tour'))showHQ('tour',46);
  else if(params35.has('ops'))showHQ('missions');
  else if(params35.has('shop'))hub.open('shop');
  else if(params35.has('arenas'))hub.open('gear');

@@ -31,14 +31,14 @@ export function reflections(scene){
 }
 const surfaces={};
 export function finishSurface(m,key){
- const [metalness,roughness]=({concrete:[.01,.81],wood:[.015,.78],glass:[.32,.086],metal:[.68,.285],brass:[.74,.24],leather:[.03,.54]})[key]||[];
+ const [metalness,roughness]=({concrete:[.015,.84],wood:[.025,.73],paint:[.38,.31],paving:[.13,.54],glass:[.32,.086],metal:[.68,.285],brass:[.74,.24],leather:[.03,.54]})[key]||[];
  if(roughness===undefined)return;
  m.material=surfaces[key]??=new T.MeshStandardMaterial({metalness,roughness,vertexColors:true,flatShading:true});
- weaveMaterial(m.material,key==='metal'||key==='brass'?'alloy':key);
+ weaveMaterial(m.material,['metal','brass','paint'].includes(key)?'alloy':key==='paving'?'concrete':key);
 }
 export const rainOn=g=>['rain','storm'].includes(skyConditions(g.map,g.turn).kind);
 const dawn=new T.Color(0xff9648),skyPink=new T.Color(0xe6b0cc),nightRim=new T.Color(0x43e6ff);
-export const nightSky=g=>!!g.night||[1,20,23,31,32].includes(g.map);
+export const nightSky=g=>!!g.night||[1,20,23,31,32,43,44].includes(g.map);
 export function solarTime(map,t){
  const hour=.072*t+map*.77-.95;
  return {west:sin(hour*.5),gold:1-Math.max(0,cos(hour)),altitude:.5+.5*cos(hour)};
@@ -47,8 +47,9 @@ export function lightRig(scene,sun,sky,rim,fallback){
  const flash=new T.PointLight(0xff872a,0,7.2,1.7),fill=new T.PointLight(0x8c4bff,0,10,1.6);
  const water=new T.MeshStandardMaterial({roughness:.09,metalness:.59,color:0x99c8d6,transparent:true,opacity:.43,depthWrite:false});
  const puddles=new T.Group();
+ flash.name='flash';fill.name='edge';scene.add(flash,fill);
  if(!fallback){
-  reflections(scene);scene.add(flash,fill,puddles);
+  reflections(scene);scene.add(puddles);
   const disk=new T.CircleGeometry(1,20);
   for(let i=0;i<12;i++){
    const p=new T.Mesh(disk,water);
@@ -81,7 +82,6 @@ export function lightRig(scene,sun,sky,rim,fallback){
   image.src=skyline(map);
  }
  function step(g,t,light,quality){
-  if(fallback)return;
   const night=nightSky(g),wet=rainOn(g),pulse=.5+.5*sin(.46*t);
   const {west,altitude,gold}=solarTime(current,t),warm=night?0:gold*(wet?.38:.73);
   const flashAge=g.t-(g.detonated?.time??-100),force=flashAge>=0?Math.max(0,1-flashAge*1.95):0;
@@ -91,7 +91,8 @@ export function lightRig(scene,sun,sky,rim,fallback){
   sun.intensity=(night?1.04:1.95+.36*pulse+.44*warm)+glare*2.3;
   sky.color.setHex(theme.sky).lerp(skyPink,.47*warm);
   sky.intensity=(night?1.19:1.61)+.15*pulse+.21*force;
-  const shadowSize=quality===3?1536:1024;
+  sun.shadow.radius=quality===3?2.45:1.83;
+  const shadowSize=quality===3?2048:1280;
   if(!light&&quality>=2&&sun.shadow.mapSize.x!==shadowSize){
    sun.shadow.map?.dispose();sun.shadow.map=null;
    sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.needsUpdate=true;
@@ -102,15 +103,19 @@ export function lightRig(scene,sun,sky,rim,fallback){
   puddles.visible=!light&&wet&&quality<2;water.opacity=.35+.09*pulse;
   if(puddles.visible)puddles.scale.x=1+.003*sin(t*6);
   fill.position.set((g.zoom>.5?g.ex:g.px)+2.2,2.4,g.zoom>.5?-23.3:1.4);
-  fill.color.setHex(current===21?0xff6527:night?0xfc4b9f:theme.rim);
-  fill.intensity=light?0:night||current===21?9+2*pulse:2;
+  fill.color.setHex(current===21||current===41?0xff6527:night?0xfc4b9f:theme.rim);
+  fill.intensity=light?0:night||current===21||current===41?9+2*pulse:2;
   const enemy=g.eRecoil>g.recoil;
-  if(force>0){
+  const explosion=g.cine?.kind==='blast'?(g.cine.p-.46)*4:-1;
+  if(explosion>=0&&explosion<.47){
+   flash.position.set(g.cine.x,g.cine.y+.4,g.cine.mine===false?-1.17:-20.83);
+   flash.intensity=72*(1-explosion/.47)**2;
+  }else if(force>0){
    const {x,y,z}=g.detonated;
-   flash.position.set(x,y+.6,z+.27);flash.intensity=48*force*force;
+   flash.position.set(x,y+.6,z+.27);flash.intensity=72*force*force;
   }else{
    flash.position.set(enemy?g.ex:g.px,1.43,enemy?-20.88:-1.12);
-   flash.intensity=10*Math.pow(Math.max(g.eRecoil||0,g.recoil||0),2);
+   flash.intensity=19*Math.pow(Math.max(g.eRecoil||0,g.recoil||0),2);
   }
  }
  return {load,step};
@@ -121,7 +126,7 @@ export function skyLayer(g,bg,quiet){
  const wet=rainOn(g),night=nightSky(g);
  const t=quiet?0:Math.floor((g.worldTime??g.t??0)*6)/6;
  const {gold,west,altitude}=solarTime(g.map,t);
- const focus=!quiet&&(g.showIntro||g.cine||g.victory)?'near':'far';
+ const focus=!quiet&&((g.showIntro&&!g.showFly)||g.cine||g.victory)?'near':'far';
  if(bg.dataset.focus!==focus)bg.dataset.focus=focus;
  if(!night&&bg.dataset.sun!==g.map+'-'+t){
   bg.dataset.sun=g.map+'-'+t;

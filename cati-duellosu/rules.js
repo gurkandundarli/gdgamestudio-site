@@ -7,7 +7,7 @@ export const weapons=[
  {name:'Şahin',head:80,body:33,bolt:1120,zoom:1.33,role:'Uzak görüş'},
  {name:'Pars',head:55,body:51,bolt:990,zoom:1.08,role:'Taktik'}
 ];
-export const arenas=['İstanbul','Tokyo','Dubai','Venedik','Alpler','Ekspres','Helikopter','Sürat Tekneleri','Tır Konvoyu','Teleferik','Gökdelen Vinçleri','Uçaklar','Petrol Platformu','Motosikletler','Savaş Gemileri','Serbest Düşüş','Kapadokya','Çöken Gökdelen','Boğaz Köprüsü', 'Formula', 'Süper Tankerler', 'Yanardağ', 'Amazon', 'Uzay İstasyonu', 'Kargo Uçakları', 'Çöl Rallisi','İstanbul Otoyolu', 'Alp Kayak Merkezi', 'Hortum', 'Korsan Gemileri', 'Şantiye', 'Ay Yüzeyi', 'Siber Şehir', 'Savaş Jetleri', 'Tsunami', 'Orta Çağ Kalesi'];
+export const arenas=['İstanbul','Tokyo','Dubai','Venedik','Alpler','Ekspres','Helikopter','Sürat Tekneleri','Tır Konvoyu','Teleferik','Gökdelen Vinçleri','Uçaklar','Petrol Platformu','Motosikletler','Savaş Gemileri','Serbest Düşüş','Kapadokya','Çöken Gökdelen','Boğaz Köprüsü', 'Formula', 'Süper Tankerler', 'Yanardağ', 'Amazon', 'Uzay İstasyonu', 'Kargo Uçakları', 'Çöl Rallisi','İstanbul Otoyolu', 'Alp Kayak Merkezi', 'Hortum', 'Korsan Gemileri', 'Şantiye', 'Ay Yüzeyi', 'Siber Şehir', 'Savaş Jetleri', 'Tsunami', 'Orta Çağ Kalesi','Antalya Sahil Yolu', 'Gize Piramitleri', 'Japon Tapınağı', 'Amazon Şelalesi', 'Antarktika', 'Lav Nehri', 'Mars Kolonisi', 'Lunapark', 'Las Vegas', 'Vahşi Batı', 'Toroslar · BMW GS'];
 export const skyline=map=>map?'arena'+map+'.avif':'city.avif';
 export const inscription=value=>typeof value==='string'?value.replace(/[^\p{L}\p{N} ._-]/gu,'').trim().slice(0,16):'';
 export function kit(raw) {

@@ -106,6 +106,15 @@ function rainGlass(){
    ctx.strokeStyle='#bff9ff48';ctx.lineWidth=.55*d;ctx.stroke();
    ctx.scale(1,1.07+a.v);ctx.beginPath();ctx.ellipse(0,0,d,d,0,0,TAU);ctx.fillStyle='#10335746';ctx.fill();
    ctx.beginPath();ctx.ellipse(0,0,d,d,0,3.5,5.3);ctx.strokeStyle='#f9ffffd6';ctx.lineWidth=1;ctx.stroke();
+   // The glass magnifies a small off-axis area under the bead. Read only
+   // from the composited optical surface, never the central reticle.
+   if(ctx.canvas?.width>0&&d>2){
+    const m=ctx.getTransform(),q=Math.abs(m.a);
+    ctx.save();ctx.beginPath();ctx.ellipse(0,0,d*.82,d*.82,0,0,TAU);ctx.clip();
+    ctx.globalAlpha*=.63;
+    ctx.drawImage(ctx.canvas,m.e-d*q*.71,m.f-d*q*.49,d*q*1.29,d*q*1.29,-d,-d,2*d,2*d);
+    ctx.restore();
+   }
    ctx.beginPath();ctx.ellipse(0,0,d*.84,d*.84,0,.55,1.6);ctx.strokeStyle='#c2ffff73';ctx.stroke();ctx.restore();
   }
  };
@@ -155,11 +164,11 @@ export function createOptics(){
    air.textContent=climate(kind)+'  ·  '+(wind?(wind>0?'→ ':'← ')+Math.abs(wind)+' m/s':t('Sakin','Calm'));
    last.hidden=true;
   }
-  active=!!aiming;panel.hidden=!active;
+  active=!!aiming;panel.hidden=!active;g.hold=0;
   if(!aiming){offsetX=offsetY=0;return {x:0,y:0}}
   const hold=held||shift;
   if(!hold&&tank>.24)empty=false;
-  const steady=hold&&!empty;
+  const steady=hold&&!empty;g.hold=steady?1:0;
   tank=limit(tank+dt*(steady?-.29:.17),0,1);
   if(!tank)empty=true;
   breath.style.setProperty('--air',Math.round(tank*100)+'%');
@@ -235,6 +244,23 @@ export function createOptics(){
   const {kind}=skyConditions(g.map,g.turn);
   if(!reduced)barrelHeat(ctx,g,r);
   ctx.save();
+  const age=g.t-g.lastReview?.at;
+  if(age>=0&&age<.8&&!reduced){
+   const u=age/.8;
+   ctx.save();
+   ctx.globalCompositeOperation='screen';
+   for(let i=0;i<5;i++){
+    const px=r*(.086*Math.sin(5*i+u*3)+u*.29);
+    const py=r*(.85-.46*u-i*.056);
+    const width=r*(.08+.11*u+.016*i);
+    const fog=ctx.createRadialGradient(px,py,0,px,py,width);
+    fog.addColorStop(0,u<.135?'#ffb94d':'#bed6d9');
+    fog.addColorStop(1,'#a5bac600');
+    ctx.fillStyle=fog;ctx.globalAlpha=(1-u)**2*(u<.135?.39:.18);
+    ctx.fillRect(px-width,py-width,width*2,width*2);
+   }
+   ctx.restore();
+  }
   const a=(x/w-.5)*.6+(y/h-.5)*.25;
   ctx.rotate(a+(reduced?0:.06*Math.sin(1.9*g.t)));
   // Reflection of the current arena moves in opposition to the lens.

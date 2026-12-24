@@ -1,3 +1,4 @@
+import {vehicleDamage65} from './locations65.js';
 import * as T from './three.module.js';
 import {movingArena,vehicleThemes} from './vehicles.js';
 const V=T.Vector3, pi=Math.PI;
@@ -273,5 +274,6 @@ export function buildSet(map,dist,low=false){
   roof(group,map,p,false,dist,animate);
   roof(group,map,p,true,dist,animate);
  }
+ vehicleDamage65({group,map,animate,low,batch,unlit});
  return {group,update(t,state){for(const f of animate)f(t,state)},dispose(){group.traverse(part=>part.geometry?.dispose())}};
 }

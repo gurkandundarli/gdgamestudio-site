@@ -7,7 +7,7 @@ const V=T.Vector3, uniform=value=>({value});
 // Online games use absolute server seconds. Wrap whole shader cycles so
 // sub-frame animation survives conversion to a 32-bit GPU uniform.
 const shaderTime=seconds=>seconds%(Math.PI*200);
-export const waterLevel=(map,t)=>map===34?-floodDepth(t):({7:-1.65,12:-7.746,14:-2.95,20:-3.27,29:-2.8}[map]??null);
+export const waterLevel=(map,t)=>map===34?-floodDepth(t):({7:-1.65,12:-7.746,14:-2.95,20:-3.27,29:-2.8,39:-9,40:-1.5}[map]??null);
 
 // Reflect the view across the waterline, then replace its near plane with
 // that waterline. The reflected view cannot see the underside of the deck.
@@ -60,7 +60,8 @@ const mirrorFragment=`
   #ifdef OCEAN
    uv+=wave*vec2(.0038,.013);
   #else
-   uv+=wave*vec2(.0008,.003);
+   uv+=wave*vec2(.0011,.004);
+   uv.y+=.0025*sin(p.y*75.+sin(15.*p.x)+clock*2.);
   #endif
   vec4 m=texture2D(mirrorMap,clamp(uv,.001,.999));
   float shine=pow(max(0.,cos(p.x*.8+p.y*.37+wave.x*.4)),16.);
@@ -71,8 +72,11 @@ const mirrorFragment=`
   #else
    float area=.5+.22*sin(2.1*p.x+sin(4.*p.y))+.18*cos(2.*p.y+.7*p.x)+.1*wave.x;
    vec3 signs=mix(vec3(1.,.017,.28),vec3(.014,.76,1.),smoothstep(-2.,1.7,p.x));
-   rgb+=neon*signs*pow(.5+.5*cos(p.x*3.1+.12*wave.y),6.)*(.55+.26*wave.x);
-   gl_FragColor=vec4(rgb,(.06+.41*smoothstep(.41,.76,area))*(.77+edge*.36+neon*.18));
+   float streak=pow(.5+.5*cos(p.x*3.1+.12*wave.y),6.)*(.55+.26*wave.x);
+   float film=.5+.5*sin(34.*p.y+sin(p.x*23.+p.y)+.32*clock);
+   rgb+=neon*signs*streak*(.72+.5*film)+max(m.rgb-.4,vec3(0.))*.38;
+   area+=.1*(film-.5);
+   gl_FragColor=vec4(rgb,(.056+.44*smoothstep(.35,.76,area))*(.7+edge*.44+neon*.24));
   #endif
   #include <colorspace_fragment>
  }`;
@@ -95,7 +99,7 @@ function reflections55(renderer,scene){
  let ocean,original,world,last=-1;
  function load(group,map){
   last=-1;world=group.getObjectByName('moving-background');
-  ocean=world?.getObjectByName(map===20?'breaking-waves':'sea55');
+  ocean=world?.getObjectByName(map===20?'breaking-waves':map>=36?'sea65':'sea55');
   if([7,12,14].includes(map))world?.traverse(obj=>{
    if(!obj.isMesh||ocean||!obj.material.isMeshBasicMaterial)return;
    const a=obj.geometry.attributes.position;
@@ -108,10 +112,10 @@ function reflections55(renderer,scene){
   }
  }
  function step(g,t,camera,quality){
-  const level=waterLevel(g.map,t);
-  const active=quality>=2&&(g.zoom||0)<.65&&!g.showIntro&&!g.victory;
+  const level=g.map===36?-4.75:waterLevel(g.map,t);
+  const active=quality>=2&&(g.zoom||0)<.65&&(!g.showIntro||g.showFly)&&!g.victory;
   const reflectSea=active&&level!=null&&ocean&&camera.position.y>level+.15;
-  const reflectFloor=active&&level==null&&g.map!==15&&g.map!==17&&(rainOn(g)||[1,18,32].includes(g.map))&&camera.position.y>.2;
+  const reflectFloor=active&&level==null&&g.map!==15&&g.map!==17&&(rainOn(g)||[1,18,32,43,44].includes(g.map))&&camera.position.y>.2;
   for(const panel of decks)panel.visible=!!reflectFloor;
   if(ocean)ocean.material=reflectSea?sea:original;
   if(!reflectFloor&&!reflectSea){last=-1;return}
@@ -121,9 +125,9 @@ function reflections55(renderer,scene){
   params.clock.value=shaderTime(t);params.neon.value=nightSky(g)||g.map===18?1:0;
   params.tint.value.setHex(nightSky(g)?0x585989:0x93cbe5);
   const tick=Math.floor(t*(quality===3?24:15));
-  if(tick===last&&!g.cine)return;
+  if(tick===last&&!g.cine&&!g.showFly)return;
   last=tick;
-  const span=quality===3?512:320,aspect=camera.aspect;
+  const span=quality===3?640:384,aspect=camera.aspect;
   target.setSize(Math.round(span*Math.min(1,aspect)),Math.round(span/Math.max(1,aspect)));
   mirrorView(camera,view,plane);
   project.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
@@ -149,19 +153,70 @@ const processFragment=`
  uniform mat4 invProjection,camWorld;
  uniform vec2 pitch;
  uniform vec3 lamp,heat;
- uniform float focus,clock,density,ultra;
+ uniform float focus,clock,density,ultra,rain,blast;
+ uniform vec3 sunDir;
+ float luma(vec4 c){return dot(c,vec4(.23,.61,.16,.18));}
+ // Prefer blending along a silhouette to blurring the whole frame.
+ vec4 smoothEdge(vec4 c,vec2 st){
+  vec2 x=vec2(pitch.x,0.),y=vec2(0.,pitch.y);
+  vec4 a=texture2D(frame,st-x),b=texture2D(frame,st+x);
+  vec4 d=texture2D(frame,st-y),e=texture2D(frame,st+y);
+  vec2 grad=vec2(luma(b-a),luma(e-d));
+  float m=dot(grad,grad);
+  if(m<.0036)return c;
+  vec2 offset=pitch*normalize(vec2(-grad.y,grad.x))*.64;
+  vec4 pair=.5*(texture2D(frame,st-offset)+texture2D(frame,st+offset));
+  float range=abs(luma(a+b+d+e)-4.*luma(c));
+  return mix(c,pair,.19+.62*smoothstep(.03,.43,range));
+ }
+ // Paired view-space depth differences suppress self-shadow on tilted roofs.
+ float cavity(vec2 st,vec2 off,float z){
+  vec2 d=vec2(texture2D(depth,st+off).r,texture2D(depth,st-off).r);
+  vec2 dz=(z-d)/max(.0001,1.-z);
+  vec2 gap=smoothstep(vec2(.004),vec2(.045),dz)*(1.-smoothstep(vec2(.13),vec2(.31),dz));
+  return dot(gap,vec2(1.))*smoothstep(.004,.041,dz.x+dz.y);
+ }
  void main(){
   vec2 st=coord;
+  float bead=0.;
+  if(rain>0.){
+   vec2 pos=(st-.5)*vec2(pitch.y/pitch.x,1.);
+   vec2 grid=pos*16.;
+   float col=fract(sin(floor(grid.x)*64.1)*12273.1);
+   grid.y+=clock*(.19+.73*col)+col*13.;
+   vec2 id=floor(grid);
+   float seed=fract(sin(dot(id,vec2(13.7,67.1)))*3241.53);
+   vec2 local=(fract(grid)-.5)*vec2(1.,.76);
+   float radius=.048+.105*seed;
+   bead=smoothstep(.37,.53,length(pos))*step(.82,seed)*(1.-smoothstep(radius-.032,radius,length(local)));
+   st-=local*.055*bead;
+   bead*=max(0.,local.y*6.);
+  }
   if(heat.z>0.){
    vec2 d=(st-heat.xy)*vec2(pitch.y/pitch.x,1.);
    float hot=(1.-smoothstep(.0,.083,abs(d.x)))*smoothstep(-.012,.023,d.y)*(1.-smoothstep(.03,.22,d.y))*heat.z;
-   st.x+=.005*sin(st.y*164.-clock*21.+sin(st.x*73.))*hot;
+   if(blast>0.){
+    float r=length(d);
+    float ring=1.-smoothstep(.0,.082,abs(r-(1.-blast)*.43));
+    st+=.015*blast*ring*d/max(.001,r);
+   }
+   st.x+=.006*sin(st.y*164.-clock*21.+sin(st.x*73.))*hot;
    st.y+=.002*cos(st.x*89.+clock*15.)*hot;
   }
-  vec4 color=texture2D(frame,st);
+  vec4 color=smoothEdge(texture2D(frame,st),st);
   float z=texture2D(depth,st).r;
   vec4 viewPos=invProjection*vec4(st*2.-1.,z*2.-1.,1.);
   vec3 pos=viewPos.xyz/viewPos.w;
+  if(z<.9998&&color.a>.54){
+   float rr=clamp(-29./pos.z,1.6,7.);
+   vec2 u=vec2(.924,.383)*rr*pitch;
+   vec2 v=vec2(-.383,.924)*rr*pitch;
+   float occ=cavity(st,u,z)+cavity(st,v,z);
+   if(ultra>.5){
+    occ=.63*occ+.37*(cavity(st,(u+v)*.41,z)+cavity(st,(v-u)*.41,z));
+   }
+   color.rgb*=1.-vec3(.115,.103,.093)*occ;
+  }
   if(focus>0.){
    // Circle of confusion, in pixels. Keep the actor's extended limbs sharp.
    float radius=smoothstep(.21,.81,abs(1.+focus/pos.z))*(3.7+2.8*ultra);
@@ -182,18 +237,31 @@ const processFragment=`
    // at the first opaque surface. The bands narrow toward the key light.
    vec3 eye=camWorld[3].xyz;
    vec3 ray=mat3(camWorld)*normalize(pos);
-   float endRay=min(42.,length(pos)),scatter=0.;
+   float endRay=min(46.,length(pos)),scatter=0.;
+   float sun=pow(max(0.,dot(ray,sunDir)),4.);
+   vec2 slope=sunDir.xz/max(.13,sunDir.y);
+   float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
    for(int i=0;i<7;i++){
     if(i==4&&ultra<.5)break;
-    vec3 sampleAt=eye+ray*endRay*(float(i)+.5)/(4.+3.*ultra);
-    float u=(sampleAt.x+.96*sampleAt.y+.17*sampleAt.z+clock*.52);
+    vec3 sampleAt=eye+ray*endRay*(float(i)+.44+.12*jitter)/(4.+3.*ultra);
+    vec2 cloud=sampleAt.xz-slope*sampleAt.y;
+    float u=cloud.x+.19*cloud.y+clock*.2;
     float opening=sin(.93*u+sin(.53*u)+.17*clock)*.57+.37*cos(u*2.64);
     float layer=.48+.32*sin(.55*sampleAt.z+.28*clock+.27*sampleAt.x);
     scatter+=layer*(.24+1.8*smoothstep(.29,.72,opening));
    }
-   float fog=clamp(density*endRay*(.014+.048*scatter/(4.+3.*ultra)),0.,.25);
-   color.rgb=mix(color.rgb,lamp,fog);
+   float fog=clamp(density*endRay*(.012+.058*scatter/(4.+3.*ultra)),0.,.25);
+   fog=clamp(fog*(.72+.72*sun),0.,.31);
+   color.rgb=mix(color.rgb,lamp*(1.+sun*.51),fog);
    color.a=mix(color.a,1.,fog);
+  }
+  color.rgb+=vec3(.81,.95,1.)*bead*.39;
+  color.a=mix(color.a,1.,bead*.39);
+  if(heat.z>0.){
+   vec2 to=(st-heat.xy)*vec2(pitch.y/pitch.x,1.);
+   float glare=exp(-length(to)*(blast>0.?6.:24.))*min(1.,heat.z);
+   color.rgb+=vec3(1.,.42,.085)*glare*.46;
+   color.a=mix(color.a,1.,glare*.46);
   }
   // Canvas alpha is premultiplied in output space, the target is linear.
   gl_FragColor=vec4(color.rgb/max(.001,color.a),color.a);
@@ -207,7 +275,7 @@ export function cineLight(renderer,scene){
  const params={
   frame:uniform(target.texture),depth:uniform(target.depthTexture),invProjection:uniform(null),camWorld:uniform(null),
   pitch:uniform(new T.Vector2()),lamp:uniform(new T.Color()),heat:uniform(new V()),
-  focus:uniform(0),clock:uniform(0),density:uniform(0),ultra:uniform(0)
+  sunDir:uniform(new V()),rain:uniform(0),blast:uniform(0),focus:uniform(0),clock:uniform(0),density:uniform(0),ultra:uniform(0)
  };
  const material=new T.ShaderMaterial({vertexShader:processVertex,fragmentShader:processFragment,uniforms:params,depthTest:false,depthWrite:false});
  const quad=new T.Mesh(new T.PlaneGeometry(2,2),material);quad.frustumCulled=false;screen.add(quad);
@@ -217,7 +285,7 @@ export function cineLight(renderer,scene){
   const weather=skyConditions(g.map,g.turn).kind;
   const haze=['fog','dust','storm'].includes(weather);
   const shafts=!(g.zoom>.12)&&![23,31].includes(g.map);
-  if(quality<2||!focus&&!heat&&!(shafts&&(quality===3||haze))){
+  if(quality<2||!focus&&!heat&&!shafts){
    renderer.render(scene,camera);return;
   }
   renderer.getDrawingBufferSize(display);
@@ -227,9 +295,20 @@ export function cineLight(renderer,scene){
   params.invProjection.value=camera.projectionMatrixInverse;params.camWorld.value=camera.matrixWorld;
   params.pitch.value.set(1/w,1/h);params.focus.value=focus;params.clock.value=shaderTime(time);
   params.ultra.value=quality===3?1:0;
-  params.density.value=shafts?(haze?.098:.059):0;
+  params.density.value=shafts?(haze?.132:.064):0;
+  params.rain.value=rainOn(g)&&shafts&&time!==0?1:0;
+  params.blast.value=0;
+  const sun=scene.children.find(m=>m.isDirectionalLight);
+  if(sun)params.sunDir.value.subVectors(sun.position,sun.target.position).normalize();
+  else params.sunDir.value.set(-.5,.76,.35).normalize();
   params.lamp.value.setHex(nightSky(g)?0x649fc7:0xbfdaf8).lerp(amber,nightSky(g)?0:weather==='dust'?.93:.75*solarTime(g.map,time).gold);
-  if(heat){
+  const age=g.cine?.kind==='blast'?(g.cine.p-.46)*3:g.t-g.detonated?.time;
+  if(age>=0&&age<.42&&time!==0){
+   const blast=g.cine?.kind==='blast'?g.cine:g.detonated;
+   const center=params.heat.value.set(blast.x,blast.y??.64,blast.z??(blast.mine===false?-1.2:-20.8)).project(camera);
+   params.blast.value=1-age/.42;
+   center.set(.5+.5*center.x,.5+.5*center.y,params.blast.value);
+  }else if(heat){
    const center=params.heat.value.copy(heat).project(camera);
    center.set(.5+.5*center.x,.5+.5*center.y,Math.min(1,(g.recoil||0)+(g.eRecoil||0))*3);
   }else params.heat.value.z=0;

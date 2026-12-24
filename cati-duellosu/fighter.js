@@ -1,4 +1,5 @@
-import {character,entrance} from './personality55.js';
+import {blend} from './sculpt65.js';
+import {character,entrance,footing} from './personality55.js';
 import {ragdoll} from './ragdoll45.js';
 import {appearance,portrait} from './costume45.js';
 import * as T from './three.module.js';
@@ -11,7 +12,7 @@ export function costumeWind(map,turn,t,reduced=false){
   return reduced?wind*.36:wind*(1+.23*Math.sin(t*2.21)+.12*Math.sin(t*4.57+.63));
 }
 
-// Articulated low-poly duellist, in metres. The caller owns the transform of root.
+// Articulated duellist, in metres. The caller owns the transform of root.
 // The clothing, face and equipment are baked into one coloured mesh per joint.
 export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
   const V = T.Vector3, mix = T.MathUtils.lerp, pi = Math.PI;
@@ -25,7 +26,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
   const root = joint(null,enemy?'Kızıl':'Turkuaz'), actor=joint(root,'pose');
   const torso=joint(actor,'torso'), head=joint(torso,'head',0,.805,-.044);
   const gun=joint(actor,'rifle'), muzzle=joint(gun,'muzzle',0,0,-1.445);
-  const material = new T.MeshStandardMaterial({vertexColors:true,roughness:.78,metalness:.06});
+  const material = new T.MeshStandardMaterial({vertexColors:true,roughness:.67,metalness:.012});
   const alloy = new T.MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.46});
   const leather=new T.MeshStandardMaterial({vertexColors:true,roughness:.54,metalness:.03});
   leather.name='leather';
@@ -36,11 +37,13 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
   const recoilPeak=enemy?1:tuneGun({head:0,body:0,bolt:1000},kit?.gear).recoil;
   const cache=new Map(), colour=new T.Color();
   function batch(group) {
-    if (!cache.has(group)) cache.set(group,{v:[],c:[]});
+    if (!cache.has(group)) cache.set(group,{v:[],c:[],indices:[]});
     return cache.get(group);
   }
   function tri(group,c,a,b,d) {
     const data=batch(group);
+    const k=data.v.length/3;
+    data.indices.push(k,k+1,k+2);
     data.v.push(...a,...b,...d);
     colour.setHex(c);
     for(let i=0;i<3;i++) data.c.push(colour.r,colour.g,colour.b);
@@ -50,33 +53,46 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     geo.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x,y,z);
     const p=geo.getAttribute('position'), idx=geo.index, out=batch(g);
     colour.setHex(c);
-    for(let k=0;k<(idx?idx.count:p.count);k++){
-      const i=idx?idx.getX(k):k;
+    const first=out.v.length/3;
+    for(let i=0;i<p.count;i++){
       out.v.push(p.getX(i),p.getY(i),p.getZ(i));
       out.c.push(colour.r,colour.g,colour.b);
     }
+    for(let k=0;k<(idx?idx.count:p.count);k++)out.indices.push(first+(idx?idx.getX(k):k));
     geo.dispose();
   }
   const box=(g,c,x,y,z,w,h,d,...r)=>solid(g,c,new T.BoxGeometry(w,h,d),x,y,z,...r);
-  const ball=(g,c,x,y,z,w,h,d,...r)=>solid(g,c,new T.IcosahedronGeometry(1,0).scale(w,h,d),x,y,z,...r);
+  const ball=(g,c,x,y,z,w,h,d,...r)=>{
+    const small=Math.max(w,h,d)<.047;
+    solid(g,c,new T.SphereGeometry(1,small?7:10,small?4:7).scale(w,h,d),x,y,z,...r);
+  };
   const tube=(g,c,x,y,z,rt,rb,len,rx=0,rz=0)=>solid(g,c,new T.CylinderGeometry(rt,rb,len,10),x,y,z,rx,0,rz);
   const barrel=(c,z,r,len,y=0)=>tube(gun,c,0,y,z,r,r,len,pi/2);
+  // Continuous parametric patches share vertices along both axes. Separate
+  // patches preserve hard seams, such as the front and side faces of a lid.
+  function patch(g,cols,rows,vertex,reverse=false,loop=false){
+    const {v,c,indices}=batch(g),n=cols+(loop?0:1),first=v.length/3;
+    for(let j=0;j<=rows;j++)for(let i=0;i<n;i++){
+      const [x,y,z,color]=vertex(i/cols,j/rows,i,j);
+      v.push(x,y,z);
+      colour.setHex(color);c.push(colour.r,colour.g,colour.b);
+      if(j<rows&&i<cols){
+        const a=first+j*n+i,b=first+j*n+(i+1)%n;
+        if(reverse)indices.push(a,b,a+n,b,b+n,a+n);
+        else indices.push(a,a+n,b,b,a+n,b+n);
+      }
+    }
+  }
   // Successive elliptical sections, ordered bottom-up. Optional centre offset in z,x.
-  function shell(g,c,rows,n=8) {
-    let prev;
-    for(let j=0;j<rows.length;j++){
-      const [y,w,d,z=0,x=0]=rows[j], ring=[];
-      for(let i=0;i<n;i++){
-        const a=(i+.5)*2*pi/n;
-        ring.push([x+w*Math.sin(a),y,z-d*Math.cos(a)]);
-      }
-      for(let i=0;i<n;i++) {
-        const k=(i+1)%n;
-        if(prev) quad(g,c,prev[i],ring[i],ring[k],prev[k]);
-        if(j===0) tri(g,c,[x,y,z],ring[i],ring[k]);
-        if(j===rows.length-1) tri(g,c,[x,y,z],ring[k],ring[i]);
-      }
-      prev=ring;
+  function shell(g,c,rows,n=12) {
+    patch(g,n,rows.length-1,(u,v,i,j)=>{
+      const [y,w,d,z=0,x=0]=rows[j],a=(u+.5/n)*2*pi;
+      return [x+w*Math.sin(a),y,z-d*Math.cos(a),c];
+    },false,true);
+    for(const j of [0,rows.length-1]){
+      const [y,w,d,z=0,x=0]=rows[j];
+      const p=i=>[x+w*Math.sin((i+.5)*2*pi/n),y,z-d*Math.cos((i+.5)*2*pi/n)];
+      for(let i=0;i<n;i++)tri(g,c,[x,y,z],p(j?i+1:i),p(j?i:i+1));
     }
   }
   // Convex XY plate with a slight wrap towards the sides of the face.
@@ -109,8 +125,8 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     [0x28652a,0xabe52c],[0x0143b0,0x08dbff],[0xa0540b,0xffdf44]
   ][optic===2?0:optic===3?4:style%6]||[0xf86b00,0xffb000];
 
-  const {eyes,brows,pupils,frame,gleam,lens,mouth,teeth,eyebrows}=portrait(style,head,look,
-    {joint,shell,plate,ball,box,tube,tri,quad,tint,highlight,accent,ink,pearl,steel,gold});
+  const {hood,eyes,brows,pupils,frame,gleam,lens,mouth,teeth,eyebrows}=portrait(style,head,look,
+    {joint,patch,shell,plate,ball,box,tube,tri,quad,tint,highlight,accent,ink,pearl,steel,gold});
   // The CPU rasterizer draws only opaque geometry. It keeps the coloured
   // rims and glints. WebGL enables the partially silvered layer as well.
   const filter=look.glasses?new T.MeshStandardMaterial({
@@ -120,9 +136,9 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
   head.scale.x=(female?.953:1)/build;
   if(!cut){
   if(style===1) {
-    shell(head,edge,[[.048,.266,.266],[.19,.25,.249],[.29,.121,.121]],10);
-    shell(head,pad,[[.088,.259,.269],[.158,.264,.261],[.251,.201,.188],[.292,.127,.128]],10);
-    box(head,ink,0,.184,-.092,.093,.061,.414,-.47);
+    shell(head,edge,[[.081,.261,.247],[.19,.25,.249],[.29,.121,.121]],18);
+    shell(head,pad,[[.099,.259,.269],[.158,.264,.261],[.227,.228,.221],[.281,.16,.161],[.309,.058,.055]],18);
+    box(head,ink,0,.211,-.092,.082,.051,.397,-.41);
     for(const s of sides){
       box(head,rubber,.233*s,.013,0,.076,.219,.193,-.23);
       box(head,trim,.273*s,.021,0,.016,.047,.152,-.23);
@@ -131,13 +147,13 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       box(head,i===1?trim:edge,d*(.088+i*.047),.193-i*.017,-.213+i*.017,.022,.066,.02,-.47,d*.43,d*.33);
   } else if(style===2) {
     shell(head,cloth,[[-.235,.246,.159,.093],[-.087,.239,.17,.103],[.12,.257,.183,.062],[.263,.149,.119]],10);
-    shell(head,pad,[[.069,.26,.25],[.154,.285,.279],[.245,.248,.24],[.291,.124,.122]],12);
-    shell(head,edge,[[.117,.281,.274],[.147,.295,.289]],12);
+    shell(head,pad,[[.079,.23,.224],[.104,.265,.252],[.154,.285,.279],[.236,.248,.24],[.281,.184,.16],[.306,.082,.075]],24);
+    shell(head,edge,[[.117,.281,.274],[.147,.295,.289]],24);
     box(head,edge,.091,.149,-.253,.084,.084,.024,0,-.27,pi/4);
     box(head,trim,.09,.149,-.267,.054,.054,.019,0,-.27,pi/4);
     ball(head,0x12b7ca,.089,.149,-.277,.023,.023,.016);
   } else if(style===3) {
-    shell(head,cloth,[[.081,.249,.242],[.198,.24,.231],[.25,.186,.175],[.262,.136,.115]]);
+    shell(head,cloth,[[.081,.249,.242],[.161,.248,.24],[.219,.222,.209],[.268,.163,.155],[.295,.067,.075]],20);
     box(head,edge,0,.105,-.244,.42,.033,.243,.065);
     box(head,trim,0,.098,-.367,.37,.014,.013);
     box(head,pad,0,.179,-.221,.114,.088,.02);
@@ -156,9 +172,9 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     }
     shell(head,edge,[[.073,.227,.23,-.02],[.151,.218,.229,-.01],[.215,.162,.16]]);
   } else if(style===5) {
-    shell(head,ink,[[.065,.234,.233],[.112,.252,.246],[.176,.251,.256]]);
-    shell(head,trim,[[.087,.248,.242],[.108,.252,.251]]);
-    shell(head,pad,[[.091,.206,.206,0,-.072],[.147,.296,.275,0,-.047],[.248,.24,.241,0,-.023],[.266,.187,.123]]);
+    shell(head,ink,[[.065,.234,.233],[.112,.252,.246],[.176,.251,.256]],20);
+    shell(head,trim,[[.087,.248,.242],[.108,.252,.251]],20);
+    shell(head,pad,[[.091,.206,.206,0,-.072],[.147,.296,.275,0,-.047],[.248,.24,.241,0,-.023],[.266,.187,.123],[.281,.095,.086]],20);
     box(head,ink,.073,.182,-.246,.131,.116,.035,0,.17);
     box(head,trim,.069,.182,-.267,.066,.066,.018,0,.17,.785);
     box(head,bright,.069,.182,-.278,.031,.031,.012,0,.17,.785);
@@ -166,12 +182,14 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
   }
   // Torso, layered ballistic vest, belt and rear equipment.
   const harness=joint(torso,'harness');
+  const gearSwing=sides.map(s=>joint(torso,'belt pouch',.222*s,.183,.018));
+  const coattails=[];
   const hide=[2,5,6,8,10].includes(style)?0x673528:0x242338;
   const flap=[2,5,6,8,10].includes(style)?0x9d5733:lead;
-  const waist=.18*cue.waist,shoulders=.317*cue.shoulder;
-  shell(torso,cloth,[[-.104,.194,.135],[.047,waist,.132],[.209,waist+.043,.142],[.349,shoulders-.024,.178],[.476,shoulders,.151],[.554,.145,.107]],10);
+  const waist=.18*cue.waist,shoulders=.326*cue.shoulder;
+  shell(torso,cloth,[[-.134,.138,.1],[-.088,.208,.146],[-.025,.223,.152],[.051,waist,.137],[.209,waist+.043,.149],[.349,shoulders-.024,.181],[.449,shoulders+.013,.152],[.504,shoulders-.036,.139],[.554,.145,.107]],16);
   shell(torso,ink,[[.103,.208,.149],[.335,.272,.186],[.471,.244,.162]]);
-  shell(torso,skin,[[.48,.106,.104],[.667,.115,.121]]);
+  shell(torso,skin,[[.48,.106,.104],[.591,.116,.117],[.714,.109,.111,-.029]]);
   box(torso,lead,0,.292,-.153,.314,.239,.058);
   box(torso,rubber,0,.293,-.184,.251,.144,.023);
   for (const s of sides) {
@@ -235,8 +253,16 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     box(torso,steel,s*.108,.15,-.222,.048,.032,.014);
     box(torso,trim,s*.108,.15,-.23,.02,.012,.006);
     if(style===8||style===1||style===5)box(torso,pad,s*.254,.462,0,.144,.09,.297,0,0,-s*.24);
-    if(style===7||style===11||style===2)
-      shell(torso,cloth,[[-.191,.094,.151,.032,s*.17],[-.067,.075,.149,0,s*.143],[.035,.054,.124,.011,s*.135]],7);
+    if([2,4,5,7,8,11].includes(style)){
+      const hem=joint(torso,'coat',s*.161,.03,.052);
+      coattails.push({s,hem});
+      const length=style===7?.403:style===5?.284:.231;
+      patch(hem,12,9,(u,v,i,j)=>{
+        const a=(u-.4)*3.47,flare=1+.36*(1-v),drop=1-v;
+        const tone=j===0||i===0?edge:j===1||i===1?trim:blend(cloth,pad,.34+.19*Math.cos(a*4));
+        return [s*(.086*flare*Math.cos(a)+.043*drop),-length*drop*(.61+.53*u),.177*flare*Math.sin(a),tone];
+      },s<0);
+    }
   }
   box(torso,edge,0,.462,-.239,.088,.088,.02,0,0,pi/4);
   box(torso,trim,0,.462,-.254,.064,.064,.018,0,0,pi/4);
@@ -248,9 +274,11 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     insert(pad,[[.018,.238],[.028,.312],[.145,.35],[.115,.24]],-.226);
     insert(edge,[[.037,.271],[.129,.307],[.123,.284],[.034,.256]],-.228);
     insert(trim,[[.026,.316],[.139,.355],[.138,.345],[.025,.306]],-.228);
-    box(harness,flap,.222*s,.121,.018,.078,.118,.124);
-    box(harness,hide,.24*s,.153,.018,.06,.062,.135);
-    box(torso,steel,.27*s,.14,.018,.014,.034,.032);
+    const wallet=gearSwing[s<0?0:1];
+    shell(wallet,flap,[[-.142,.036,.063],[-.127,.048,.082],[-.053,.05,.083],[0,.035,.072]]);
+    shell(wallet,hide,[[-.077,.053,.085],[-.026,.056,.086],[.004,.043,.074]]);
+    box(wallet,steel,.054*s,-.057,0,.014,.034,.032);
+    box(wallet,trim,.062*s,-.057,0,.009,.013,.022);
     const retainer=style===5?trim:edge;
     for(let i=0;i<2;i++)box(harness,retainer,.19*s,.171+i*.023,.076,.081,.01,.128,0,0,.12*s);
     if(s<0||style===8){
@@ -303,10 +331,25 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const pos=new T.BufferAttribute(new Float32Array(source.length*3),3).setUsage(T.DynamicDrawUsage);
     geo.setAttribute('position',pos);geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
     geo.setIndex(indices);
+    // Keep the undamaged indices. Split the outer hem only along its
+    // woven seams and restore it exactly when replaying before an impact.
+    let ripped=0;
+    const cuts=[];
+    if(name==='cape')for(let i=0;i<indices.length;i+=3){
+      const a=source[indices[i]]%(nc*nr),row=Math.floor(a/nc),col=a%nc;
+      if(row>=16&&[2,5,9].includes(col))cuts.push([i,(21-row)*.148+.05*(col%3)]);
+    }
     const mesh=new T.Mesh(geo,clothMaterial);
     mesh.name=name;mesh.frustumCulled=false;mesh.castShadow=true;parent.add(mesh);
     return {
       point(i,v){v.toArray(data,3*i)},
+      tear(amount){
+        const level=Math.floor(10*amount);
+        if(level===ripped)return;
+        ripped=level;
+        for(const [i,threshold] of cuts)geo.index.array[i]=level*.1>threshold?indices[i+1]:indices[i];
+        geo.index.needsUpdate=true;
+      },
       flush(){
         for(let i=0;i<source.length;i++){
           const p=source[i]*3;pos.setXYZ(i,data[p],data[p+1],data[p+2]);
@@ -368,21 +411,21 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
   const hem=span.map((x,i)=>[0,.043,.18,.009,.052,.117,.021,.082,.24,.029,.138,.012,.036][i]);
   // Exposed quiff and loose nape locks. Helmet, hood and beret variants have
   // their own attachment heights and lengths; the visor stays unobstructed.
-  const locks=[],hairFaces=[],ringSize=5,sections=6;
+  const locks=[],hairFaces=[],ringSize=8,sections=8;
 
   function tuft(x,y,z,width,length,lift,bend,shade){
     const first=locks.length*ringSize*sections;
     locks.push({x,y,z,width,length,lift,bend,first});
     for(let i=0;i<sections-1;i++)for(let j=0;j<ringSize;j++){
       const a=first+i*ringSize+j,b=first+i*ringSize+(j+1)%ringSize;
-      const color=j===0&&i>1?streak:j===2?hair:shade;
+      const color=j===0&&i>1?lock:j===2?hair:shade;
       hairFaces.push([a,b,a+ringSize,color],[b,b+ringSize,a+ringSize,color]);
     }
   }
   if(cut===1||(!style&&!cut)){
     for(let k=-3;k<=3;k++){
       const u=k/3;
-      tuft(.146*u,.173-.045*u*u,-.095+.044*u*u,.059,.39-.09*u*u,
+      tuft(.146*u,.173-.045*u*u,-.095+.044*u*u,.059,.312-.06*u*u,
         .102+.039*Math.cos(k*3.1),.067*u,k%2?lock:hair);
     }
   }
@@ -400,7 +443,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     }
   }else for(let i=-2;i<=2;i++){
     const x=i*.059;
-    tuft(x,(cut?.024:tuftY)+.024*Math.sin(i*3),cut?.147:tuftZ,.053,.239+.034*Math.cos(i*2),
+    tuft(x,(cut?.024:tuftY)+.024*Math.sin(i*3),cut?.147:tuftZ,.053,.154+.034*Math.cos(i*2),
       -.044+.033*Math.cos(i*3),i*.027,style===4?pearl:i%2?hair:lock);
   }
   const hairMesh=textile(head,'wind-hair',locks.length*sections*ringSize,hairFaces);
@@ -479,7 +522,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
         cape.point(panelIndex(s,i,j),vtx);
       }
     }
-    cape.flush();
+    cape.tear(tear);cape.flush();
     }
     for(let k=0;k<locks.length;k++){
       const strand=locks[k];
@@ -687,60 +730,93 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const openTip=gloves===1||(!gloves&&style!==4&&style!==1);
     const nail=style===6||style===9?0xc03352:new T.Color(skin).lerp(new T.Color(0xffe2c4),.34).getHex();
     ball(hand,gauntlet,.017*s,-.009,.008,.071,.084,.086);
-    box(hand,pads,.055*s,.006,0,.033,.074,.104);
-    box(hand,gloves===3?accent:trim,.073*s,.009,.003,.008,.019,.058);
-    for(let j=0;j<3;j++)box(hand,gauntlet,.072*s,-.031+j*.032,-.039,.021,.019,.028,0,-.29*s);
+    ball(hand,pads,.064*s,.006,0,.028,.057,.062);
+    ball(hand,gauntlet,.075*s,.006,0,.019,.041,.054);
+    box(hand,gloves===3?accent:trim,.094*s,.009,.003,.006,.012,.046);
     ball(hand,gauntlet,-s*.027,.042,.022,.041,.039,.069);
     ball(hand,openTip?skin:pads,-s*.04,.047,-.022,.026,.028,.033,.19);
     if(openTip)box(hand,nail,-s*.057,.056,-.03,.008,.017,.02,.2,-.31*s);
     // A joint at each knuckle. Rotation opens the actual grip instead of
     // swapping in extra fingers for a gesture. Nails face the back of the hand.
-    const digits=[];
+    const digits=[],tips=[];
     for(let i=0;i<4;i++){
       const len=[.092,.1,.09,.074][i];
       const digit=joint(hand,['index','middle','ring','pinky'][i],s*.036,.043-.03*i,-.043);
       digits.push(digit);
       ball(hand,pads,.042*s,.043-.03*i,-.042,.026,.02,.024);
-      box(digit,gauntlet,0,0,-.021,.034,.029,.047);
-      box(digit,pads,s*.014,0,-.019,.013,.024,.029);
+      // Two phalanges curl around the stock. The index can straighten
+      // independently to reach the trigger while the palm remains planted.
+      const tip=joint(digit,'distal',0,0,-len*.46);
+      tips.push(tip);
       const finger=openTip?skin:gauntlet;
-      box(digit,finger,-s*.004,0,-len*.66,.029,.026,len*.51,0,.18*s);
-      ball(digit,finger,-s*.009,0,-len*.91,.016,.015,.017);
-      box(digit,openTip?nail:pads,s*.006,0,-len*.851,.005,.017,.019,0,.18*s);
+      ball(digit,gauntlet,0,0,-len*.225,.017,.0145,len*.343);
+      ball(digit,pads,.012*s,0,-len*.219,.008,.012,len*.237);
+      ball(tip,finger,0,0,-len*.214,.0147,.0135,len*.324);
+      ball(tip,finger,-s*.004,0,-len*.432,.013,.012,len*.173,0,s*.24);
+      ball(tip,openTip?nail:pads,s*.009,0,-len*.413,.003,.008,.011,0,.18*s);
     }
     const upper=joint(actor,'sleeve'), lower=joint(actor,'forearm');
     const thigh=joint(actor,'thigh'), shin=joint(actor,'shin'), boot=joint(actor,'boot');
-    shell(upper,cloth,[[-.339,.079,.078],[-.226,.095,.092],[-.093,.112,.115],[.03,.105,.099],[.085,.068,.058]]);
+    shell(upper,cloth,[[-.382,.048,.046],[-.341,.078,.08],[-.279,.101,.094],[-.23,.105,.103],[-.174,.115,.119],[-.099,.113,.102],[.025,.113,.112],[.092,.068,.058]]);
     if(style===4||style===11)for(let i=-2;i<=2;i++)ball(upper,pearl,.119*s,-.117,.045*i,.034,.044,.037);
     if(style===8||style===10){
       box(upper,edge,.121*s,-.027,0,.065,.165,.19);
       for(let k=0;k<3;k++)box(upper,trim,.157*s,.014-k*.04,0,.012,.019,.138,.16);
     }
-    shell(upper,pad,[[-.126,.132,.123],[-.049,.142,.135],[.066,.119,.112],[.106,.064,.059]]);
-    shell(upper,trim,[[-.131,.134,.125],[-.106,.139,.13]]);
+    shell(upper,pad,[[-.126,.132,.123],[-.097,.146,.136],[-.034,.151,.145],[.028,.144,.135],[.081,.113,.104],[.109,.075,.069],[.122,.032,.03]],16);
+    patch(upper,14,7,(u,v,i,j)=>{
+      const a=(u-.5)*2.16,r=.159-.012*v*v;
+      const tone=i===0||i===14||j===0?edge:j===1?trim:blend(pad,cloth,.12+.42*(1-v));
+      return [s*r*Math.cos(a),-.094+.142*v+.022*Math.cos(2*a),r*Math.sin(a),tone];
+    },s<0);
+    shell(upper,trim,[[-.131,.136,.127],[-.106,.147,.137]],16);
+    const scratches=joint(upper,'scratches');
+    for(let k=0;k<3;k++){
+      patch(scratches,2,6,(u,v)=>{
+        const a=-1.53+.51*v+.158*k+.049*u*Math.sin(pi*v);
+        const y=-.081+.089*v-.011*k,r=.164;
+        return [s*r*Math.cos(a),y,r*Math.sin(a),u>.5?pearl:edge];
+      },s<0);
+    }
     shell(upper,edge,[[-.309,.098,.094],[-.253,.106,.102]]);
-    shell(upper,accent,[[-.226,.102,.11],[-.17,.112,.119]]);
+    shell(upper,accent,[[-.226,.109,.113],[-.213,.116,.12],[-.181,.118,.124],[-.17,.116,.122]]);
+    shell(upper,edge,[[-.239,.108,.108],[-.226,.11,.115]]);
     if(style===1||style===4){
       shell(upper,trim,[[-.255,.101,.105],[-.24,.103,.108]]);
     }
     box(upper,accent,0,-.053,.122,.095,.054,.019);
-    shell(lower,style===4?cloth:style===1?edge:skin,[[-.282,.054,.054],[-.092,.084,.08],[-.018,.079,.079]]);
+    shell(lower,style===4?cloth:style===1?edge:skin,[[-.312,.057,.054],[-.156,.076,.073],[-.088,.091,.087],[-.002,.083,.082]]);
+    if([0,3,6,7,8,9,10].includes(style)){
+      patch(lower,18,6,(u,v,i,j)=>{
+        const a=2*pi*u,r=.089-.006*v+.001*Math.cos(a*4);
+        const tone=j===3?skin:blend(skin,ink,.76);
+        return [s*r*Math.cos(a),-.108-.039*v+.011*Math.cos(a*6),.967*r*Math.sin(a),tone];
+      },s>0,true);
+    }
     ball(lower,edge,0,-.021,0,.093,.094,.094);
-    shell(lower,rubber,[[-.33,.066,.061],[-.211,.083,.078],[-.182,.079,.076]]);
+    shell(lower,rubber,[[-.346,.059,.058],[-.31,.072,.069],[-.211,.083,.078],[-.182,.079,.076]]);
     shell(lower,trim,[[-.232,.083,.08],[-.211,.087,.082]]);
-    shell(thigh,edge,[[-.424,.084,.093],[-.202,.112,.126],[-.052,.124,.133],[.056,.112,.121]]);
+    shell(thigh,edge,[[-.448,.076,.081],[-.387,.096,.106],[-.337,.105,.114],[-.275,.109,.119],[-.2,.117,.132],[-.132,.127,.137],[-.052,.134,.141],[.054,.114,.124]]);
+    patch(thigh,10,6,(u,v,i,j)=>{
+      const a=(u-.5)*1.89,r=.111+.024*v;
+      return [s*r*Math.sin(a),-.339+.267*v+.027*Math.cos(a*3),-r*1.107*Math.cos(a),
+        j===0?pad:j===1||i<1?edge:blend(cloth,pad,.21+.17*Math.sin(a*4))];
+    },s<0);
     box(thigh,pad,s*.079,-.152,-.088,.033,.215,.036,0,0,s*.062);
     box(thigh,trim,s*.081,-.226,-.094,.033,.025,.04);
     shell(thigh,rubber,[[-.267,.117,.12],[-.214,.122,.129]]);
     box(thigh,lead,s*.097,-.169,.012,.082,.172,.143);
     box(thigh,ink,s*.105,-.126,.016,.091,.059,.148);
     box(thigh,trim,s*.151,-.131,.012,.011,.032,.044);
-    shell(shin,cloth,[[-.39,.071,.078],[-.164,.098,.104],[.021,.091,.094]]);
+    shell(shin,cloth,[[-.399,.075,.078],[-.237,.09,.094],[-.154,.105,.113,.012],[-.097,.106,.112,.009],[.044,.087,.096]]);
+    shell(shin,edge,[[-.212,.098,.103],[-.196,.105,.109],[-.183,.104,.111]]);
+    shell(shin,pad,[[-.186,.105,.112],[-.17,.107,.113]]);
     ball(shin,lead,0,0,-.053,.122,.132,.105);
     box(shin,rubber,0,0,-.133,.117,.113,.036);
     shell(shin,rubber,[[-.41,.089,.087],[-.244,.107,.111]]);
     shell(shin,steel,[[-.274,.106,.107],[-.235,.107,.112]]);
-    shell(boot,hide,[[-.105,.115,.194,-.041],[-.055,.118,.197,-.041],[-.011,.109,.176,-.036],[.099,.094,.098,.002]]);
+    shell(boot,hide,[[-.105,.115,.194,-.041],[-.055,.118,.197,-.041],[-.019,.113,.193,-.041],[.012,.109,.157,-.026],[.081,.099,.107,.002],[.119,.093,.093,.008]]);
+    shell(boot,rubber,[[.053,.103,.116],[.089,.109,.111],[.12,.098,.101]]);
     shell(boot,lead,[[-.091,.119,.201,-.041],[-.066,.12,.202,-.041]]);
     box(boot,accent,0,-.022,.124,.094,.036,.026);
     box(lower,lead,s*.063,-.24,.006,.041,.087,.102);
@@ -756,28 +832,47 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     }
     box(shin,trim,0,-.031,-.154,.066,.012,.011);
     for(let i=0;i<4;i++)box(boot,rubber,0,-.097,.064-.074*i,.19,.016,.039);
-    for(let i=0;i<3;i++)box(boot,steel,0,.004+i*.023,-.16+i*.018,.128,.009,.016,-.49,0,i%2?.08:-.08);
+    for(let i=0;i<3;i++)box(boot,steel,0,.003+i*.023,-.183+i*.026,.127,.01,.018,-.49,0,i%2?.08:-.08);
     for(const limb of [upper,lower,thigh,shin])limb.scale.x=limb.scale.z=Math.sqrt(build);
-    return {s,hand,digits,upper,lower,thigh,shin,boot};
+    return {s,hand,digits,tips,scratches,upper,lower,thigh,shin,boot};
   });
 
+  // Brass rims and a recessed glass front on each barrel.
+  const binoculars=joint(head,'binoculars');
+  if(style===5){
+    for(const s of sides){
+      tube(binoculars,rubber,s*.085,0,0,.072,.063,.179,pi/2);
+      tube(binoculars,trim,s*.085,0,-.068,.074,.074,.02,pi/2);
+      tube(binoculars,ink,s*.085,0,-.094,.071,.071,.027,pi/2);
+      tube(binoculars,0x15507a,s*.085,0,-.109,.054,.054,.009,pi/2);
+      ball(binoculars,high,s*.085+.015,.025,-.115,.017,.01,.002);
+    }
+    box(binoculars,lead,0,.013,.025,.092,.049,.104);
+  }
   const points=new Map();
-  for(const [group,{v,c}] of cache) {
+  for(const [group,{v,c,indices}] of cache) {
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(v,3));
+    geo.setIndex(indices);
     geo.setAttribute('color',new T.Float32BufferAttribute(c,3));
     geo.computeVertexNormals();
     const surface=group===frame||group===gleam?glass:group===lens?filter:
       group===gun||group===bolt||group===magazine||group===trigger?alloy:
-      group===harness||group.name==='glove'||group.name==='boot'?leather:
-      group===torso||['sleeve','thigh','shin'].includes(group.name)?textileSurface:material;
+      group===harness||group.name==='belt pouch'||group.name==='glove'||group.name==='boot'?leather:
+      group===torso||['sleeve','thigh','shin','coat','cowl'].includes(group.name)?textileSurface:material;
     const mesh=new T.Mesh(geo,surface);
-    if(group===lens)mesh.onBeforeRender=()=>{filter.opacity=.24};
+    if(group===lens)mesh.onBeforeRender=()=>{filter.opacity=.15};
     points.set(group,geo.attributes.position.array);
     mesh.castShadow=group!==lens;
     group.add(mesh);
   }
   cache.clear();
+  // The discarded box shares a mesh with the fresh magazine. They
+  // coexist during the change and the old one tumbles past the belt.
+  const spent=magazine.children[0].clone();
+  spent.name='empty magazine';
+  gun.add(spent);
+  const spentMatrix=new T.Matrix4();
 
   // The flash and ejected case are attached to the animated barrel and breech.
   const flare=new T.Mesh(new T.OctahedronGeometry(.09),new T.MeshBasicMaterial({color:0xffec8c}));
@@ -831,7 +926,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
   const lips=mouth.children.find(part=>part.isMesh).geometry.attributes.position;
   const neutral=lips.array.slice();
   lips.setUsage(T.DynamicDrawUsage);
-  const naturalSmile=[0,.36,0,.08,.12,0,.21,0,0,.48,.56,.18][style];
+  const naturalSmile=[.1,.36,0,.34,.12,0,.55,0,0,.87,.71,.27][style];
   const relaxed={...entrance(style,0),signal:0};
   function update(t=0,crouch=0,stride=0,kick=0,fall=0,aim=0,hit=0,kind='body',side=1,motion={}) {
     // Authored impulses followed by two-link contact solves. Absolute time
@@ -840,10 +935,13 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const quiet=!!motion.reduced;
     const clock=quiet?0:(motion.windTime??t),alive=1-smooth(f,0,.14);
     const wet=clamp((motion.rain?.59:0)+(quiet?0:motion.water||0),0,1);
-    const rotor=motion.map===6?.68+.3*Math.sin(clock*18):0;
-    const rush=motion.map===13?.85+.14*Math.cos(clock*6):0;
+    const deck=quiet?{}:footing(motion.map,clock);
+    const rotor=deck.rotor||0,rush=deck.rush||0;
+    const dodgeShot=quiet?0:clamp(motion.nearMiss||0,-1,1)*alive;
+    const flinch=Math.abs(dodgeShot);
+    const damage=clamp(motion.damage??1-(motion.health??1),0,1);
     const shock=quiet?0:side*clamp(motion.blast||0,0,1);
-    const gravity=motion.map===23?.11:motion.map===31?1.62:9.81;
+    const gravity=motion.map===23?.11:motion.map===31?1.62:motion.map===42?3.71:9.81;
     const gravityRatio=gravity/9.81;
     const bones=f>0&&!quiet?simulate(f,side,region,blast,crouch,gravity):null;
     const physical=bones?smooth(f,.091,.387)*(1-.84*smooth(f,.57,.943)):0;
@@ -855,13 +953,22 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const point=celebrate===5?v:0,heart=celebrate===6?v:0,bow=celebrate===7?v:0;
     const kiss=celebrate===8?v:0,arms=celebrate===9?v:0;
     const blow=celebrate===8?(quiet?v:smooth(victory,.44,.83)):0;
-    const enter=motion.intro>0&&motion.intro<1&&!f&&!v&&!quiet?entrance(style,motion.intro):relaxed;
+    const u=motion.intro||motion.gesture||0;
+    const enter=u>0&&u<1&&!f&&!v&&!quiet?entrance(style,u):relaxed;
+    const presenting=enter.beat;
+    const scanGlass=enter.signal===8?presenting:0;
+    binoculars.visible=scanGlass>.014;
+    binoculars.scale.setScalar(smooth(scanGlass,0,.46));
+    binoculars.position.set(-.251*(1-scanGlass),.011-.524*(1-scanGlass),-.36);
+    hood.position.set(0,-.065*presenting,-.042*presenting);
+    glass.emissive.setHex(0xb442ff).multiplyScalar(.87*enter.visor);
+    if(filter)filter.emissive.copy(glass.emissive);
     const gesture=enter.signal?enter.beat:0;
     const freeHand=salute+lift+peace+(celebrate===3?v:0)+point+heart+bow+kiss+arms+gesture;
     const strain=(1-v)*alive*(1-smooth(motion.health??1,.06,.47));
     const feedback=clamp(motion.feedback||0,-1,1)*alive*(1-v);
     const miss=Math.max(0,-feedback),success=Math.max(0,feedback);
-    const balance=quiet?0:clamp(motion.balance||0,-.32,.32)*alive;
+    const balance=quiet?0:clamp((motion.balance||0)+(deck.bank||0),-.32,.32)*alive;
     const peek=clamp(motion.peek||0,-1,1)*alive*(1-v);
     const staggerStep=quiet?0:hop(f,.038,.283);
     const snatch=motion.edge&&!quiet?hop(f,.237,.727):0;
@@ -869,42 +976,47 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const reload=f||victory||enter.beat?0:clamp(motion.reload||0,0,1);
     const check=smooth(reload,0,light?.124:heavy?.238:.19)-smooth(reload,.78,1);
     const grip=smooth(reload,.05,.21)-smooth(reload,.73,.91);
+    const fetch=smooth(reload,.326,.438)-smooth(reload,.451,.608);
     const remove=smooth(reload,light?.134:.21,heavy?.48:.421)-smooth(reload,light?.48:.52,heavy?.759:.73);
     const rack=hop(reload,.75,.94);
     aim=clamp(aim,0,1)*(1-check)*(1-v)*(1-enter.beat);
+    const hold=clamp(motion.hold??smooth(aim,.76,1),0,1)*alive*(1-check);
     if(quiet)t=0;
-    material.roughness=.78-.44*wet;clothMaterial.color.setScalar(1-.24*wet);
+    material.roughness=.67-.35*wet;clothMaterial.color.setScalar(1-.24*wet);
     leather.roughness=.54-.27*wet;
-    textileSurface.roughness=material.roughness;
+    textileSurface.roughness=.78-.42*wet;
     clothMaterial.roughness=.86-.48*wet;
     const blink=(t+style*.379+(enemy?.47:0))%3.73;
     const shut=quiet?0:Math.max(hop(blink,2.81,2.956),style%3?0:hop(blink,3.01,3.13));
-    const scan=clamp(motion.gaze??Math.sin(t*1.47)*Math.cos(t*.71),-1,1)*(1-.72*aim)*(1-v);
-    const wince=quiet?0:Math.max(smooth(hit,.33,.86),hop(f,0,.14));
-    const grin=Math.max(success,v*(.31+.45*cue.sway),enter.beat*(style===9||style===10?.92:.1),
+    const scan=clamp(motion.gaze??Math.sin(t*1.47)*Math.cos(t*.71),-1,1)*(1-.72*aim)*(1-v)*(1-hold);
+    const scanY=clamp(motion.gazeY||0,-1,1)*(1-hold);
+    const wince=quiet?0:Math.max(smooth(hit,.33,.86),hop(f,0,.14),.61*flinch);
+    const grin=Math.max(success,v*(.31+.45*cue.sway),enter.grin,
       naturalSmile*(1-strain)*(1-aim)*(1-miss)*(1-wince)*alive);
     const sigh=Math.sin(t*(cue.rate+1.74))*strain;
-    const scowl=clamp(.37*aim+.43*hit+.22*miss+.17*strain,0,.87);
+    const scowl=clamp(.21*aim+.43*hit+.22*miss+.21*strain+.091*hold,0,.87);
     eyes.scale.y=Math.max(.048,(1-scowl)*(1-shut)*(1-smooth(f,.08,.37))*(1-wince));
     brows.position.y=.009*grin-.012*aim+.004*scan-.012*hit+.002*sigh;
     for(const {brow,s} of eyebrows){
       brow.position.y=.062+.004*cue.sway+.014*miss*s+.007*grin*s-.017*strain;
       brow.rotation.z=s*(.19*scowl-.253*grin-.262*strain)+.133*miss;
     }
-    for(const {pupil,s} of pupils){
-      pupil.position.x=.084*s+.014*scan;
-      pupil.position.y=-.007*check-.004*strain+.002*success;
-      pupil.position.z=-.197+.006*scan*s;
+    for(const {pupil,s,eye} of pupils){
+      eye.scale.y=Math.max(.043,1-(s<0?enter.wink+.32*aim:.09*strain));
+      pupil.visible=eye.scale.y*eyes.scale.y>.14;
+      pupil.position.x=.081*s+.008*scan;
+      pupil.position.y=-.006*check-.003*strain+.002*success+.006*scanY;
+      pupil.position.z=-.208+.003*scan*s;
     }
     // Bend the mouth corners up or down in the same mesh. Absolute offsets
     // avoid accumulating shape changes when scrubbing a shot in reverse.
-    const curve=.024*grin-.018*miss-.013*strain-.012*wince;
+    const curve=.019*grin-.018*miss-.013*strain-.012*wince;
     for(let i=0;i<neutral.length;i+=3){
       const x=neutral[i];
       lips.array[i+1]=neutral[i+1]+curve*(x/.072)**2+.069*x*grin*cue.sway;
     }
     lips.needsUpdate=true;
-    mouth.scale.set(1+grin*.14-miss*.23-kiss*.4,1+.44*wince+.32*strain+.193*sigh,1);
+    mouth.scale.set(1+grin*.08-miss*.11-kiss*.4,1+.44*wince+.32*strain+.193*sigh,1);
     teeth.scale.y=Math.max(.02,.84*grin+.59*wince);
     teeth.visible=teeth.scale.y>.12;
     teeth.rotation.z=.069*grin*cue.sway;
@@ -919,7 +1031,21 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     magazine.rotation.set(tipMag,swingMag,(-.36+cue.sweep)*remove);
     magazine.position.set(0,.116,.397).applyQuaternion(magazine.quaternion);
     magazine.position.add(wrist.set((-.135+cue.sweep)*remove,-.116-eject*remove,-.397+.106*remove));
+    const discard=clamp((reload-.307)/(heavy?.55:.447),0,1);
+    spent.visible=discard>0&&discard<1;
+    if(spent.visible){
+      const release=smooth(.307,light?.134:.21,heavy?.48:.421);
+      spent.rotation.set((tactical?.51:heavy?.226:precision?-.31:.126)*release+discard*3.6,
+        (cue.sweep+(light?.34:heavy?-.11:precision?-.23:tactical?.235:0))*release,(-.36+cue.sweep)*release-discard*1.64);
+      spent.position.set(0,.116,.397).applyQuaternion(spent.quaternion);
+      spent.position.add(wrist.set((-.135+cue.sweep)*release-.31*discard,-.116-eject*release-.115*discard-.97*gravityRatio*discard**2,-.397+.106*release+.142*discard));
+      // A fresh magazine comes from the belt while the old one falls.
+      magazine.visible=discard>.17;
+      magazine.position.x-=fetch*(.16+cue.sweep);
+      magazine.position.z+=fetch*(.124+.4*cue.grip);
+    }else magazine.visible=true;
     const action=Math.max(rack,Math.sin(pi*clamp(kick,0,1)));
+    const seat=hop(reload,heavy?.725:.69,heavy?.805:.773);
     bolt.position.z=(heavy?.158:precision?.146:light?.104:.114)*action;
     bolt.position.y=.016*rack;
     bolt.rotation.z=(precision?.72:light?.22:.46)*rack;
@@ -929,7 +1055,8 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const shoulder=region==='shoulder'?injury:0;
     const snap=skull?injury:0;
     const staggerX=side*(.074*injury+.109*limp+.04*shoulder);
-    crouch=clamp(crouch+.212*limp+enter.bend+.115*strain+.06*miss+.157*Math.abs(peek),0,1)*(1-v);
+    const planted=clamp(crouch+enter.bend,0,1)*(1-v);
+    crouch=clamp(crouch+.46*limp+enter.bend+.14*flinch+(deck.bend||0)*alive+.115*strain+.06*miss+.157*Math.abs(peek),0,1)*(1-v);
     const hitPulse=hop(f,0,skull?.149:.205), slack=smooth(f,.035,.29);
     const buckle=smooth(f,.077,.505), tip=smooth(f,.166,.659);
     const roll=smooth(f,.5,.845);
@@ -959,10 +1086,10 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const wind=motion.wind??costumeWind(0,1,clock,quiet)*(enemy?-1:1);
     const idle=quiet?0:(1-slack)*(1-aim)*Math.max(0,1-Math.abs(stride));
     const speed=Math.min(1,Math.abs(stride)), phase=t*cue.pace;
-    const breath=quiet?0:Math.sin(t*cue.rate)*.01+.019*sigh;
+    const breath=quiet?0:(Math.sin(t*cue.rate)*.01+.019*sigh)*(1-hold);
     const rollWeight=(1-v)*(1-check)*(1-enter.beat);
-    const tiltBody=cue.tilt*idle*rollWeight-.277*peek-.79*balance+enter.lean;
-    const shift=.093*peek+.08*balance+side*.057*staggerStep;
+    const tiltBody=cue.tilt*idle*rollWeight-.277*peek-.79*balance+enter.lean+.16*dodgeShot;
+    const shift=-.065*dodgeShot+.093*peek+.08*balance+side*.057*staggerStep;
     const pride=cue.chin*(1-aim)*(1-check)*(1-slack);
     const weight=.034*idle*Math.sin(t*(cue.rate*.52)+style*.33)*cue.sway;
     const dodge=f||quiet?0:T.MathUtils.clamp(motion.roll||0,0,1);
@@ -973,11 +1100,11 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     // Rotate the tucked skeleton around its centre of mass.
     const pivot=.65*tuck;
     actor.position.set(Math.sin(actor.rotation.z)*pivot,(1-Math.cos(actor.rotation.z))*pivot+.179*tuck,0);
-    const hip=.885-.68*crouch+.034*crouch*crouch+breath*(1-.73*aim)-.044*speed*Math.abs(Math.sin(phase))+.028*pump-.04*bow-.026*staggerStep;
+    const hip=.885+enter.jump-.68*crouch+.034*crouch*crouch+breath*(1-.73*aim)-.044*speed*Math.abs(Math.sin(phase))+.028*pump-.04*bow-.026*staggerStep;
     const startZ=.026+.131*crouch+.042*kick;
     const sink=1-(1-buckle)**.68;
     const altitude=mix(hip,.203,sink)+.052*bodyImpact+(blast?.123:.028)*hitPulse;
-    const lean0=-.055-.181*crouch+.088*kick+.108*stagger-.117*speed+.094*v-.113*check+.158*injury
+    const lean0=-.055+(deck.lean||0)*alive-.09*flinch-.181*crouch+.088*kick+.108*stagger-.117*speed+.094*v-.113*check+.158*injury
       -.53*bow-.107*heart+.139*arms-.12*strain-.111*miss-.208*tuck-.071*speed;
     const lean=mix(lean0,1.649,tip)+(skull?.104:blast?.325:.23)*hitPulse
       -(skull?.052:.242)*hop(f,.117,.423)-.108*bounce;
@@ -1006,7 +1133,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       +side*(skull?.28:.072)*hitPulse,-.132*aim*(1-slack)+.113*peace-side*(.14*slack+.111*neck));
     head.rotation.x+=pride+enter.nod-.232*bow+.115*point-.119*strain-.12*miss+.09*success-.173*tuck;
     head.rotation.y+=enter.look-.44*enter.turn-.087*peek+.15*miss*Math.sin(12*miss)+.08*point-.2*arms;
-    head.rotation.z+=cue.tilt*(1-aim)*(1-slack)*1.18-.36*tiltBody+.13*kiss-.038*grin;
+    head.rotation.z+=enter.neck+.19*dodgeShot+cue.tilt*(1-aim)*(1-slack)*1.18-.36*tiltBody+.13*kiss-.038*grin;
     if(bones){
       const pelvis=bones[0],chest=bones[1],skull=bones[2];
       torso.position.lerp(pelvis,.34*physical);
@@ -1021,7 +1148,11 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       torso.position.y+=Math.max(0,.022-bottom(torso));
       torso.updateMatrix();
       invTorso.copy(torso.matrix).invert();
-      const clearance=bottom(head,torso.matrix);
+      let clearance=bottom(head,torso.matrix);
+      if(points.has(hood)){
+        hairFrame.multiplyMatrices(torso.matrix,head.matrix);
+        clearance=Math.min(clearance,bottom(hood,hairFrame));
+      }
       const dy=Math.max(.022-clearance, Math.min(.07,.022-clearance)*roll)+.046*hop(f,.699,.816);
       head.position.y+=dy*invTorso.elements[5];
       head.position.z+=dy*invTorso.elements[6];
@@ -1030,11 +1161,12 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       if(crouch>.64)torso.position.y+=Math.max(0,.018-bottom(torso));
       torso.updateMatrix();
     }
-    const gunX=mix(.334,.153,aim)+stride*.074+weight+staggerX+.043*carry
+    const twirl=enter.signal===9?presenting:0;
+    const gunX=.348*twirl+mix(.334,.153,aim)+stride*.074+weight+staggerX+.043*carry
       +shift-.467*tiltBody+.225*arms+.214*bow-.063*tuck;
-    const gunY=hip+mix(.189,.607-.062*crouch,aim)+.015*kick-.086*shoulder+.102*check+.248*carry-.047*freeHand
+    const gunY=hip+.024*seat+.241*twirl-.032*(mass-1)+mix(.189,.607-.062*crouch,aim)+.015*kick-.086*shoulder+.102*check+.248*carry-.047*freeHand
       +.138*enter.raise+.426*arms+.116*bow+.076*tuck+.052*point+.046*balance;
-    const gunZ=-.179-.053*aim+.026*crouch+.089*kick+.349*carry+.064*tuck-.09*bow+.144*arms;
+    const gunZ=-.179+.046*rack-.183*twirl-.053*aim+.026*crouch+.089*kick+.349*carry+.064*tuck-.09*bow+.144*arms;
     // A low crouch releases nearer the deck. Roll the rifle onto its side,
     // letting the muzzle touch first and the stock skip twice.
     const dropRate=6.7*gravityRatio;
@@ -1051,6 +1183,13 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       mix(.942*(1-aim)-1.37*carry-.365*freeHand-1.71*arms-.643*bow+.46*tuck+.127*enter.turn,1.49,smooth(f,.078,land+.01))+.099*smooth(f,land,land+.173),
       mix(-.055*(1-aim)-.264*stagger-(.426+cue.sweep+(light?.28:heavy?-.18:0))*check
         +cue.cant*(1-aim)+enter.twist+.5*balance+.26*tuck+.193*arms,1.557,tilt)+.162*skip,'YXZ');
+    if(twirl){
+      // Spin about the grip, not the butt. The wrist stays in place.
+      wrist.set(0,-.105,-.226).applyQuaternion(gun.quaternion);
+      gun.rotation.y*=1-twirl;
+      gun.rotation.x+=enter.spin;
+      gun.position.add(wrist).sub(direction.set(0,-.105,-.226).applyQuaternion(gun.quaternion));
+    }
     if(f>0||crouch>.35||reload||v||enter.beat||strain||miss){
       gun.updateMatrix();
       const low=Math.min(bottom(magazine,gun.matrix),bottom(bolt,gun.matrix));
@@ -1066,8 +1205,20 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       gun.rotation.x+=u*1.7;
     }
     gun.updateMatrix();
-    for(const {s,hand,digits,upper,lower,thigh,shin,boot} of limbs) {
-      const step=Math.sin(phase)*s,base=s<0?3:9;
+    if(spent.visible){
+      spent.updateMatrix();
+      const e=spentMatrix.multiplyMatrices(gun.matrix,spent.matrix).elements;
+      let low=Infinity;
+      const p=points.get(magazine);
+      for(let k=0;k<p.length;k+=3)low=Math.min(low,e[1]*p[k]+e[5]*p[k+1]+e[9]*p[k+2]+e[13]);
+      if(low<.006){
+        const rise=.006-low+.041*hop(discard,.72,.94);
+        spent.position.add(direction.set(0,rise,0).applyQuaternion(resting.copy(gun.quaternion).invert()));
+      }
+    }
+    for(const {s,hand,digits,tips,scratches,upper,lower,thigh,shin,boot} of limbs) {
+      scratches.visible=damage>(s===side?.21:.57)||Math.abs(shock)>.13||blast&&f>0;
+      const base=s<0?3:9;
       const spin=motion.tumble||0;
       const flail=spin*Math.sin(spin*6.5+s*2);
       const loose=smooth(f,s>0?.141:.086,s>0?.574:.502);
@@ -1087,13 +1238,14 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       end.applyMatrix4(gun.matrix);
       hand.quaternion.copy(gun.quaternion);
       const reachEdge=s===grabSide?snatch:0;
-      const openPalm=s<0?salute+arms+bow+kiss+gesture*(enter.signal===3?0:1):0;
+      const openPalm=s<0?salute+arms+bow+kiss+gesture*([1,3,7,8].includes(enter.signal)?0:1):0;
       for(let n=0;n<digits.length;n++){
         const gestureFinger=s<0?(n<2?peace+lift:0)+(n===0?point:0):0;
-        const stretch=Math.min(1,openPalm+gestureFinger+.89*reachEdge+.47*loose);
+        const stretch=Math.min(1,(s<0&&enter.signal===3&&n===0?presenting*(.67+enter.wave*3):0)+openPalm+gestureFinger+.89*reachEdge+.47*loose);
         const curl=(s>0&&!n?.71+.41*kick:1.19+.061*n)*s*(1-stretch);
         const spread=s<0&&n<2?(n?-.327:.327)*peace:0;
-        digits[n].rotation.set((1.5-n)*.077*stretch-(s>0&&!n?.42*kick:0),curl+spread,0);
+        digits[n].rotation.set((1.5-n)*.077*stretch-(s>0&&!n?.42*kick:0),curl*.64+spread,0);
+        tips[n].rotation.y=curl*.81;
         digits[n].scale.z=1+.29*stretch;
       }
       if(s<0){
@@ -1113,31 +1265,37 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
           if(bow)wrist.set(-.176,.285,-.28);
           if(kiss)wrist.set(-.04-.164*blow,.669-.044*blow,-.37-.191*blow);
           if(arms)wrist.set(-.784,.733,-.054);
-          switch(enter.signal){
-            case 1:wrist.set(-.292,.884,-.152);break;
-            case 2:wrist.set(-.067,.406,-.302);break;
-            case 3:wrist.set(-.47,.831+enter.wave,-.225);break;
-            case 4:wrist.set(-.535+enter.wave,.916,-.198);break;
-            case 5:wrist.set(-.146,.933,-.251);break;
-            case 6:wrist.set(-.78,.212,-.039);break;
-          }
           wrist.applyMatrix4(torso.matrix);
+          const toHead=()=>wrist.applyQuaternion(head.quaternion).add(head.position).applyMatrix4(torso.matrix);
+          switch(enter.signal){
+            case 1:wrist.set(.004,-.132,-.087+enter.wave).applyMatrix4(gun.matrix);break;
+            case 2:wrist.set(-.231,.064,-.151);toHead();break;
+            case 3:wrist.set(-.43,.735+enter.wave,-.289).applyMatrix4(torso.matrix);break;
+            case 4:wrist.set(-.535+enter.wave,.916,-.198).applyMatrix4(torso.matrix);break;
+            case 5:wrist.set(-.053,.156,-.48+enter.wave).applyMatrix4(gun.matrix);break;
+            case 6:wrist.set(-.186+.48*enter.wave,.127+enter.wave,-.19);toHead();break;
+            case 7:wrist.set(-.22,.127-.044*presenting,-.134);toHead();break;
+            case 8:wrist.set(-.145,-.051,-.36);toHead();break;
+            case 9:wrist.set(-.328,.049,-.095).applyMatrix4(torso.matrix);break;
+          }
           end.lerp(wrist,freeHand);
           resting.setFromEuler(rest.set(1.39+.123*peace,-.21-.83*salute,.13+.36*pump));
-          if(heart||bow||enter.signal===2)resting.setFromEuler(rest.set(.08,-1.324,-.077));
+          if(heart||bow||enter.signal===1)resting.setFromEuler(rest.set(.08,-1.324,-.077));
           if(kiss)resting.setFromEuler(rest.set(.7-.55*blow,-1.31+.96*blow,.037));
-          if(arms||enter.signal===6)resting.setFromEuler(rest.set(.053,1.4,-.5));
+          if(arms||enter.signal===5)resting.setFromEuler(rest.set(.053,1.4,-.5));
+          if([2,6,7,8].includes(enter.signal))resting.setFromEuler(rest.set(.97,-.47,-1.35));
+          if(enter.signal===9)resting.setFromEuler(rest.set(-1.1,-.43,-.16));
           if(enter.signal===4)resting.setFromEuler(rest.set(1.49,0,-enter.wave*4));
           hand.quaternion.slerp(resting,freeHand);
-          if(openPalm&&!kiss&&!bow&&!arms&&enter.signal!==6&&enter.signal!==2){
+          if(openPalm&&!kiss&&!bow&&!arms&&![2,5,6,9].includes(enter.signal)){
             resting.setFromEuler(rest.set(1.455,enter.signal===4?.11:-.588,-1.439-enter.wave*4));
             hand.quaternion.slerp(resting,openPalm);
           }
         }
       }
-      const clutch=s<0&&region!=='head'&&!blast?Math.max(injury*(1-v),hop(f,.046,.351)):0;
+      const clutch=(region==='shoulder'?s===-side:s<0)&&region!=='head'&&!blast?Math.max(injury*(1-v),hop(f,.046,.351)):0;
       if(clutch){
-        wrist.set(region==='shoulder'?-.174:side*.081,region==='shoulder'?.405:.218,-.279).applyMatrix4(torso.matrix);
+        wrist.set(region==='shoulder'?side*.208:side*.081,region==='shoulder'?.459:region==='leg'?-.071:.218,region==='shoulder'?-.144:-.243).applyMatrix4(torso.matrix);
         end.lerp(wrist,clutch);
         resting.setFromEuler(rest.set(.39,-1.11,-.3));
         hand.quaternion.slerp(resting,clutch);
@@ -1178,11 +1336,11 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       const footPhase=((phase/(pi*2)+(s<0?.5:0))%1+1)%1;
       const swing=footPhase<.5?2*footPhase:0;
       const arch=Math.sin(pi*swing),cycle=footPhase<.5?2*smooth(swing,0,1)-1:3-4*footPhase;
-      end.set(mix((cue.stance+.065*crouch)*s+cue.step*cycle*stride,side*.098+s*(s===side?.424:.333),sweep),
-        .105+.131*speed*arch+.094*ankle,
-        mix(.125*s+(s>0?.302:-.083)*crouch,s===side?.068:-.104,sweep));
+      end.set(mix((cue.stance+(deck.stance||0)+.065*planted)*s+cue.step*cycle*stride,side*.098+s*(s===side?.424:.333),sweep),
+        .105+enter.jump+.131*speed*arch+.094*ankle,
+        mix(.125*s+(s>0?.302:-.083)*planted,s===side?.068:-.104,sweep));
       if(s*stride>0)end.x+=stride*skid*.348;
-      if(s===side){end.x+=side*limp*.158;end.y+=limp*.103;end.z+=.11*limp;}
+      if(s===side){end.x+=side*limp*.083;end.z+=.29*limp;}
       end.z+=.072*speed*arch*(1-2*swing);
       if(s===side){
         end.z+=.226*staggerStep;
@@ -1197,7 +1355,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       end.z+=flail*.364;
       boot.position.copy(end);
       boot.rotation.set(.411*speed*arch*(2*swing-1)+.682*sweep+.12*ankle,
-        -s*(.22+crouch*.128+.388*sweep),-.125*stride*arch+s*.65*sweep,'YXZ');
+        -s*(.22+planted*.128+.388*sweep),-.125*stride*arch+s*.65*sweep,'YXZ');
       if(f>0||speed){
         boot.position.y+=Math.max(0,(f?.022:.003)-bottom(boot));
         end.copy(boot.position);
@@ -1210,6 +1368,10 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
         bend.x=mix(bend.x,.301,w);
         bend.y=mix(bend.y,.161,w);
         bend.z=mix(bend.z,-.039,w);
+      }
+      if(s===side&&limp){
+        bend.y=mix(bend.y,.169,limp);
+        bend.z=mix(bend.z,-.097,limp);
       }
       if(f>0||crouch>.65)bend.y=Math.max(.197,bend.y);
       link(thigh,start,bend,.411);
@@ -1228,6 +1390,22 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       resting.copy(actor.quaternion).invert();
       gun.position.applyQuaternion(resting);gun.quaternion.premultiply(resting);
     }
+    for(let i=0;i<2;i++){
+      const s=sides[i],bag=gearSwing[i];
+      bag.rotation.x=(1-slack)*(.22*speed*Math.sin(phase+s)+.19*kick-.23*skid+.19*shock);
+      bag.rotation.z=s*(.056+.28*crouch+.15*Math.abs(shock));
+    }
+    for(const {hem,s} of coattails){
+      hem.rotation.x=-(.099+.71*speed+.26*Math.sin(phase+s)*speed+.087*wind*s+.27*shock)*(1-.48*wet);
+      hem.rotation.z=s*(.078+1.49*crouch+.39*skid+.053*speed);
+      if(f||crouch>.4){
+        torso.updateMatrix();
+        hem.position.set(s*.161,.03,.052);
+        const lift=Math.max(0,.017-bottom(hem,torso.matrix));
+        invTorso.copy(torso.matrix).invert();
+        hem.position.set(s*.161+lift*invTorso.elements[4],.03+lift*invTorso.elements[5],.052+lift*invTorso.elements[6]);
+      }else hem.position.set(s*.161,.03,.052);
+    }
     if(dodge>0&&dodge<1){
       // Project the rolled rig against the floor in actor space, including
       // high hair, extended optics and boots. Ignore world/replay transforms.
@@ -1242,9 +1420,10 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       }
       actor.position.y+=.004-lowest;
     }
+
     const settle=motion.tumble||air?0:clothFall;
     const lateral=stride+tuck*(motion.dir||1)*.49;
-    drape(clock,wind,lateral,kick+hitPulse,crouch,tuck,air,settle,motion.tumble,quiet,wet,shock,rotor,rush,Math.max(Math.abs(shock),blast&&f?.88:0));
+    drape(clock,wind,lateral,kick+hitPulse,crouch,tuck,air,settle,motion.tumble,quiet,wet,shock,rotor,rush,Math.max(Math.abs(shock),blast&&f?.88:0,smooth(damage,.23,.94)));
     for(let j=0;j<2;j++) {
       const {geometry,pos}=tails[j];
       const reach=.685-.193*j;

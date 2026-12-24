@@ -3,7 +3,7 @@ import {batch,unlit} from './scenery.js';
 import {waterLevel} from './cinelight55.js';
 
 const V=T.Vector3,{sin,cos,PI,abs}=Math;
-const fleets=[5,6,7,8,9,11,13,14,19,20,24,25,26,27,29,32,33];
+const fleets=[5,6,7,8,9,11,13,14,19,20,24,25,26,27,29,32,33,36,39,43,44,45];
 function plate(){
  const b=batch(),n=13;
  for(let j=0;j<n;j++){
@@ -27,7 +27,9 @@ export function hullDamage(parent){
  function scar(far,x,blast=false){pending.push({far,x,blast})}
  function clear(far){
   const same=f=>far==null||f===far;
-  for(const p of panels)if(same(p.userData.far))p.visible=false;
+  for(const p of panels)if(same(p.userData.far)){
+   p.visible=false;p.userData.body=null;
+  }
   for(let i=pending.length-1;i>=0;i--)if(same(pending[i].far))pending.splice(i,1);
   for(const [geo,item] of dents)if(same(item.far)){
    const {position:p,color:c}=geo.attributes;
@@ -58,6 +60,13 @@ export function hullDamage(parent){
   p.needsUpdate=c.needsUpdate=true;
  }
  function update(group,map){
+  // Attach the scar to a local point, including when the damaged hull
+  // rolls or sinks. Keep pooled meshes outside disposable map geometry.
+  for(const panel of panels)if(panel.visible){
+   const {body,anchor,rotation}=panel.userData;
+   body.localToWorld(panel.position.copy(anchor));
+   body.getWorldQuaternion(panel.quaternion).multiply(rotation);
+  }
   if(!pending.length)return;
   if(!fleets.includes(map)){pending.length=0;return}
   group.updateMatrixWorld(true);
@@ -70,15 +79,19 @@ export function hullDamage(parent){
    let hit=ray.intersectObject(body,false)[0];
    if(!hit){ray.ray.origin.y=-.134;hit=ray.intersectObject(body,false)[0]}
    if(!hit)continue;
-   const {y,z}=hit.point;
-   deform(body.geometry,far,x,y,z-base,blast);
+   const local=body.worldToLocal(hit.point.clone());
+   deform(body.geometry,far,local.x,local.y,local.z,blast);
    let panel=panels.find(m=>!m.visible);
    if(!panel&&panels.length<22){panel=source.clone();panels.push(panel);parent.add(panel)}
    if(!panel){panel=panels.shift();panels.push(panel)}
    panel.visible=true;panel.userData.far=far;
-   panel.position.copy(hit.point);panel.position.z+=.009*dir;
+   local.z+=.009*dir;
+   panel.userData.body=body;panel.userData.anchor=local;
+   body.localToWorld(panel.position.copy(local));
    panel.scale.setScalar(blast?1.64:.88);
-   panel.rotation.set(0,far?0:PI,x*.07);
+   const rotation=new T.Quaternion().setFromEuler(new T.Euler(0,far?0:PI,x*.07));
+   panel.userData.rotation=rotation;
+   body.getWorldQuaternion(panel.quaternion).multiply(rotation);
   }
  }
  return {scar,clear,update};
@@ -96,14 +109,20 @@ export function seaSplash(parent){
   if(i%7)wave.quad(0xe1fcff,pt(a,1,0),pt(b,1,0),pt(b,1.07,0),pt(a,1.07,0));
  }
  const water=new T.Group(),rim=crown.mesh(unlit),drops=mist.mesh(unlit),ring=wave.mesh(unlit);
- water.name='entry-splash';water.add(rim,drops,ring);parent.add(water);
+ const ripple=ring.clone(),spray=mist.mesh(unlit);
+ spray.rotation.y=.42;ripple.rotation.y=.17;
+ water.name='entry-splash';water.add(rim,drops,ring,ripple,spray);parent.add(water);
  return (g,who,quiet)=>{
   const t=g.worldTime??g.t??0,level=waterLevel(g.map,t),fall=Math.max(g.eFall||0,g.pFall||0);
   water.visible=!quiet&&level!=null&&fall>.86&&!g.victory;
   if(!water.visible)return;
   const u=(fall-.86)/.14,at=who.root.position;
   water.position.set(at.x,level+.12,at.z);
-  const radius=.18+1.42*Math.sqrt(u),height=.08+1.24*sin(u*2.84);
+  const force=.88+Math.min(.52,-level*.074);
+  const radius=.18+force*1.42*Math.sqrt(u),height=.08+force*1.34*sin(u*2.84);
+  spray.scale.set(radius*.91,.19+force*1.35*sin(u*3.12),radius*.91);
+  ripple.scale.setScalar(.32+u*1.69);ripple.position.y=.032;
+  ring.rotation.y=.64*u;spray.rotation.y=.42+u*.32;
   rim.scale.set(radius,height,radius);drops.scale.set(radius*1.2,height*1.14,radius*1.2);
   ring.scale.setScalar(.41+u*2.42);
  };

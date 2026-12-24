@@ -20,38 +20,60 @@ export function character(style){
  return {shoulder,waist,stance,rate,sway,chin,tilt,pace,grip,cant,sweep,step};
 }
 
-// Entrance blocking. The same curves play in the dressing room and in
-// camera cuts. Hero poses resolve cleanly to the first playable frame.
+// Breath, footing and counter-lean are local presentation offsets. Deck
+// transforms belong to the arena and do not get applied here a second time.
+export function footing(map,t){
+ const sin=Math.sin;
+ switch(map){
+  case 13:case 46:{
+    const road=sin(23*t)+.47*sin(37.7*t);
+    return {bend:.093+.023*road,lean:-.166,bank:.054*sin(1.91*t),rush:.81+.13*sin(t*6),stance:.079};
+  }
+  case 6:return {bend:.026+.012*sin(18*t),lean:-.045,bank:.052*sin(2.2*t),rotor:.68+.3*sin(t*18)};
+  case 11:case 24:case 33:return {bend:.036,lean:-.109,bank:.063*sin(2.7*t),rush:.68+.12*sin(t*9),stance:.032};
+  case 5:case 45:{
+    const bump=Math.max(0,sin(t*8))**8;
+    return {bend:.008+.051*bump,bank:.049*sin(3*t),lean:-.033-.037*bump,rush:.31,stance:.025};
+  }
+  default:return {};
+ }
+}
+
+// Curves return continuously to the playable stance. The signal identifies
+// the contact target for the support hand, in head, weapon or torso space.
 export function entrance(style,u){
- const angle=u*Math.PI, beat=Math.sin(angle), snap=Math.sin(angle*2)*beat;
- const pose={turn:0,lean:0,bend:0,look:0,nod:0,raise:0,twist:0,wave:0,signal:0};
+ const angle=u*Math.PI, beat=Math.sin(angle),snap=Math.sin(angle*2);
+ const pose={turn:0,lean:0,bend:0,look:0,nod:0,raise:0,twist:0,wave:0,signal:0,
+   wink:0,visor:0,jump:0,neck:0,spin:0,grin:0};
  switch(style){
-  case 0: // measure target and acknowledge
-   pose.turn=.37;pose.nod=-.26*snap;pose.signal=1;break;
-  case 1: // show the lit side of the receiver
-   pose.turn=-.41;pose.lean=.13;pose.nod=.14;pose.twist=1.51;pose.raise=.26;break;
-  case 2: // uncoil from a low guard
-   pose.turn=.69;pose.look=-.51;pose.bend=.62;pose.lean=-.24;pose.raise=-.28;break;
-  case 3: // sprint to a stop and double take
-   pose.bend=.35;pose.lean=.24;pose.look=.53*Math.sin(3*angle);pose.raise=.17;break;
-  case 4: // steady breath, eyes down
-   pose.turn=-.35;pose.look=.25;pose.nod=-.24;pose.raise=-.32;pose.signal=2;break;
-  case 5: // parade rest and deliberate salute
-   pose.nod=.116;pose.turn=.18;pose.raise=.49;pose.signal=1;break;
-  case 6: // two sharp pumps
-   pose.turn=-.36;pose.nod=.124;pose.lean=.146;pose.wave=.162*Math.cos(4*angle);pose.signal=3;break;
-  case 7: // glide out of cover, check the flank
-   pose.bend=.72;pose.turn=-.68;pose.lean=.27;pose.look=.67;pose.twist=-.44;break;
-  case 8: // absorb the heavy landing and shoulder the weapon
-   pose.bend=.46;pose.nod=-.171;pose.raise=.45;pose.twist=.44;break;
-  case 9: // wave over the shoulder
-   pose.lean=-.1;pose.nod=.12;pose.wave=.162*Math.sin(5*angle);pose.signal=4;break;
-  case 10: // tip the brow and lift the chin
-   pose.turn=.36;pose.look=-.35;pose.lean=-.22;pose.nod=.183;pose.signal=5;break;
-  case 11: // sweeping curtsy
-   pose.turn=.62;pose.lean=-.142;pose.bend=.29;pose.nod=-.19;pose.signal=6;break;
+  case 0: // Pull the opposite cuff snug, then settle the wrist.
+   pose.turn=-.32;pose.nod=-.32;pose.raise=.31;pose.signal=1;pose.wave=.055*snap;break;
+  case 1: // Touch the switch and illuminate the visor.
+   pose.turn=-.23;pose.nod=.074;pose.signal=2;pose.visor=Math.min(1,Math.max(0,6*u-2));break;
+  case 2:
+   pose.turn=.48;pose.look=-.5;pose.wink=beat**9;pose.grin=.89;pose.lean=-.146;pose.raise=-.136;break;
+  case 3: // Spring on the balls of both feet.
+   pose.bend=.25*Math.cos(3*angle)**2;pose.jump=.119*Math.sin(3*angle)**2;
+   pose.lean=.12*snap;pose.look=.51*Math.sin(3*angle);pose.raise=.127;break;
+  case 4: // Sweep snow off the receiver.
+   pose.turn=-.35;pose.look=.2;pose.nod=-.264;pose.raise=.267;pose.signal=5;pose.wave=.219*snap;break;
+  case 5: // Raise the binoculars and scan.
+   pose.nod=.038;pose.turn=.24;pose.look=.21*snap;pose.signal=8;break;
+  case 6: // Beckon twice.
+   pose.turn=-.36;pose.nod=.129;pose.lean=.133;pose.wave=.105*Math.cos(4*angle);pose.signal=3;pose.grin=.93;break;
+  case 7:
+   pose.bend=.28;pose.turn=-.27;pose.lean=.115;pose.look=.22;pose.nod=-.143;pose.signal=7;break;
+  case 8: // Stretch slowly, ear to shoulder.
+   pose.neck=.64*Math.sin(2.51*angle);pose.nod=-.167;pose.raise=.099;pose.twist=.26;break;
+  case 9:
+   pose.lean=-.1;pose.nod=.12;pose.wave=.162*Math.sin(5*angle);pose.signal=4;pose.grin=.96;break;
+  case 10:
+   pose.turn=-.17;pose.lean=.146;pose.nod=.143;pose.grin=.7;pose.signal=9;break;
+  case 11:
+   pose.turn=.473;pose.lean=-.125;pose.nod=.092;pose.wave=.119*snap;pose.signal=6;break;
  }
  for(const key in pose)if(key!=='signal')pose[key]*=beat;
  pose.beat=beat;
+ if(style===10)pose.spin=2*Math.PI*(u*u*(3-2*u));
  return pose;
 }

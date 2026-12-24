@@ -5,13 +5,13 @@ import * as T from './three.module.js';
 // also gives unmapped, non-indexed batches a consistent grain at any angle.
 const tiles={
  cloth:[0,.5,2.3,.78],alloy:[.5,.5,2.8,1.08],
- concrete:[0,0,1.13,1.3],leather:[.5,0,3.9,.91]
+ concrete:[0,0,1.13,1.55],wood:[.5,0,1.18,1.64],leather:[.5,0,3.9,.91]
 };
 let atlas;
 const painted=new WeakSet();
 export function weaveMaterial(material,key){
  const tile=tiles[key];
- if(!tile||!material?.isMeshStandardMaterial||painted.has(material)||typeof Image==='undefined')return;
+ if(!tile||!material?.isMeshStandardMaterial||painted.has(material)||typeof Image==='undefined'||!globalThis.document?.createElementNS)return;
  if(!atlas){
   atlas=new T.TextureLoader().load('sr55-material.webp');
   atlas.anisotropy=2;
@@ -36,7 +36,10 @@ export function weaveMaterial(material,key){
     vec2 dx55=dFdx(raw55)*.488,dy55=dFdy(raw55)*.488;
     float micro55=textureGrad(grain55,uv55,dx55,dy55).g;
     float base55=textureLod(grain55,uv55,4.0).g;
+    // Milled grain and laminate streaks stay at the object's scale.
+    float streak55=sin(face55.y*186.+micro55*9.+sin(face55.x*13.)*1.4);
     float detail55=clamp((micro55-base55)*tile55.w*2.1,-.35,.35);
+    if(tile55.w>1.6)detail55+=.094*streak55;
     diffuseColor.rgb*=1.+detail55;
     roughnessFactor=clamp(roughnessFactor-detail55*.54,.12,.96);
    `);

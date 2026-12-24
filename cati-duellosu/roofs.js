@@ -1,3 +1,6 @@
+import {contactField} from './contact65.js';
+import {establishingShot,mountainPass,crashShot,vehicleSpeed,governor} from './direction65.js';
+import {cover65} from './cover65.js';
 import {cineLight,waterLevel} from './cinelight55.js';
 import {weaveActor} from './surface55.js';
 import {lightRig,rainOn,finishSurface} from './atmosphere.js';
@@ -16,86 +19,16 @@ const coverPaint={
  glass:{fill:0x6fc9e4,frame:0x2f7199,trim:0xdbfeff,edge:0xffffff,sides:[0xb7efff,0x4696bc,0x96ffff,0xebfeff],depth:.041,scatter:1.33,bounce:.23},
  metal:{fill:0x536681,frame:0x1f3049,trim:0xffb229,edge:0xe5f4fa,sides:[0x6c7893,0x435269,0xa8bacc,0xb6d3f1],depth:.081,scatter:.77,bounce:.43}
 };
-function facePlate(b,material,i,j,cap,foot){
- const p=coverPaint[material],box=b.box;
- const shade=new T.Color(p.fill).multiplyScalar([.96,.8,1][i+1]).getHex();
- if(material==='wood'){
-  box(p.frame,0,0,0,.594,.465,.241);
-  for(const s of [-1,1]){
-   const y=s*.115;
-   box(s===1?shade:0xae622c,0,y,0,.587,.219,.31);
-   box(0xe8a258,0,y+.1,.158,.573,.014,.01);
-   box(0x813d1b,s*.047,y-.014,.158,.27,.012,.01,.031*i);
-   box(0xe19048,-s*.114,y+.061,.158,.232,.017,.01,-.038);
-   for(const d of [-1,1])box(0x533425,.23*d,y,.16,.029,.029,.02,.56);
-  }
-  if(i)box(0xd6944e,i*.255,0,.173,.07,.464,.034);
- }else if(material==='glass'){
-  box(shade,0,0,0,.58,.45,.096);
-  for(const s of [-1,1]){
-   box(p.frame,s*.287,0,0,.023,.458,.135);
-   box(0x97f5ff,0,s*.218,0,.552,.025,.12);
-   box(dark,s*.264,-.193,0,.075,.06,.151);
-  }
-  // Reflected sky bands stay opaque on the software and hardware paths.
-  const offset=.035*(i-j);
-  for(const [x,w,c] of [[-.117,.095,0xb9fbff],[.009,.032,0xeeffff]]){
-   const a=x+offset;
-   b.quad(c,[a-.083,-.202,.052],[a+w-.083,-.202,.052],[a+w+.131,.203,.052],[a+.131,.203,.052]);
-  }
- }else{
-  box(p.frame,0,0,0,.595,.465,.312);
-  box(shade,0,0,0,.558,.435,.347);
-  box(0x889eb7,0,.2,.175,.545,.026,.015);
-  for(const s of [-1,1]){
-   for(const d of [-1,1])box(steel,s*.227,d*.155,.181,.037,.037,.022,.785);
-   box(p.frame,0,s*.046,.179,.307,.034,.018);
-   box(0x8997a8,0,s*.046-.025,.181,.307,.014,.02);
-  }
- }
- if(cap){
-  box(material==='wood'?p.trim:dark,0,.204,0,.596,.066,.373);
-  box(p.trim,0,.23,0,.599,.022,.384);
-  if(material==='metal')for(let k=-2;k<=2;k++)box(p.trim,k*.108,.198,.193,.061,.051,.019,-.51);
- }
- if(foot){
-  box(p.frame,0,-.198,0,.597,.066,.451);
-  box(steel,0,-.151,0,.597,.037,.386);
- }
-}
 function barricades(scene,theme,map){
  const blocks=[],templates=new Map();
  for(const far of [false,true])for(let panel=-2;panel<=2;panel++){
   const x=panel*2.32, z=far?-DIST+WALL:-WALL;
   const rows=panel%2===0?3:2,material=materialFor(panel,map);
   for(let i=-1;i<=1;i++)for(let j=0;j<rows;j++){
-   const cap=j===rows-1, foot=j===0,key=[material,cap,foot,i,far].join();
+   const key=[material,i,j].join();
    let mesh=templates.get(key);
    if(!mesh){
-    const b=batch(),box=b.box,c=far?0xf46a39:0x1398a8;
-    if(coverPaint[material])facePlate(b,material,i,j,cap,foot);
-    else{
-     const light=new T.Color(theme.fill).multiplyScalar([.99,.89,1][i+1]).getHex();
-     box(light,0,0,0,.594,.465,.34);
-     box(theme.frame,0,-.211,.172,.588,.04,.024);
-     if(foot){
-      box(theme.frame,0,-.135,0,.597,.2,.52);box(steel,0,-.028,0,.597,.06,.433);
-     }
-     if(i!==0)box(0x9babb6,i*.262,0,0,.063,.46,.369);
-     if(cap){
-      box(dark,0,.181,0,.596,.109,.405);
-      box(theme.trim,0,.224,0,.599,.036,.424);
-      for(let k=-1;k<=1;k++)box(theme.trim,k*.17,.164,.207,.087,.086,.016,-.52);
-      box(c,0,-.055,.174,.59,.10,.015);
-      if(i!==0)box(0x596f81,i*.26,-.044,.19,.072,.348,.03);
-     }
-     if(!foot){
-      for(let k of [-1,1])box(0x596e7b,k*.205,.037,.175,.025,.025,.015,pi*.25);
-     }
-     if(foot)box(theme.line,.01,-.218,-.076,.599,.016,.79);
-     box(theme.frame,0,-.21,-.17,.591,.042,.031);
-    }
-    mesh=b.mesh();mesh.castShadow=true;templates.set(key,mesh);
+    mesh=cover65(material,map,theme,i,j);templates.set(key,mesh);
    }
    let obj=mesh.clone();obj.position.set(x+i*PITCH,(j+.5)*STEP,z);
    blocks.push({far,panel,i,j,obj,material,x:obj.position.x,y:obj.position.y,z});scene.add(obj);
@@ -103,11 +36,8 @@ function barricades(scene,theme,map){
  }
  return blocks;
 }
-function shade(scene,p){
- const b=batch();
- b.solid(new T.CylinderGeometry(1,1,.005,14),new T.Color(p.deck).multiplyScalar(.48).getHex(),.18,.015,-.053,.65,1,.345);
- b.solid(new T.CylinderGeometry(1,1,.005,14),new T.Color(p.deck).multiplyScalar(.29).getHex(),.03,.019,.02,.438,1,.263);
- let obj=b.mesh(unlit);scene.add(obj);return obj;
+function shade(scene){
+ const anchor=new T.Object3D();scene.add(anchor);return anchor;
 }
 // All replay transforms depend on playback progress, independent of frame rate.
 // The projectile uses local +Z, with the camera orbiting its actual flight path.
@@ -395,11 +325,21 @@ function breakage(scene,reduced){
    const c=point(wood?-.134:.012,k*(wood?.086:.139));
    marks.beam(glass?p.edge:p.frame,a,b,.019);
    marks.beam(glass?p.edge:p.sides[0],b,c,.012);
-   if(glass)marks.beam(p.frame,b,point(.123,k*.146+.043),.009);
+   if(glass){
+    marks.beam(p.frame,b,point(.123,k*.146+.043),.009);
+    marks.beam(p.edge,c,point(-.132,k*.15-.038),.005);
+    marks.beam(0x95e5ff,c,point(-.066,k*.137+.077),.006);
+   }
    else marks.beam(p.edge,a,point(.221,k*.072),.009);
   }
   if(material==='metal'){
-   const spot=point(.205,.015);
+   const spot=point(.165,.015);
+   // Raised, torn rim over the dark crater on the neighbouring segment.
+   for(let k=0;k<10;k++){
+    const a=k*pi/5,r=.06+.018*Math.sin(k*19);
+    const tip=spot.clone().add(new V(Math.cos(a)*r,Math.sin(a)*r,.014*Math.sin(k*3)));
+    marks.beam(k%3?0x19232c:0xcfbb8b,spot,tip,.018);
+   }
    for(let i=0;i<3;i++){
     const shape=new T.CylinderGeometry(.058-i*.015,.063-i*.015,.012,9);
     marks.solid(shape,[0xbfcad8,0x35415a,0x101829][i],spot.x,spot.y,.189+i*.009,1,1,.82,new T.Quaternion().setFromAxisAngle(new V(1,0,0),pi/2));shape.dispose();
@@ -641,6 +581,7 @@ export function createArena(target){
   sunlight.shadow.bias=-.00038;sunlight.shadow.normalBias=.025;
  }
  const rig=lightRig(scene,sunlight,ambient,rim,fallback),effects=actionEffects(scene,fallback);
+ const contact=contactField(scene,fallback);
  const cinema=fallback?null:cineLight(renderer,scene);
  let currentMap,location,blocks=[],me,foe,decoy,meShadow,foeShadow,fakeShadow;
  function loadMap(map=0){
@@ -654,10 +595,20 @@ export function createArena(target){
   ambient.color.setHex(theme.sky);sunlight.color.setHex(theme.sun);
   rim.color.setHex(theme.rim);rim.intensity=map===1?1.65:.71;
   rig.load(map,theme);location=buildSet(map,DIST,fallback||light);
+  // Legacy roof and chassis batches already carry their material colours.
+  // Preserve emissive signs and bespoke materials on the newer scenery.
+  if(!fallback&&quality>0)location.group.traverse(o=>{
+   if(!o.material?.isMeshLambertMaterial||!o.material.vertexColors)return;
+   if(o.name==='structure'){
+    const key=[16,22,29,35,38,39,45].includes(map)?'wood':
+     [17,21,30,31,37,41,42].includes(map)?'concrete':'paint';
+    finishSurface(o,key);o.receiveShadow=true;
+   }else if(map<5&&o.castShadow)finishSurface(o,map===1?'paving':'concrete');
+  });
   cinema?.load(location.group,map);
   const old=blocks;
   blocks=barricades(location.group,theme,map);
-  if(!fallback)for(const b of blocks)finishSurface(b.obj,b.material);
+  for(const b of blocks)finishSurface(b.obj,b.material);
   // An online reconnect may reapply the damage history before the first render.
   old.forEach((b,i)=>{blocks[i].obj.visible=b.obj.visible});
   debris.tint(theme);
@@ -674,11 +625,11 @@ export function createArena(target){
   scene.add(next.root);
   return Object.assign(next,{skin,weapon,paint,gear,look,name});
  }
- let w,h,small,light=false,slow=0,quality=2,edge=7,layout;
+ let w,h,small,light=false,adapt=governor(),pressure=0,quality=2,edge=7,layout;
  loadMap();me=dress(null,false);foe=dress(null,true);
  function setQuality(level){
   quality=Number.isInteger(level)?clamp(level,0,3):2;
-  light=quality===0;slow=0;
+  light=quality===0;adapt=governor();pressure=0;
   if(!fallback){
    renderer.shadowMap.enabled=quality>=2;sunlight.castShadow=quality>=2;
   }
@@ -694,8 +645,9 @@ export function createArena(target){
   viewportWidth=width;viewportHeight=height;
   w=portraitCapture?720:width;h=portraitCapture?1280:height;small=Math.min(w,h);
   const budget=light?510000:fallback?[510000,630000,780000,1050000][quality]:[510000,1250000,2600000,4400000][quality];
-  const ratio=Math.min(light?1:fallback?1.5:Math.min(globalThis.devicePixelRatio||1,quality===3?3:2),Math.sqrt(budget/(w*h)));
-  renderer.setSize(Math.round(w*ratio),Math.round(h*ratio),false);
+  const ratio=Math.min(light?1:fallback?[1,1.25,1.5,1.75][quality]:Math.min(globalThis.devicePixelRatio||1,quality===3?3:2),Math.sqrt(budget/(w*h)));
+  const resolution=portraitCapture?1:ratio*[1,.84,.71,.66][pressure];
+  renderer.setSize(Math.round(w*resolution),Math.round(h*resolution),false);
   renderer.domElement.style.cssText='display:block;width:100%;height:100%';
   camera.aspect=w/h;camera.updateProjectionMatrix();
  }
@@ -732,15 +684,21 @@ export function createArena(target){
   if(g.cine?.nonLethal)g={...g,pFall:0,eFall:0,victory:0};
   const {px=0,ex=0,t=0,pc=0,ec=0,es=0,ps=0,zoom=0,shake=0,recoil=0}=g;
   // Keep aim responsive on software WebGL and thermally throttled phones.
-  if(!light&&dt>0){
-   slow=dt>.045?slow+1:Math.max(0,slow-2);
-   if(slow>=10){
-    light=true;
-    if(!fallback){renderer.shadowMap.enabled=false;sunlight.castShadow=false}
+  if(!portraitCapture&&dt>0){
+   const next=adapt.sample(dt);
+   if(pressure!==next){
+    pressure=next;light=quality===0||pressure===3;
+    if(!fallback)renderer.shadowMap.enabled=sunlight.castShadow=quality>=2&&pressure<2;
     resize(viewportWidth,viewportHeight);
    }
   }
-  loadMap(g.map);location.update(g.worldTime??t,g);
+  const fly=!!g.showFly&&!g.cine&&!g.victory&&!reduced?.matches;
+  const bikeCrash=g.map===46&&!reduced?.matches&&g.cine?.p>.68&&!g.cine.nonLethal;
+  const bikeHero=g.map===46&&!reduced?.matches&&(fly||g.victory>.25);
+  if(g.showFly&&!fly)g={...g,showFly:false};
+  const presentation=g.map>=36&&g.worldTime===0&&g.showIntro&&!g.cine&&!reduced?.matches;
+  const windTime=presentation?t:g.worldTime??t;
+  loadMap(g.map);location.update(windTime,g);
   setBounds(g);
   if(currentMap===17||currentMap===15)for(const b of blocks)if(currentMap===15||Math.abs(b.x)>edge)b.obj.visible=false;
   if(currentMap>=5&&dt>0&&g.phase!=='end')motorSound(currentMap,zoom);
@@ -752,7 +710,7 @@ export function createArena(target){
   const pf=g.pFall||0,ef=g.eFall||0,hit=g.lastImpact||g.cine;
   const flinch=ef?0:Math.sin(pi*Math.min(1,(g.stun||0)/.32));
   foe.root.rotation.x=.13*flinch;foe.root.rotation.z=.055*flinch;
-  const intro=!!g.showIntro&&!g.cine&&!reduced?.matches;
+  const intro=!fly&&!!g.showIntro&&!g.cine&&!reduced?.matches;
   const progress=clamp(g.intro||0,0,1),second=progress>=.5;
   me.root.visible=zoom<.43||!!g.cine||intro||!!g.victory;
   const wound=pf?0:clamp((g.injured||0)/.48,0,1);
@@ -761,7 +719,6 @@ export function createArena(target){
   const psign=(hit?.x??px)>px?-1:1, esign=(hit?.x??ex)>ex?1:-1;
   // Keep gameplay coordinates authoritative. Only the post-impact skeleton
   // travels beyond a platform, driven by replay time rather than frame count.
-  const windTime=g.worldTime??t;
   const wind=costumeWind(currentMap,g.turn,windTime,reduced?.matches);
   function pose(actor,far,f,sign,stride){
    const x=actor.root.position.x,air=currentMap===15;
@@ -776,9 +733,13 @@ export function createArena(target){
    const dir=far?-1:1;
    if(f>0){
     const sea=waterLevel(currentMap,windTime);
-    const drop=sea!=null?Math.min(7.3,-sea+.7):[13,26].includes(currentMap)?3.06:currentMap===23?-.75:currentMap===31?.81:3.78;
+    const pace=vehicleSpeed(currentMap);
+    const drop=sea!=null?Math.min(10,-sea+1.02):[13,26,36].includes(currentMap)?3.06:currentMap===45?4.36:currentMap===46?3.67:currentMap===23?-.75:currentMap===31?.81:3.78;
     actor.root.position.x+=lateral?Math.sign(x)*(3.19*launch+.88*tumble):dir*sign*(.29*T.MathUtils.smoothstep(f,.06,.624)+.62*launch);
     actor.root.position.z+=dir*(lateral?.72*launch:(air?1.2:[24,33].includes(currentMap)?3.5:2.51)*launch+.83*tumble);
+    // Preserve the horizontal momentum at launch, then let drag pull
+    // the body behind its moving deck. The referee's x is untouched.
+    actor.root.position.x-=Math.min(2.47,pace*.057)*tumble*tumble;
     const gravity=currentMap===31?.77:1;
     actor.root.position.y+=(currentMap===31?1.24:.36)*Math.sin(pi*launch*gravity)-drop*tumble*tumble;
     if(edgeHold)actor.root.position.y-=.125*Math.sin(pi*T.MathUtils.smoothstep(f,.47,.75));
@@ -790,6 +751,9 @@ export function createArena(target){
    const crouch=(far?ec:pc)||0,bank=g.bank||0;
    return {map:currentMap,blast,rain:rainOn(g),water:[20,29,34].includes(currentMap)?.35+.3*Math.sin(windTime*1.55):0,
     intro:intro&&far===second?progress*2-(far?1:0):0,
+    hold:far?undefined:clamp(Number(g.hold)||0,0,1),
+    gesture:reduced?.matches?0:clamp((far?g.eGesture:g.pGesture)||0,0,1),
+    nearMiss:far||reduced?.matches||!g.whiz?0:g.whiz.d*Math.sin(pi*clamp((t-g.whiz.at)/.37,0,1)),
     health:clamp(((far?g.them:g.me)??160)/160,0,1),
     feedback:clamp((far?g.eMood:g.pMood)||0,-1,1),
     // The online referee uses a fixed head ellipse. Keep the rendered
@@ -821,7 +785,10 @@ export function createArena(target){
    shadow.scale.set(1-.11*down,1,1+down*1.79);
   }
   let focus=0;
-  if(intro){
+  if(fly||intro)movie.move(camera,g);
+  if(fly){
+   establishingShot(camera,currentMap,g.fly||0);
+  }else if(intro){
    const actor=second?foe:me,u=progress*2-(second?1:0);
    const push=T.MathUtils.smoothstep(u,0,.94),side=second?1:-1;
    const head=actor.root.getObjectByName('head').getWorldPosition(new V());
@@ -889,18 +856,35 @@ export function createArena(target){
     focus=camera.position.distanceTo(new V(x,1,z));
    }
   }
+  if(bikeHero){
+   mountainPass(camera,fly?g.fly||0:(g.victory-.25)/.75,!fly);
+   focus=0;
+  }else if(bikeCrash){
+   crashShot(camera,g);focus=0;
+  }
   camera.updateProjectionMatrix();camera.updateMatrixWorld();
   debris.update(dt,currentMap>=5,edge,currentMap);fuses.update(g,dt);
-  rig.step(g,reduced?.matches?0:windTime,light,quality);
+  const level=light?0:Math.max(1,quality-pressure);
+  rig.step(g,reduced?.matches?0:windTime,light,level);
   effects.update(g,dt,!!reduced?.matches,light,me,foe,location.group);
   const draw=()=>{
-   if(!cinema){renderer.render(scene,camera);return}
+   contact.update(sunlight,blocks,[meShadow,foeShadow,fakeShadow],fallback||level<2);
+   if(!cinema){
+    renderer.field=currentMap===15?null:contact.bytes;
+    renderer.wet=[1,32,44].includes(currentMap)?2:rainOn(g)?1:0;
+    renderer.quality=level;renderer.render(scene,camera);return}
    const quiet=!!reduced?.matches;
    const hot=!quiet&&!focus&&zoom<.43&&Math.max(recoil,g.eRecoil||0)>.016;
    const heat=hot?(recoil>g.eRecoil?me:foe).muzzle.getWorldPosition(new V()):null;
-   cinema.draw(camera,g,quiet?0:windTime,light?0:quality,quiet?0:focus,heat);
+   cinema.draw(camera,g,quiet?0:windTime,level,quiet?0:focus,heat);
   };
-  if(g.victory||intro){
+  if(bikeHero||bikeCrash){
+   const hidden=blocks.map(b=>b.obj).concat(fuses.cutaway(true),fuses.cutaway(false),
+    meShadow,foeShadow,fakeShadow,...(decoy?[decoy.root]:[]),
+    ...(bikeHero?[me.root,foe.root]:[pf?foe.root:me.root])).filter(o=>o.visible);
+   for(const m of hidden)m.visible=false;
+   try{draw()}finally{for(const m of hidden)m.visible=true}
+  }else if(g.victory||intro){
    // Both cuts are presentation-only. Restore the exact damage state even
    // if the GPU is lost before the frame completes.
    const far=intro?second:!!pf;

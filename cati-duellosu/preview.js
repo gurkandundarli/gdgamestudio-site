@@ -53,7 +53,7 @@ export function preview(el,kit={},options={}){
     width=el.clientWidth;
     height=el.clientHeight;
     if(!width||!height)return;
-    const ratio=Math.min(window.devicePixelRatio||1,software?1.5:2,Math.sqrt((studio&&!software?1050000:280000)/(width*height)));
+    const ratio=Math.min(window.devicePixelRatio||1,software?1.5:2,Math.sqrt((studio?(software?505000:1150000):280000)/(width*height)));
     renderer.setSize(Math.round(width*ratio),Math.round(height*ratio),false);
     dirty=true;
   }
