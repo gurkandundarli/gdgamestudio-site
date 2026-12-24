@@ -2,7 +2,7 @@ import * as T from './three.module.js';
 import {materialFor,hazardHeight} from './rules.js';
 import {batch,buildSet,themes,unlit} from './scenery.js';
 import {motorSound,sound} from './audio.js';
-import {makeFighter} from './fighter.js';
+import {makeFighter,costumeWind} from './fighter.js';
 import {SoftwareRenderer} from './software.js';
 const V=T.Vector3, mix=T.MathUtils.lerp, pi=Math.PI, clamp=T.MathUtils.clamp;
 export const DIST=22, STEP=.47, PITCH=.6, WALL=1.20;
@@ -722,6 +722,8 @@ export function createArena(target){
   const psign=(hit?.x??px)>px?-1:1, esign=(hit?.x??ex)>ex?1:-1;
   // Keep gameplay coordinates authoritative. Only the post-impact skeleton
   // travels beyond a platform, driven by replay time rather than frame count.
+  const windTime=g.worldTime??t;
+  const wind=costumeWind(currentMap,g.turn,windTime,reduced?.matches);
   function pose(actor,far,f,sign,stride){
    const x=actor.root.position.x,air=currentMap===15;
    const lateral=currentMap<5&&Math.abs(x)>4.58&&
@@ -737,7 +739,7 @@ export function createArena(target){
     actor.root.position.z+=dir*(lateral?.72*launch:(air?1.2:2.51)*launch+.83*tumble);
     actor.root.position.y+=.36*Math.sin(pi*launch)-drop*tumble*tumble;
    }
-   return {tumble,air:air?1:0,roll:reduced?.matches?0:far?g.eRoll:g.pRoll,dir:Math.sign(stride)||1};
+   return {wind:dir*wind,windTime,reduced:reduced?.matches,tumble,air:air?1:0,roll:reduced?.matches?0:far?g.eRoll:g.pRoll,dir:Math.sign(stride)||1};
   }
   const player=pose(me,false,pf,psign,ps),opponent=pose(foe,true,ef,esign,-es);
   if(me.root.visible)me.update(t,g.shelter?1:pc,ps,g.recoil,pf,g.pAim,wound,hit?.kind,psign,player);
@@ -747,7 +749,7 @@ export function createArena(target){
    decoy=dress(decoy,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear);
    decoy.root.position.set(g.decoy,0,-DIST);
    decoy.root.rotation.y=pi+Math.atan2(px-g.decoy,DIST);
-   decoy.update(t+.12,ec,0,0,0,g.eAim);
+   decoy.update(t+.12,ec,0,0,0,g.eAim,0,'body',1,{wind:-wind,windTime,reduced:reduced?.matches});
    fakeShadow.position.set(g.decoy,0,-DIST);
   }
   if(decoy)decoy.root.visible=fakeShadow.visible;

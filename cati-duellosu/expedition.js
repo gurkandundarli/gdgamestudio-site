@@ -3,14 +3,15 @@ import {arenas,skyline,arenaCap} from './rules.js';
 import {mapCode,readMap} from './mapcode.js';
 import {deviceVideo,storeVideo} from './video.js';
 import {openMission} from './mission.js';
+import {preview} from './preview.js';
 import {openGhost} from './ghost.js';
 
 const tabs=[['missions',t('Görevler','Missions')],['story',t('Hikâye','Story')],['editor',t('Harita','Editor')],['ghost',t('Hayalet','Ghost')]];
 const missions={
- windows:[1,t('Gizli nişancı','Hidden sniper'),t('50 pencerede dürbün parıltısını ara.','Find a glint in 50 windows.')],
- hunt:[3,t('Avcı ve kaçak','Hunter & fugitive'),t('Kalabalığa karış. Sonra rolleri değiştir.','Blend into the crowd. Then switch sides.')],
- coop:[4,t('İkili operasyon','Joint operation'),t('Keşifçi işaretler, nişancı vurur.','The scout marks. The sniper strikes.')],
- convoy:[8,t('Konvoy baskını','Convoy assault'),t('Üç dalgaya dayan, helikopteri düşür.','Survive three waves. Bring down the helicopter.')]
+ windows:[1,t('Gizli nişancı','Hidden sniper'),t('Tara, ateş et, yer değiştir.','Scan, shoot, relocate.')],
+ hunt:[3,t('Avcı ve kaçak','Hunter & fugitive'),t('Sisle izini kaybettir.','Vanish in the smoke.')],
+ coop:[4,t('İkili operasyon','Joint operation'),t('İşaretle, saldırıyı kes.','Mark and intercept.')],
+ convoy:[8,t('Konvoy baskını','Convoy assault'),t('Zırhın zayıf noktasını vur.','Hit the weak spot.')]
 };
 const story=[
  ['windows',0,0,t('İlk sinyal','First signal'),t('Boğaz’daki sevkiyatı bir gözcü izliyor. Pencerelerdeki parıltıyı iki kez vur.','A watcher is tracking the shipment on the Bosphorus. Hit the glint twice.')],
@@ -36,13 +37,13 @@ const basic=()=>Array.from({length:15},(_,i)=>arenaCap(i));
 export function createExpedition({hub,beep,workshop,classic}){
  const ui=document.createElement('dialog');
  ui.className='xp';ui.setAttribute('aria-label',t('Operasyonlar','Operations'));
- ui.innerHTML='<header><h2>'+t('OPERASYONLAR','OPERATIONS')+' <sup>V35</sup></h2>'+
+ ui.innerHTML='<header><h2>'+t('OPERASYONLAR','OPERATIONS')+' <sup>V36</sup></h2>'+
   btn('workshop',icon('gear')+t('Atölye','Workshop'),'xp-chip')+btn('video',zoomIcon,'xp-chip','aria-label="'+t('Grafik ayarları','Graphics settings')+'"')+
   btn('exit',icon('close'),'xp-chip','aria-label="'+t('Kapat')+'"')+'</header><nav>'+
   tabs.map(([key,label])=>btn(key,label)).join('')+'</nav><div class="xp-main"></div>';
  const body=ui.querySelector('.xp-main'),q=s=>body.querySelector(s);
  document.body.append(ui);
- let page,cleanup,design,notice='',debrief='',choice=13;
+ let page,cleanup,design,notice='',debrief='',choice=13,windDir=1;
  const completed=()=>{const n=read('progress35',0);return Number.isInteger(n)&&n>=0&&n<=story.length?n:0};
  const maps=()=>{const saved=read('maps35',[]);return Array.isArray(saved)?saved.filter(c=>readMap(c)&&mapCode(readMap(c))===c).slice(0,6):[]};
  const clear=()=>{cleanup?.();cleanup=null};
@@ -66,12 +67,23 @@ export function createExpedition({hub,beep,workshop,classic}){
  }
  function dashboard(){
   const progress=completed();
-  body.innerHTML=btn('story','<small>'+t('HİKÂYE','STORY')+'　'+progress+' / 8</small><strong>'+t('Kayıp Sinyal','Lost Signal')+'</strong><span>'+
-    (progress===8?t('Tamamlandı','Completed'):story[progress][3])+'　›</span><i style="--bar:'+12.5*progress+'%"></i>','xp-banner')+
-    '<div class="xp-grid">'+Object.entries(missions).map(([mode,[map,title,desc]],i)=>btn('go-'+mode,
-    '<small>'+(i<2?'1 VS 1':t('2 KİŞİ · TAKIM','2P · CO-OP'))+'</small><strong>'+title+'</strong><span>'+desc+'</span>','xp-mission',art(map))).join('')+'</div>'+
-    '<h3>'+t('Yeni düello arenaları','New duel arenas')+'</h3><div class="xp-arenas">'+extras.map((_,i)=>btn('pick-'+(13+i),t(arenas[13+i]),'xp-map',art(13+i)+active(choice===13+i))).join('')+'</div><div class="xp-route"></div>';
-  route();
+  const pilot=hub.loadout(),chapter=story[Math.min(progress,7)];
+  // A real loadout on the briefing screen, with its own wind controls. Changing
+  // the preview wind never alters match conditions for either player.
+  const chips=Array.from({length:8},(_,i)=>'<i class="'+(i<progress?'done':i===progress?'current':'')+'"></i>').join('');
+  body.innerHTML='<div class="xp-stage" style="--scene:url('+skyline(chapter[1])+')">'+
+   btn('story','<small>'+t('HİKÂYE','STORY')+'　'+progress+' / 8</small><strong>'+t('Kayıp Sinyal','Lost Signal')+'</strong><span>'+ (progress===8?t('Tamamlandı','Completed'):t(arenas[chapter[1]])+' · '+chapter[3])+'</span><div class="xp-chain">'+chips+'</div><em>'+ (progress===8?t('Tekrar oyna','Play again'):progress?t('Devam et','Resume'):t('Hikâyeye başla','Start story'))+'　›</em>','xp-story-link')+
+   '<div class="xp-pilot"></div>'+btn('wind','','xp-wind','title="'+t('Önizlemede rüzgârın yönünü çevir','Reverse wind in preview')+'"')+'</div>'+
+   '<div class="xp-grid xp-modes">'+Object.entries(missions).map(([mode,[map,title,desc]],i)=>btn('go-'+mode,
+    '<small>'+icon(i<2?'target':'pair')+(i<2?'1 VS 1':t('2 KİŞİ · TAKIM','2P · CO-OP'))+'</small><strong>'+title+'</strong><span>'+desc+'</span>','xp-mission','style="--scene:url(op-'+mode+'.webp);--tint:'+['#fc91bf','#ffdc8f','#76ffe3','#ffb465'][i]+';"')).join('')+'</div>'+
+    '<h3>'+t('Düello arenaları','Duel arenas')+'</h3><div class="xp-arenas">'+extras.map((_,i)=>btn('pick-'+(13+i),t(arenas[13+i]),'xp-map',art(13+i)+active(choice===13+i))).join('')+'</div><div class="xp-route"></div>';
+  route();windLabel();
+  cleanup=preview(q('.xp-pilot'),pilot,{hero:true,wind:()=>windDir*8});
+ }
+ function windLabel(){
+  const wind=q('.xp-wind');
+  wind.textContent=(windDir===1?'→':'←')+'  8 m/s';
+  wind.setAttribute('aria-label',wind.title+' · '+wind.textContent);
  }
  function route(){
   for(const e of body.querySelectorAll('.xp-map'))e.setAttribute('aria-pressed',e.dataset.x==='pick-'+choice);
@@ -83,7 +95,7 @@ export function createExpedition({hub,beep,workshop,classic}){
   const rows=story.map(([mode,map,night,title,line],i)=>{
    const current=i===Math.min(n,7);
    return btn('chapter-'+i,'<b>'+(i<n?'✓':'0'+(i+1))+'</b><div><small>'+t(arenas[map])+' · '+missions[mode][1]+(night?' ◆ '+t('Gece','Night'):'')+'</small><strong>'+title+'</strong>'+(current||i<n?'<span>'+line+'</span>':'')+'</div><em>'+(i>n?t('Kilitli','Locked'):i<n?'↻':'★ '+reward(i)+' ›')+'</em>',
-    'xp-episode'+(current?' now':''),art(map)+(i>n?' disabled':''));
+    'xp-episode'+(current?' now':''),'style="--scene:url(op-'+mode+'.webp)"'+(i>n?' disabled':''));
   });
   body.innerHTML='<div class="xp-brief"><small>'+t('KAYIP SİNYAL','LOST SIGNAL')+' · '+n+' / 8</small><h3>'+badge+' · '+t('Bekleme süresi','Cooldown')+' '+(tier?t('−%'+tier*5,'−'+tier*5+'%'):t('standart','standard'))+'</h3><p>'+
    (n===8?t('Sevkiyat güvende. Tüm bölümleri yeniden oynayabilirsin.','The cargo is safe. Replay any chapter.'):t('Tek oyuncu · İki bölümde bir bekleme süren azalır. İlerleme bu tarayıcıya kaydedilir.','Solo · Cooldowns improve every two chapters. Progress saves in this browser.'))+
@@ -140,6 +152,7 @@ export function createExpedition({hub,beep,workshop,classic}){
   beep();
   const a=b.dataset.x,[type,arg]=a.split('-'),i=Number(arg);
   if(a==='exit')return close();
+  if(a==='wind'){windDir*=-1;windLabel();return}
   if(a==='workshop'){const last=page;close();return workshop(()=>open(last))}
   if(tabs.some(([id])=>id===a)||a==='video')return open(a);
   if(type==='go')return play(arg);

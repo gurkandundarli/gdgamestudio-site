@@ -1,5 +1,6 @@
 import * as T from './three.module.js';
-import {makeFighter} from './fighter.js';
+import {makeFighter,costumeWind} from './fighter.js';
+import {t as translate} from './i18n.js';
 import {SoftwareRenderer} from './software.js';
 
 // Keep one small renderer between equipment changes, then release it on exit.
@@ -14,7 +15,8 @@ function createRenderer(){
   return new SoftwareRenderer();
 }
 
-export function preview(el,kit={}){
+export function preview(el,kit={},options={}){
+  const hero=options.hero===true;
   activeStop?.();
   clearTimeout(releaseTimer);
   renderer??=createRenderer();
@@ -22,12 +24,12 @@ export function preview(el,kit={}){
   canvas.style.cssText='display:block;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none';
   canvas.tabIndex=0;
   canvas.setAttribute('role','img');
-  canvas.setAttribute('aria-label','Karakter önizlemesi. Döndürmek için sürükle veya yön tuşlarını kullan.');
+  canvas.setAttribute('aria-label',translate('Karakter önizlemesi. Döndürmek için sürükle veya yön tuşlarını kullan.','Character preview. Drag or use the arrow keys to rotate.'));
   el.replaceChildren(canvas);
 
   const scene=new T.Scene(), camera=new T.OrthographicCamera(-1,1,1,-1,.1,10);
-  camera.position.set(0,1.43,5);
-  camera.lookAt(0,1,0);
+  camera.position.set(0,hero?1.59:1.43,5);
+  camera.lookAt(0,hero?1.268:1,0);
   const actor=makeFighter(false,kit.skin,kit.weapon,kit.paint,kit);
   const sky=new T.HemisphereLight(0xfffaff,0x94b0e0,1.88);
   const key=new T.DirectionalLight(0xffe2b2,2.17);
@@ -37,8 +39,9 @@ export function preview(el,kit={}){
   scene.add(actor.root,sky,key,rim);
 
   const bounds=new T.Box3();
-  const still=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  let angle=2.64, pointer=null, lastX=0, width=0, height=0;
+  const preference=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let still=!!preference?.matches;
+  let angle=hero?2.22:2.45, pointer=null, lastX=0, width=0, height=0;
   let frame=0, lastDraw=-Infinity, dirty=true, stopped=false;
   function resize(){
     width=el.clientWidth;
@@ -50,9 +53,18 @@ export function preview(el,kit={}){
   }
   // Fit the actual silhouette on turns, including the longest barrel and scarf.
   function fit(){
-    const {min,max}=bounds.setFromObject(actor.root,true);
     const aspect=width/height;
-    const halfW=Math.max(1.12*aspect,(max.x-min.x)*.5+.075);
+    if(hero){
+      // Frame the eyes and shoulders consistently even as the hem flares.
+      const half=Math.max(.866,.975/aspect),offset=.092-.17*facing;
+      camera.left=offset-half*aspect;camera.right=offset+half*aspect;
+      camera.top=half;camera.bottom=-half;
+      camera.updateProjectionMatrix();
+      canvas.style.background='transparent';
+      return;
+    }
+    const {min,max}=bounds.setFromObject(actor.root,true);
+    const halfW=Math.max(1.19*aspect,(max.x-min.x)*.5+.168);
     const center=T.MathUtils.clamp((max.x+min.x)*.15,max.x-halfW+.075,min.x+halfW-.075);
     camera.left=center-halfW;
     camera.right=center+halfW;
@@ -62,15 +74,28 @@ export function preview(el,kit={}){
     canvas.style.background='radial-gradient(ellipse '+(23/halfW)+'% 4% at '+
       (50-50*center/halfW)+'% '+(50+49/camera.top)+'%,#06152f99,transparent)';
   }
+  let lastWind,facing=0;
   function draw(now){
     if(stopped)return;
     frame=requestAnimationFrame(draw);
     if(!width||!height||document.hidden)return;
+    if(!!preference?.matches!==still){still=!still;dirty=true}
+    const requested=hero?options.wind?.()??7:0;
+    if(still&&requested!==lastWind)dirty=true;
     if(!dirty&&(still||now-lastDraw<(software?65:32)))return;
+    // Lean into the selected breeze, preserving any manual turn offset.
+    const target=requested<0?1:0;
+    const blend=still||lastWind===undefined?1:1-Math.exp(-Math.max(0,now-lastDraw)/145);
+    if(Math.abs(target-facing)>.001)dirty=true;
+    facing+=(target-facing)*blend;
+    lastWind=requested;
     lastDraw=now;
     const t=still?0:now*.001;
-    actor.root.rotation.y=angle+(pointer===null?.022*Math.sin(t*1.2):0);
-    actor.update(t,0,0,0,0,0);
+    actor.root.rotation.y=angle+1.51*facing+(pointer===null?(hero?.089:.022)*Math.sin(t*1.2):0);
+    const local=Math.cos(actor.root.rotation.y);
+    const wind=hero?requested*local*(still?.36:1+.19*Math.sin(t*2.21)+.1*Math.sin(t*4.57+.63)):
+      costumeWind(kit.map||0,1,t,still);
+    actor.update(t,0,0,0,0,hero?.63+.23*facing:0,0,'body',1,{wind,windTime:t,reduced:still});
     if(dirty){fit();dirty=false;}
     renderer.render(scene,camera);
   }

@@ -1,5 +1,12 @@
 import * as T from './three.module.js';
-import {gearParts} from './ballistics.js';
+import {gearParts,skyConditions} from './ballistics.js';
+
+// Presentation only. The turn's authoritative wind determines the direction.
+// A soft local breeze on sheltered roofs has no effect on projectiles.
+export function costumeWind(map,turn,t,reduced=false){
+  const wind=skyConditions(map,turn).wind||-3.35;
+  return reduced?wind*.36:wind*(1+.23*Math.sin(t*2.21)+.12*Math.sin(t*4.57+.63));
+}
 
 // Articulated low-poly duellist, in metres. The caller owns the transform of root.
 // The clothing, face and equipment are baked into one coloured mesh per joint.
@@ -107,11 +114,6 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
   shell(head,hair,[[.025,.209,.196,.026],[.125,.223,.211,.014],[.205,.17,.169,.018],[.229,.1,.096,.018]],10);
   shell(head,hair,[[-.128,.135,.1,.084],[-.056,.197,.149,.059],[.102,.222,.189,.028]],10);
   if(!style) {
-    // Sculpted, windswept tufts. Leave the ears and the visor band exposed.
-    for(let i=0;i<5;i++){
-      const x=-.155+i*.073, y=.159+.022*Math.sin(i*.89);
-      shell(head,i%2?hair:lock,[[y-.05,.068,.125,-.005,x],[y+.025,.069,.133,-.026,x-.011],[y+.075,.039,.089,.026,x-.047],[y+.088,.003,.005,.114,x-.106]],6);
-    }
     shell(head,hair,[[.074,.008,.012,-.178,-.184],[.14,.077,.074,-.135,-.124],[.204,.099,.102,-.086,-.073],[.236,.037,.039,-.032,-.028]],6);
   } else if(style===1) {
     shell(head,edge,[[.048,.266,.266],[.19,.25,.249],[.29,.121,.121]],10);
@@ -250,9 +252,173 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     geometry.setAttribute('color',new T.Float32BufferAttribute(cols,3));
     geometry.setIndex(idx);
     const clothMesh=new T.Mesh(geometry,clothMaterial);
+    clothMesh.name='scarf-'+j;
     clothMesh.frustumCulled=false;
     torso.add(clothMesh);
     tails.push({geometry,pos});
+  }
+
+  // One preallocated, indexed surface per moving accessory. Duplicate only
+  // at colour seams, so the same mesh works with software and WebGL lighting.
+  function textile(parent,name,count,faces){
+    const data=new Float32Array(count*3),indices=[],colors=[],source=[],ids=new Map();
+    for(const [a,b,c,tone] of faces)for(const i of [a,b,c]){
+      const key=i*0x1000000+tone;
+      if(!ids.has(key)){
+        ids.set(key,source.length);source.push(i);
+        colour.setHex(tone);colors.push(colour.r,colour.g,colour.b);
+      }
+      indices.push(ids.get(key));
+    }
+    const geo=new T.BufferGeometry();
+    const pos=new T.BufferAttribute(new Float32Array(source.length*3),3).setUsage(T.DynamicDrawUsage);
+    geo.setAttribute('position',pos);geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    geo.setIndex(indices);
+    const mesh=new T.Mesh(geo,clothMaterial);
+    mesh.name=name;mesh.frustumCulled=false;mesh.castShadow=true;parent.add(mesh);
+    return {
+      point(i,v){v.toArray(data,3*i)},
+      flush(){
+        for(let i=0;i<source.length;i++){
+          const p=source[i]*3;pos.setXYZ(i,data[p],data[p+1],data[p+2]);
+        }
+        pos.needsUpdate=true;geo.computeVertexNormals();
+      }
+    };
+  }
+
+  // Bias-cut halves share the shoulder line but separate at the vent. The
+  // inlaid crest and piping are part of the fabric, never decals above it.
+  const span=[0,.098,.196,.294,.392,.49,.588,.686,.784,.832,.91,.966,1];
+  const lengths=[0,.05,.1,.15,.2,.25,.3,.35,.4,.45,.5,.55,.6,.65,.7,.75,.8,.85,.89,.914,.958,1];
+  const nc=span.length,nr=lengths.length;
+  const woven=[],ground=new T.Color(style?cloth:enemy?0x801932:0x123456);
+  const border=new T.Color(style?edge:enemy?0x440f27:0x091934);
+  const panelIndex=(s,i,j)=>(s>0?nc*nr:0)+j*nc+i;
+  for(const s of sides)for(let j=0;j<nr-1;j++)for(let i=0;i<nc-1;i++){
+    const a=panelIndex(s,i,j),b=a+1,c=b+nc,d=a+nc;
+    const base=ground.clone().lerp(border,.1+.6*lengths[j]+.09*Math.sin(i*1.68)).getHex();
+    function dye(x,y){
+      if(i===11||j===20)return ink;
+      if(i===10||j===19)return accent;
+      if(i===8||j===17)return trim;
+      if(i===0&&j>=13)return dark;
+      const r=x+Math.abs(y-8);
+      if(r<1)return trim;
+      if(r>=2&&r<3)return high;
+      if(r>=3&&r<4)return accent;
+      if(y+x>=11&&y+x<12&&x>2&&x<8)return high;
+      if(y+x>=13&&y+x<14&&x>1&&x<7)return accent;
+      if(j===1)return dark;
+      return base;
+    }
+    const faces=j<8?[[a,d,c],[a,c,b]]:[[a,d,b],[d,c,b]];
+    for(const f of faces){
+      const col=f.reduce((v,k)=>v+k%nc,0)/3;
+      const row=f.reduce((v,k)=>v+Math.floor((k%(nr*nc))/nc),0)/3;
+      woven.push([...(s>0?f:f.reverse()),dye(col,row)]);
+    }
+  }
+  const cape=textile(torso,'cape',nc*nr*2,woven);
+  // Exposed quiff and loose nape locks. Helmet, hood and beret variants have
+  // their own attachment heights and lengths; the visor stays unobstructed.
+  const locks=[],hairFaces=[],ringSize=5,sections=6;
+  const streak=style===4?0xd5faff:enemy?0xffefd6:0x57496c;
+  function tuft(x,y,z,width,length,lift,bend,shade){
+    const first=locks.length*ringSize*sections;
+    locks.push({x,y,z,width,length,lift,bend,first});
+    for(let i=0;i<sections-1;i++)for(let j=0;j<ringSize;j++){
+      const a=first+i*ringSize+j,b=first+i*ringSize+(j+1)%ringSize;
+      const color=j===0&&i>1?streak:j===2?hair:shade;
+      hairFaces.push([a,b,a+ringSize,color],[b,b+ringSize,a+ringSize,color]);
+    }
+  }
+  if(!style){
+    for(let k=-3;k<=3;k++){
+      const u=k/3;
+      tuft(.146*u,.173-.045*u*u,-.095+.044*u*u,.059,.39-.09*u*u,
+        .102+.039*Math.cos(k*3.1),.067*u,k%2?lock:hair);
+    }
+  }
+  const [tuftY,tuftZ]=[[.047,.143],[-.042,.153],[-.118,.179],[-.011,.162],[-.062,.212],[-.012,.163]][style]||[.047,.143];
+  for(let i=-2;i<=2;i++){
+    const x=i*.059;
+    tuft(x,tuftY+.024*Math.sin(i*3),tuftZ,.053,.239+.034*Math.cos(i*2),
+      -.044+.033*Math.cos(i*3),i*.027,style===4?pearl:i%2?hair:lock);
+  }
+  const hairMesh=textile(head,'wind-hair',locks.length*sections*ringSize,hairFaces);
+  const clothFrame=new T.Matrix4(),clothInv=new T.Matrix4(),hairFrame=new T.Matrix4(),hairInv=new T.Matrix4();
+  const clamp=T.MathUtils.clamp;
+  function aboveGround(v,frame,inverse,floor){
+    // Project along the deck normal, including rolled and prone poses.
+    const m=frame.elements,n=inverse.elements;
+    const lift=floor-(m[1]*v.x+m[5]*v.y+m[9]*v.z+m[13]);
+    if(lift>0){v.x+=n[4]*lift;v.y+=n[5]*lift;v.z+=n[6]*lift}
+  }
+  function drape(time,wind,travel,recoil,kneel,tuck,air,settle,tumble,reduced){
+    actor.updateMatrix();head.updateMatrix();
+    clothFrame.multiplyMatrices(actor.matrix,torso.matrix);clothInv.copy(clothFrame).invert();
+    hairFrame.multiplyMatrices(clothFrame,head.matrix);hairInv.copy(hairFrame).invert();
+    const breeze=clamp(wind/9,-1.24,1.24);
+    const gust=clamp(breeze-.71*travel,-1.37,1.37);
+    const pressure=Math.abs(gust),still=reduced?0:1;
+    const free=1-settle;
+    let cx=0,cy=.492,cz=.191;
+    for(let j=0;j<nr;j++){
+      const u=lengths[j],phase=5.41*time-7.42*u;
+      const lift=still*(.11*Math.sin(phase)+.047*Math.cos(time*8.21-u*12));
+      if(j){
+        // Integrate a unit tangent along the warp. Gusts lift the hem without
+        // stretching the cloth. The collar clears the pack before bending.
+        const ds=(u-lengths[j-1])*(1.31-.26*tuck);
+        const opening=smooth(u,0,.36);
+        const dx=(gust*.97+lift*.83+recoil*.104)*opening;
+        const dy=-.62+opening*(-.34+.34*pressure+.53*kneel+.67*air+lift+.168*recoil);
+        const dz=.93+opening*(-.63+.22*pressure+.38*kneel+.14*air+lift+.23*recoil);
+        const scale=ds/Math.sqrt(dx*dx+dy*dy+dz*dz);
+        cx+=scale*dx;cy+=scale*dy;cz+=scale*dz;
+      }
+      const vent=smooth(u,.62,1),billow=smooth(u,.01,.71);
+      const width=(.255+.281*Math.sqrt(u))*(1-.26*tuck);
+      for(const s of sides)for(let i=0;i<nc;i++){
+        const v=span[i]*s;
+        const wave=10.9*v+1.37*Math.sin(phase+v*2)*still+u*1.9;
+        const fold=Math.cos(wave)*(.014+.044*u);
+        const ripple=still*Math.sin(phase+v*2.6)*billow;
+        const point=vent*(.12*Math.abs(v)-.109*Math.sin(Math.PI*Math.abs(v)));
+        vtx.set(cx+v*width+s*vent*.071+.037*ripple,
+          cy+point+.054*ripple+.072*gust*v*billow+.44*settle*u,
+          cz-.068*v*v+fold+.056*ripple+vent*s*.056);
+        if(settle){
+          vtx.applyMatrix4(clothFrame);
+          vtx.x+=s*settle*u*.22;
+          vtx.y=mix(vtx.y,.035+.016*Math.cos(wave),settle*smooth(u,0,.24));
+          vtx.applyMatrix4(clothInv);
+        }
+        if(!tumble)aboveGround(vtx,clothFrame,clothInv,.024);
+        cape.point(panelIndex(s,i,j),vtx);
+      }
+    }
+    cape.flush();
+    for(let k=0;k<locks.length;k++){
+      const strand=locks[k];
+      for(let j=0;j<sections;j++){
+        const u=j/(sections-1),bias=u*u,flex=free*bias;
+        const phase=time*7.1+k*.93-u*3.76;
+        const flutter=still*(Math.sin(phase)+.39*Math.sin(phase*1.71));
+        const x=strand.x+strand.bend*u+flex*(.19*gust+.041*flutter);
+        const y=strand.y+strand.lift*Math.sin(u*2.29)+flex*(.038*flutter+.059*air+.058*recoil-.039*kneel);
+        const z=strand.z+u*strand.length-.041*bias*pressure;
+        const radius=strand.width*(1-.98*bias);
+        for(let m=0;m<ringSize;m++){
+          const a=2*pi*m/ringSize;
+          vtx.set(x+radius*Math.cos(a),y+radius*Math.sin(a),z);
+          if(!tumble)aboveGround(vtx,hairFrame,hairInv,.024);
+          hairMesh.point(strand.first+j*ringSize+m,vtx);
+        }
+      }
+    }
+    hairMesh.flush();
   }
 
   // Stocks, receivers, optics and barrels share a grip position for arm IK.
@@ -479,7 +645,12 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     casing.rotation.set(13*travel,3*travel,17*travel);
     kick*=mass;
     stride*=1-smooth(f,0,.203);
-    const speed=Math.abs(stride), phase=t*11, breath=Math.sin(t*3.1)*.006;
+    const quiet=!!motion.reduced;
+    const clock=quiet?0:(motion.windTime??t);
+    const wind=motion.wind??costumeWind(0,1,clock,quiet)*(enemy?-1:1);
+    const idle=quiet?0:(1-slack)*(1-aim)*Math.max(0,1-Math.abs(stride));
+    const speed=Math.abs(stride), phase=t*11, breath=quiet?0:Math.sin(t*3.1)*.009;
+    const weight=.014*idle*Math.sin(t*1.73);
     const dodge=f?0:T.MathUtils.clamp(motion.roll||0,0,1);
     const tuck=Math.sin(pi*dodge),skid=f?0:crouch*smooth(speed,.45,.95);
     const air=motion.air||0;
@@ -496,15 +667,15 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const lean=mix(lean0,1.649,tip)+(skull?.104:blast?.325:.23)*hitPulse
       -(skull?.052:.242)*hop(f,.117,.423)-.108*bounce;
     const slide=mix(startZ,.649+.06*side,smooth(f,.062,.619))+(blast?.14:.057)*hitPulse+.054*roll;
-    torso.position.set(.019*stride+side*(.131*buckle+.027*hitPulse),altitude,slide);
+    torso.position.set(weight+.019*stride+side*(.131*buckle+.027*hitPulse),altitude,slide);
     torso.rotation.set(lean,
       mix(-.05-.178*aim,side*.215,slack)+side*(.181*hitPulse-.173*roll),
-      -.116*stride-.19*skid*stride+side*(.084*hitPulse+.205*slack-.256*roll),'YXZ');
+      -.82*weight-.116*stride-.19*skid*stride+side*(.084*hitPulse+.205*slack-.256*roll),'YXZ');
     head.position.set(.058*aim*(1-slack),.805,-.044);
     const neck=hop(f,.589,.726);
     head.rotation.set(mix(.053+.148*crouch+.027*kick,.034,slack)
       +(skull?.42:-.123)*hitPulse-.257*hop(f,.107,.385)+.184*neck-.091*bounce,
-      mix(.063+.18*aim+.095*(1-aim)*Math.sin(t*1.7),side*(.094+.459*roll),slack)
+      mix(.063+.18*aim+.095*idle*Math.sin(t*1.7),side*(.094+.459*roll),slack)
       +side*(skull?.28:.072)*hitPulse,-.062*aim*(1-slack)-side*(.14*slack+.111*neck));
     if(f>0){
       // Hips land first. The pack then takes the weight, followed by the
@@ -606,22 +777,27 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       resting.copy(actor.quaternion).invert();
       gun.position.applyQuaternion(resting);gun.quaternion.premultiply(resting);
     }
+    const settle=motion.tumble||air?0:clothFall;
+    const lateral=stride+tuck*(motion.dir||1)*.49;
+    drape(clock,wind,lateral,kick+hitPulse,crouch,tuck,air,settle,motion.tumble,quiet);
     for(let j=0;j<2;j++) {
       const {geometry,pos}=tails[j];
       const reach=.685-.193*j;
       for(let i=0;i<9;i++) {
-        const u=i/8, wave=t*4.6-u*7+j, wind=1-clothFall;
+        const u=i/8, wave=clock*5.6-u*7+j, flutter=quiet?0:1-settle;
+        const cross=clamp(wind*.139-.67*lateral,-1,1);
         const width=(j?.051:.079)*(1-.31*u);
         for(let k=0;k<3;k++){
           const v=k-1;
-          vtx.set(-.104-u*(reach+.095*stride)+v*u*.045,
-            .565-u*(.138+j*.245-.14*speed)+wind*u*(.071*Math.sin(wave)+.025*Math.cos(t*7+u*3))+v*width,
-            .212+u*(.366+.171*j)+.086*Math.sin(u*pi*1.3)+v*.018*Math.cos(wave)*wind+(k===1?.014:0));
-          if(f>0){
-            vtx.applyMatrix4(torso.matrix);
-            vtx.y=Math.max(.027,mix(vtx.y,.028+.011*j+.007*Math.sin(7*u),clothFall*smooth(u,0,.62)));
-            vtx.applyMatrix4(invTorso);
+          vtx.set(-.104+u*(reach*cross+.066*flutter*Math.sin(wave))+v*u*.045,
+            .565-u*(.118+j*.213-.14*speed-.12*kick)+flutter*u*(.078*Math.sin(wave)+.025*Math.cos(clock*7+u*3))+v*width,
+            .212+u*(.63+.163*j-.18*Math.abs(cross))+.114*Math.sin(u*pi*1.3)+v*.018*Math.cos(wave)*flutter+(k===1?.014:0));
+          if(settle){
+            vtx.applyMatrix4(clothFrame);
+            vtx.y=mix(vtx.y,.028+.011*j+.007*Math.sin(7*u),settle*smooth(u,0,.62));
+            vtx.applyMatrix4(clothInv);
           }
+          if(!motion.tumble)aboveGround(vtx,clothFrame,clothInv,.027);
           pos.setXYZ(3*i+k,vtx.x,vtx.y,vtx.z);
         }
       }
