@@ -24,12 +24,12 @@ export function tuneGun(base,code){
 }
 // Wind is locked to the turn, so even delayed fire sees the same crosswind.
 // Each side reads direction relative to its own line of sight.
-const gearSkies=['clear','storm','dust','fog','snow','wind','fog','rain','dust','snow','wind','wind','storm','rain','storm','wind','fog','dust','wind','wind','storm','dust','rain','clear','wind','dust'];
+const gearSkies=['clear','storm','dust','fog','snow','wind','fog','rain','dust','snow','wind','wind','storm','rain','storm','wind','fog','dust','wind','wind','storm','dust','rain','clear','wind','dust','wind','snow','storm','wind','dust','clear','rain','wind','storm','fog'];
 export function skyConditions(map,turn){
  const id=Number.isInteger(map)&&map>=0?map:0;
  const cycle=Math.max(0,Math.floor(turn||1)-1);
  const kind=gearSkies[id]||['rain','fog','wind','storm','dust'][id%5];
- const magnitude=id===0||id===23?0:id<5?1+(id+cycle)%3:3+(id*3+cycle*5)%7;
+ const magnitude=id===0||id===23||id===31?0:id<5?1+(id+cycle)%3:3+(id*3+cycle*5)%7;
  return {kind,wind:magnitude&&((id+Math.floor(cycle/2)+Math.floor(cycle/5))%2?-magnitude:magnitude)};
 }
 export function windShift(map,turn,code){

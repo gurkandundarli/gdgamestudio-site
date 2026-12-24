@@ -1,9 +1,10 @@
 import {skyLayer} from './atmosphere.js';
-import {salute,hitRegion} from './action45.js';
+import {salute55,faces,lines} from './studio55.js';
+import {hitRegion} from './action45.js';
 import {tuneGun,windShift} from './ballistics.js';
 import {deviceVideo} from './video.js';
 import {createOptics} from './optics.js';
-import {createReplay} from './replay.js';
+import {createReplay,recordHighlight} from './replay.js';
 import {worldMotion} from './vehicles.js';
 import {floodlights,nightScope} from './night.js';
 import {createOps} from './operations.js';
@@ -249,12 +250,14 @@ function start(){
  const botStyle=ours.map>=18?6+(ours.map-18)%6:ours.map%12;
  const theirs=kit(rival||{skin:ours.skin===botStyle&&botStyle?(botStyle+1)%12:botStyle,weapon:0,paint:2});
  const map=s?.map??ours.map, art=skyline(map);
+ stage.classList.remove('enter55');$('#intro55').hidden=true;
  stage.classList.remove('directed');$('#sequence').hidden=true;
  panorama.src=art;bg.style.backgroundImage='url('+art+')';
  home.hidden=true;stage.hidden=false;tools.hidden=true;overlay.hidden=true;modal='';stage.inert=false;clearControls();
  const layout=s?s.layout:ours.layout,boxes=s?s.boxes:ours.boxes;
  const missing=arenaMissing(map,boxes);
- g={...ours,map,layout,boxes,mounts:(s?s.mounts:ours.mounts)||0,collapse:s?.collapse||0,collapseAge:0,pRoll:0,eRoll:0,pChute:0,eChute:0,enemyGear:theirs.gear||0,role:ours.role||0,night:s?(s.night??s.loadouts?.[0]?.night??0):ours.night,thermal:false,outage:s?.outage||0,powers:{mask:0},enemyPowers:{mask:0},broken:false,crates:s?.crates?.[net?.seat]??missing,
+ g={...ours,map,showIntro:false,intro:0,pMood:0,eMood:0,
+   look:ours.look||0,enemyLook:theirs.look||0,name:ours.tag||faces[ours.skin],enemyName:theirs.tag||faces[theirs.skin],layout,boxes,mounts:(s?s.mounts:ours.mounts)||0,collapse:s?.collapse||0,collapseAge:0,pRoll:0,eRoll:0,pChute:0,eChute:0,enemyGear:theirs.gear||0,role:ours.role||0,night:s?(s.night??s.loadouts?.[0]?.night??0):ours.night,thermal:false,outage:s?.outage||0,powers:{mask:0},enemyPowers:{mask:0},broken:false,crates:s?.crates?.[net?.seat]??missing,
    enemyCrates:mirror(s?.crates?.[1-net?.seat]??missing),decoy:null,turn:0,enemyWeapon:theirs.weapon,enemySkin:theirs.skin,enemyPaint:theirs.paint,used:0,special:0,online:!!net,px:0,ex:1.04,pc:0,ec:0,ps:0,es:0,pAim:0,eAim:0,pFall:0,eFall:0,t:0,zoom:0,
    recoil:0,eRecoil:0,shake:0,me:maxHealth,them:maxHealth,shots:0,hits:0,heads:0,round:1,ammo:3,phase:'intro',age:0,
    cool:0,readyAt:0,feedback:0,flash:0,injured:0,marker:0,enemyClock:0,burst:null,targetX:0,sweep:0,lock:null,trace:0};
@@ -266,7 +269,7 @@ function start(){
  if(!badge){badge=document.createElement('span');badge.id='latency';$('#hud').append(badge)}
  badge.hidden=!net;
  $('#you .teamtext b').textContent=tr('SEN','YOU');
- $('#rival .teamtext b').textContent=net?(rival?.name||tr('RAKİP','RIVAL')):'BORA';
+ $('#rival .teamtext b').textContent=net?(rival?.name||tr('RAKİP','RIVAL')):faces[theirs.skin];
  setIcon('#pause',net?'settings':'pause',net?'Maç menüsü':'Duraklat');
  $('#turn').hidden=false;$('#foot').hidden=false;
  if(!net){setPhase('intro');run()}
@@ -342,10 +345,11 @@ function setPhase(p){
   g.targetY=g.ammo===2?.66:1.01;
  }
  if(p==='end'){
+  intro55(-1);
   if(!lowMotion.matches&&g.lastImpact&&(!net||net.state.reason==='hp')){
    g.cine={...g.lastImpact,p:0};
    g.zoom=g.marker=g.injured=g.stun=g.trace=g.shake=g.feedback=g.flash=0;g.burst=null;
-   g.celebration=salute(g,g.cine.mine);
+   g.celebration=salute55(g.cine.mine?g.skin:g.enemySkin,g.map);
    g.victory=0;
    $('#sequence').hidden=false;$('#victor45').textContent='';$('#skip45').textContent=tr('Atla »','Skip »');
    stage.classList.add('directed');
@@ -394,11 +398,13 @@ function shoot(){
   coverFx(hitCover,coverKind(round),true);
  }
  for(const bit of [1,2])if(blast.mask&bit)blastBox(true,bit);
+ g.pMood=damage?1:-1;
  if(kind==='blast'){shot.x=g.ex;shot.y=1.05}
  if(damage){
   g.them=Math.max(0,g.them-damage);g.hits++;
   if(kind==='head')g.heads++;
   g.eRegion=hitRegion(g,shot,true,kind);
+  recordHighlight(g,{x:shot.x,y:shot.y,z:-DIST,kind,damage,mine:true,region:g.eRegion,glass:b?.material==='glass'});
   if(!g.them)cinema(shot,kind,damage,b?.material==='glass');
   else {g.marker=.42;g.stun=.32;hitEffect(shot,kind,damage)}
   }else if(blast.mask){if(blast.mask===3)fxText(tr('ZİNCİRLEME PATLAMA','CHAIN BLAST'),'#ffda36')}else if(b){
@@ -465,12 +471,12 @@ function enemyShot(){
  const bx=lerp(x,g.ex,-z/DIST),by=lerp(y,1.39,-z/DIST);
  const box=supplyBox(bx,by,g.crates,g.map,g.mounts),b=arena.blockAt(false,bx,by);
  g.ammo--;if(!g.ammo)g.eLoad=g.t;g.eRecoil=1;g.shake=.12;g.trace=.22;
- g.tracePoint={x,y,z:0};
+ g.eMood=-1;g.tracePoint={x,y,z:0};
  sound('enemy');
  if(box){
   const {damage}=detonation(box,null,0,0,g.crates,g.px,g.mounts);
   blastBox(false,box);
-  if(damage){g.me=Math.max(0,g.me-damage);g.injured=.48;if(!g.me)g.lastImpact={x:g.px,y:1,z:0,kind:'blast',damage,mine:false}}
+  if(damage){g.me=Math.max(0,g.me-damage);g.injured=.48;const hit={x:g.px,y:1,z:0,kind:'blast',damage,mine:false};recordHighlight(g,hit);if(!g.me)g.lastImpact=hit}
  }else if(b){
   g.broken=true;
   for(const part of fracture(b,0,g.map,0)){
@@ -483,7 +489,8 @@ function enemyShot(){
   const head=y>.85&&Math.abs(x-g.px)<.27,damage=head?headDamage:bodyDamage;
   g.me=Math.max(0,g.me-damage);g.injured=.48;
   g.pRegion=hitRegion(g,g.tracePoint,false,head?'head':'body');
-  if(!g.me)g.lastImpact={region:g.pRegion,x:g.tracePoint.x,y:g.tracePoint.y,z:0,kind:head?'head':'body',damage,mine:false};
+  const hit={region:g.pRegion,x:g.tracePoint.x,y:g.tracePoint.y,z:0,kind:head?'head':'body',damage,mine:false};
+  recordHighlight(g,hit);if(!g.me)g.lastImpact=hit;
   spark(g.tracePoint,'hit');fxText('İSABET  −'+damage,'#ff664f');sound('hit');
  }else{
   if(Math.abs(x-g.px)<.96)g.whiz={d:Math.sign(x-g.px)||1,at:g.t};
@@ -533,7 +540,34 @@ function updateArena(){
   eventButton.textContent=tr('PARAŞÜTÜ AÇ','DEPLOY CHUTE')+' · '+Math.ceil(Math.max(0,16000-elapsed)/1000)+' s';
  }
 }
+// Both players see the same two slices of the existing four-second preparation.
+// Never postpone an online turn, even on a reconnect, a skip, or a slow device.
+function intro55(progress){
+ const active=video.intro&&!lowMotion.matches&&g.turn===1&&!g.skipped&&progress>=0&&progress<1&&g.phase!=='end';
+ if(active){
+  const side=progress<.5?0:1,skin=side?g.enemySkin:g.skin;
+  if(!g.showIntro||g.introSide!==side){
+   g.introSide=side;
+   $('#intro55 strong').textContent=faces[skin];
+   $('#intro55 em').textContent='“'+lines[skin]+'”';
+   $('#intro55 small').textContent=side?tr('RAKİP','RIVAL'):tr('SEN','YOU');
+   $('#skipIntro55').textContent=tr('Atla »','Skip »');
+  }
+ }
+ g.intro=active?progress:0;
+ if(active!==g.showIntro){
+  g.showIntro=active;stage.classList.toggle('enter55',active);
+  $('#intro55').hidden=!active;
+ }
+}
+function skipIntro(){
+ if(!g?.showIntro||modal)return;
+ g.skipped=true;intro55(-1);
+ if(!net)g.age=0;
+}
+$('#skipIntro55').onclick=skipIntro;
 function drive(dt){
+ g.pMood*=Math.exp(-2.36*dt);g.eMood*=Math.exp(-2.36*dt);
  g.t+=dt;g.age+=dt;impacts.step(dt);updateArena();
  for(let k of ['feedback','marker','trace','flash','injured','stun'])g[k]=Math.max(0,(g[k]||0)-dt);
  if(g.burst&&(g.burst.time+=dt)>.6)g.burst=null;
@@ -554,10 +588,13 @@ function drive(dt){
  }
  if(net)liveFrame(dt,horizontal,vertical,sway);
  else switch(g.phase){
- case 'intro':
-  g.zoom=ease((g.age-.68)/.78);
-  if(g.age>=1.48)setPhase('aim');
+ case 'intro':{
+  const opening=g.turn===1&&!g.skipped&&video.intro&&!lowMotion.matches?2.6:0;
+  intro55(opening?g.age/opening:-1);
+  g.zoom=ease((g.age-opening-.68)/.78);
+  if(g.age>=opening+1.48)setPhase('aim');
   break;
+ }
  case 'aim':{
   g.enemyClock+=dt;
   if(horizontal||vertical)snapAim(mx+horizontal*dt*size*.48,my+vertical*dt*size*.48);
@@ -611,7 +648,7 @@ function drive(dt){
 function draw(dt){
  const drift=optics.step(g,dt,size,canAim());
  if(drift.x||drift.y)snapAim(mx+drift.x,my+drift.y);
- g.worldTime=gameTime()/1000;
+ g.worldTime=(g.map===34?Math.max(0,gameTime()-g.began):gameTime())/1000;
  const motion=worldMotion(g.map,g.worldTime);
  g.bank=lowMotion.matches?0:motion.bank;
  g.sway=lowMotion.matches?0:motion.sway||0;
@@ -846,6 +883,7 @@ function abortPointer(e){if(drag?.id===e.pointerId)drag=null}
 pad.addEventListener('pointercancel',abortPointer);
 pad.addEventListener('lostpointercapture',abortPointer);
 document.addEventListener('keydown',e=>{
+ if(g?.showIntro&&!modal&&!e.repeat&&['Escape','Space'].includes(e.code)){e.preventDefault();skipIntro();return}
  if(g?.cine&&!modal&&!e.repeat&&['Escape','Space'].includes(e.code)){e.preventDefault();skipFilm();return}
  if(e.code==='Escape'||e.code==='KeyP'){
   if(modal==='pause'||modal==='help')dialog('');
@@ -920,6 +958,8 @@ function shotEvent(event,animate){
  if(explosive){onTarget.x=mine?g.ex:g.px;onTarget.y=1.05}
  if(g.ammo===0)g[mine?'pLoad':'eLoad']=g.t;
  if(event.damage)g[mine?'eRegion':'pRegion']=hitRegion(g,onTarget,mine,explosive?'blast':event.kind);
+ g[mine?'pMood':'eMood']=event.damage?1:-1;
+ if(event.damage)recordHighlight(g,{...onTarget,mine,region:mine?g.eRegion:g.pRegion,glass:block?.material==='glass',kind:explosive?'blast':event.kind,damage:event.damage});
  if(!mine&&event.kind==='miss'&&Math.abs(onTarget.x-g.px)<.96)g.whiz={d:Math.sign(onTarget.x-g.px)||1,at:g.t};
  if(!mine&&event.damage&&!g.me&&net.state.reason==='hp')
   g.lastImpact={...onTarget,region:g.pRegion,glass:block?.material==='glass',kind:explosive?'blast':event.kind,damage:event.damage,mine:false};
@@ -990,7 +1030,7 @@ function receiveRoom(s){
  if(turnChange){
   if(s.mode==='team'||net.spectator){
    const a=s.loadouts[seat],b=s.loadouts[other],old=g.weapon;
-   Object.assign(g,{gear:a.gear||0,enemyGear:b.gear||0,role:a.role||0,skin:a.skin,weapon:a.weapon,paint:a.paint,enemySkin:b.skin,enemyWeapon:b.weapon,enemyPaint:b.paint});
+   Object.assign(g,{look:a.look||0,enemyLook:b.look||0,name:a.tag||faces[a.skin],enemyName:b.tag||faces[b.skin],gear:a.gear||0,enemyGear:b.gear||0,role:a.role||0,skin:a.skin,weapon:a.weapon,paint:a.paint,enemySkin:b.skin,enemyWeapon:b.weapon,enemyPaint:b.paint});
    const prevZoom=g.gun.zoom;g.gun=tuneGun(weapons[g.weapon],g.gear);
    if(old!==g.weapon||prevZoom!==g.gun.zoom)resize();
    $('#you .teamtext b').textContent=watching()?a.name||'A':tr('SEN','YOU');
@@ -1039,6 +1079,7 @@ function liveFrame(dt,horizontal,vertical,sway){
   }
  }
  const until=s.start-now,prep=until>0;
+ intro55(prep?(4000-until)/2550:-1);
  const phase=g.aiming?(prep?'intro':'aim'):(prep?'hide':'incoming');
  if(g.phase!==phase){
   g.age=0;g.phase=phase;callout.textContent='';refresh();
@@ -1109,4 +1150,6 @@ if(invited&&/^[A-Za-z0-9]{6}$/.test(invited)){
  else if(params35.has('harita'))showHQ('editor',params35.get('harita'));
  else if(params35.has('ghost'))showHQ('ghost',params35.get('ghost'));
  else if(params35.has('ops'))showHQ('missions');
+ else if(params35.has('shop'))hub.open('shop');
+ else if(params35.has('arenas'))hub.open('gear');
 }

@@ -1,4 +1,4 @@
-#watchFinal{display:flex;gap:.35em;margin:12px auto 0;padding:9px 19px;color:var(--teal);font-size:1.13rem;border:1px solid #48f6e376;border-radius:12px;background:#0a263f}
+#watchFinal,#watchBest55{display:flex;gap:.35em;margin:12px auto 0;padding:9px 19px;color:var(--teal);font-size:1.13rem;border:1px solid #48f6e376;border-radius:12px;background:#0a263f}
 #film25{position:fixed;inset:0;margin:auto;border:2px solid #426481;border-radius:18px;background:#0c2037;color:#fff;box-shadow:0 14px 70px #020a20aa;padding:10px 14px 14px;width:min(95vw,900px);max-width:none;max-height:96dvh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
 #film25::backdrop{background:#030b1ee6}
 #film25 canvas{display:block;height:auto;width:100%;max-height:calc(94dvh - 190px);min-height:120px;object-fit:contain;background:#06162a;border-radius:10px}
@@ -40,3 +40,5 @@
  #film25 #film34Portrait{padding:6px 8px;font-size:.95rem}
  #film25 canvas{max-height:calc(94dvh - 275px)}
 }
+
+#watchBest55{border-color:#ffc74396;color:var(--yellow);margin-top:7px}

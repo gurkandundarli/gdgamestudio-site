@@ -6,7 +6,7 @@ const frames=72,dt=1.27/frames;
 export function ragdoll(build){
   let track,identity;
   const out=[],delta=new V();
-  function bake(side,region,blast,kneel){
+  function bake(side,region,blast,kneel,gravity){
     const nodes=[],bars=[];
     function particle(x,y,z,r,mass){
       const p=new V(x,y,z);
@@ -57,7 +57,7 @@ export function ragdoll(build){
           delta.x*=.82;delta.z*=.82;
           if(delta.y<0)delta.y*=-.21;
         }
-        p.add(delta);p.y-=9.81*dt*dt;
+        p.add(delta);p.y-=gravity*dt*dt;
       }
       for(let pass=0;pass<7;pass++){
         for(const {a,b,length,min} of bars){
@@ -71,9 +71,9 @@ export function ragdoll(build){
       }
     }
   }
-  return function sample(f,side,region,blast,kneel){
-    const key=region+':'+side+':'+blast+':'+(kneel>.5);
-    if(identity!==key){bake(side,region,blast,kneel>.5?1:0);identity=key}
+  return function sample(f,side,region,blast,kneel,gravity=9.81){
+    const key=region+':'+side+':'+blast+':'+(kneel>.5)+':'+gravity;
+    if(identity!==key){bake(side,region,blast,kneel>.5?1:0,gravity);identity=key}
     const frame=f*frames,i=Math.min(frames-1,Math.floor(frame));
     for(let k=0;k<out.length;k++){
       const j=3*(i*out.length+k);

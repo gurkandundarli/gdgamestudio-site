@@ -1,4 +1,5 @@
 import * as T from './three.module.js';
+import {themes55,motion55,location55} from './locations55.js';
 import {locationThemes,locationMotion,location45,seaImpact} from './locations45.js';
 
 // All motion uses the shared moving frame of the two decks. Ballistics, cover
@@ -17,7 +18,7 @@ export const vehicleThemes=[
  {deck:0x98cfea,line:0x4087c6,trim:0xf55130,fill:0xf5fcff,frame:0x273552,sky:0xf2fdff,sun:0xffefc1,rim:0x6cd8ff},
  {deck:0xca914d,line:0x824f2a,trim:0xffe399,fill:0xffce85,frame:0x503333,sky:0xffe2d6,sun:0xffd49b,rim:0xff9176},
  {deck:0x888d9b,line:0x373443,trim:0xff9d19,fill:0xd2c5bc,frame:0x373147,sky:0xf5d7cc,sun:0xffbb78,rim:0xff6545},
- ...locationThemes
+ ...locationThemes,...themes55
 ];
 const pi=Math.PI,V=T.Vector3,signs=[-1,1],white=0xf8f5de,ink=0x19263c,black=0x121a2a,
  silver=0xb6cada,steel=0x566a88,orange=0xff751a,glass=0x1e4564,ice=0x58bedb;
@@ -430,6 +431,7 @@ function highway(b,world,batch,animate,dist,racing=false){
 // Keep both fighting platforms in the same local frame. Pitch and altitude
 // displace the horizon, waves and surrounding skyline, never the hit tests.
 export function worldMotion(map,t){
+ if(map>=26)return motion55(map,t);
  if(map>=18)return locationMotion(map,t);
  let rise=0,bank=0,tunnel=0;
  if(map===5){
@@ -811,7 +813,8 @@ export function movingArena(group,map,dist,p,animate,batch,unlit,low=false){
  const reduced=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
  world.name='moving-background';group.add(world);
  if(map>=18){
-  location45({group,world,map,dist,p,animate,batch,unlit,reduced,low,hull,panel,stripe,deck,cloudbanks});
+  const build=map>=26?location55:location45;
+  build({group,world,map,dist,p,animate,batch,unlit,reduced,low,hull,panel,stripe,deck,cloudbanks});
   return;
  }
  if(map===5){railBridge(land,world,batch,animate,dist);railTunnel(world,batch,animate,unlit)}

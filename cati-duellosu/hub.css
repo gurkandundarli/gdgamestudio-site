@@ -206,7 +206,7 @@
 .collect b,.quest b,.tier.ready{color:var(--teal)}
 #hub .collect+.tip{margin-top:5px;text-align:left}
 #hub[data-page=season] h3{text-align:left;font-size:1.42rem;margin:16px 0 9px}
-.passhero{flex-wrap:wrap;padding:16px;border-radius:12px;border:1px solid #4a809a;background:linear-gradient(105deg,#082039f7,#064061be),url(city.webp) center 35%/cover;gap:6px}
+.passhero{flex-wrap:wrap;padding:16px;border-radius:12px;border:1px solid #4a809a;background:linear-gradient(105deg,#082039f7,#064061be),url(city.avif) center 35%/cover;gap:6px}
 #hub .passhero small{width:100%;text-transform:uppercase;letter-spacing:.09em;color:#a3fff2}
 .passhero strong{font:900 1.82rem/1 var(--head)}
 .passhero b{margin-left:auto;color:var(--yellow)}

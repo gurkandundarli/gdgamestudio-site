@@ -33,7 +33,17 @@ const extras=[t('Virajlarda sürücünün hareketini takip et.','Follow your dri
  t('Yağmur perdesinin ardından rakibini takip et.','Track your rival through the rain.'),
  t('Rüzgârsız yörüngede parçaların süzülüşünü izle.','Debris drifts in a windless orbit.'),
  t('Bulutların üzerinde açık kargo rampalarından nişan al.','Aim from open cargo ramps above the clouds.'),
- t('Kum tepesinden atlarken rakibini takip et.','Track your rival over the dunes.')];
+ t('Kum tepesinden atlarken rakibini takip et.','Track your rival over the dunes.'),
+ t('Trafiğin arasından geçen motosikletlerde düello yap.','Duel on motorcycles weaving through traffic.'),
+ t('Teleferikler karşılaşırken hedefini takip et.','Track your rival as the cable cars cross.'),
+ t('Hortumun savurduğu araçların arasından nişan al.','Aim between cars caught in the vortex.'),
+ t('Direkler kırılırken güvertenin eğimini takip et.','Watch the deck tilt as the masts splinter.'),
+ t('Vinçlerin taşıdığı konteynerlerden ateş et.','Shoot from cargo containers suspended by cranes.'),
+ t('Meteor yağmuru altında rüzgârı hesaba katmadan nişan al.','Take a windless shot under a meteor shower.'),
+ t('Uçan araçlar ve hologramların arasında hedefini bul.','Find your rival among aircars and holograms.'),
+ t('Bulutların üzerinde jetin yatışını takip et.','Follow the bank of your jet above the clouds.'),
+ t('Su yükselirken çatılardan rakibini izle.','Track your rival from the rooftops as the water rises.'),
+ t('Kale surları yıkılmadan düelloyu bitir.','Finish the duel before the ramparts crumble.')];
 const read=(key,def)=>{try{return JSON.parse(localStorage.getItem('sr.'+key))??def}catch{return def}};
 const write=(key,data)=>{try{localStorage.setItem('sr.'+key,JSON.stringify(data));return true}catch{return false}};
 const rank=n=>Math.min(3,Math.floor(n/2));
@@ -47,13 +57,13 @@ const basic=()=>Array.from({length:15},(_,i)=>arenaCap(i));
 export function createExpedition({hub,beep,workshop,classic}){
  const ui=document.createElement('dialog');
  ui.className='xp';ui.setAttribute('aria-label',t('Operasyonlar','Operations'));
- ui.innerHTML='<header><h2>'+t('OPERASYONLAR','OPERATIONS')+' <sup>V45</sup></h2>'+
+ ui.innerHTML='<header><h2>'+t('OPERASYONLAR','OPERATIONS')+' <sup>V55</sup></h2>'+
   btn('workshop',icon('gear')+t('Atölye','Workshop'),'xp-chip')+btn('video',zoomIcon,'xp-chip','aria-label="'+t('Grafik ayarları','Graphics settings')+'"')+
   btn('exit',icon('close'),'xp-chip','aria-label="'+t('Kapat')+'"')+'</header><nav>'+
   tabs.map(([key,label])=>btn(key,label)).join('')+'</nav><div class="xp-main"></div>';
  const body=ui.querySelector('.xp-main'),q=s=>body.querySelector(s);
  document.body.append(ui);
- let page,cleanup,design,notice='',debrief='',choice=18,windDir=1;
+ let page,cleanup,design,notice='',debrief='',choice=26,windDir=1;
  const completed=()=>{const n=read('progress35',0);return Number.isInteger(n)&&n>=0&&n<=story.length?n:0};
  const maps=()=>{const saved=read('maps35',[]);return Array.isArray(saved)?saved.filter(c=>readMap(c)&&mapCode(readMap(c))===c).slice(0,6):[]};
  const clear=()=>{cleanup?.();cleanup=null};
@@ -86,7 +96,7 @@ export function createExpedition({hub,beep,workshop,classic}){
    '<div class="xp-pilot"></div>'+btn('wind','','xp-wind','title="'+t('Önizlemede rüzgârın yönünü çevir','Reverse wind in preview')+'"')+'</div>'+
    '<div class="xp-grid xp-modes">'+Object.entries(missions).map(([mode,[map,title,desc]],i)=>btn('go-'+mode,
     '<small>'+icon(i<2?'target':'pair')+(i<2?'1 VS 1':t('2 KİŞİ · TAKIM','2P · CO-OP'))+'</small><strong>'+title+'</strong><span>'+desc+'</span>','xp-mission','style="--scene:url(op-'+mode+'.webp);--tint:'+['#fc91bf','#ffdc8f','#76ffe3','#ffb465','#a1faff','#ffdb96'][i]+';"')).join('')+'</div>'+
-    '<h3>'+t('Düello arenaları','Duel arenas')+'</h3><div class="xp-arenas">'+[18,19,20,21,22,23,24,25,13,14,15,16,17].map(i=>btn('pick-'+i,t(arenas[i]),'xp-map',art(i)+active(choice===i))).join('')+'</div><div class="xp-route"></div>';
+    '<h3>'+t('Düello arenaları','Duel arenas')+' · V55</h3><div class="xp-fleet55"><div class="xp-arenas">'+[26,27,28,29,30,31,32,33,34,35,18,19,20,21,22,23,24,25,13,14,15,16,17].map(i=>btn('pick-'+i,t(arenas[i]),'xp-map',art(i)+active(choice===i))).join('')+'</div><div class="xp-route"></div></div>';
   route();windLabel();
   cleanup=preview(q('.xp-pilot'),pilot,{hero:true,wind:()=>windDir*8});
  }
@@ -97,7 +107,7 @@ export function createExpedition({hub,beep,workshop,classic}){
  }
  function route(){
   for(const e of body.querySelectorAll('.xp-map'))e.setAttribute('aria-pressed',e.dataset.x==='pick-'+choice);
-  q('.xp-route').innerHTML='<p>'+extras[choice-13]+'</p><div class="xp-flex">'+btn('train',t('Bota karşı','Vs bot'),'xp-cta')+btn('friend',t('Arkadaşınla oyna','Play with a friend'),'xp-cta gold')+'</div>';
+  q('.xp-route').innerHTML='<p><b>'+t(arenas[choice])+'</b> · '+extras[choice-13]+'</p><div class="xp-flex">'+btn('train',t('Bota karşı','Vs bot'),'xp-cta')+btn('friend',t('Arkadaşınla oyna','Play with a friend'),'xp-cta gold')+'</div>';
  }
  function campaign(){
   const n=completed(),tier=rank(n);
@@ -137,6 +147,7 @@ export function createExpedition({hub,beep,workshop,classic}){
   group(t('Kalite','Quality'),[[0,t('Düşük','Low')],[1,t('Standart','Standard')],[2,t('Yüksek','High')],[3,'Ultra']],'quality',v.quality)+
   group(t('Kare hızı sınırı','Frame rate limit'),[30,60,120].map(k=>[k,k+' FPS']),'fps',v.fps)+
   group(t('FPS sayacı','Frame counter'),[[0,t('Kapalı','Off')],[1,t('Açık','On')]],'show',+v.show)+
+  group(t('Maç açılışı','Duel intro'),[[0,t('Kapalı','Off')],[1,t('Açık','On')]],'intro',+v.intro)+
   '<p class="xp-help">'+t('120 FPS için cihaz, ekran ve tarayıcı desteği gerekir.','120 FPS requires a compatible device, display and browser.')+'</p>';
  }
  function status(note){const el=q('.xp-notice');if(el)el.textContent=note}
@@ -168,8 +179,8 @@ export function createExpedition({hub,beep,workshop,classic}){
   if(type==='go')return play(arg);
   if(type==='chapter')return play(story[i][0],i);
   if(type==='pick'){choice=i;return route()}
-  if(['quality','fps','show'].includes(type)){
-   storeVideo({...deviceVideo(),[type]:type==='show'?!!i:i});return settings();
+  if(['quality','fps','show','intro'].includes(type)){
+   storeVideo({...deviceVideo(),[type]:type==='show'||type==='intro'?!!i:i});return settings();
   }
   if(['test','host','train','friend'].includes(a)){
    const data=page==='editor'?{...design,layout:[...design.layout]}:{map:choice,night:hub.loadout().night||0};

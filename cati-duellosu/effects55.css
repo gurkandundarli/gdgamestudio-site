@@ -1,0 +1,12 @@
+/* The panorama sits behind the transparent 3D stage. Keep the far skyline
+   in step with world light, and defocus only during the directed shots. */
+#bg[data-sky=day]::after,#bg[data-sky=hot]::after,#bg[data-sky=wet]::after{
+ background:
+ radial-gradient(ellipse 26% 38% at var(--sun-x,30%) var(--sun-y,26%),#fff6dcb5 0%,#ffbf6c54 19%,transparent 65%),
+ linear-gradient(170deg,#9360b866 0%,#ff8a7055 27%,#ffbb588c 52%,transparent 79%);
+ opacity:var(--gold,.55)
+}
+#bg[data-focus=near]{filter:blur(4px) saturate(1.12) !important}
+@media(prefers-reduced-motion:reduce){
+ #bg[data-focus=near]{filter:none!important}
+}

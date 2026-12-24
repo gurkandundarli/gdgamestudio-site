@@ -57,7 +57,7 @@ export function rushView(canvas,s,seat){
  camera.position.set(0,1.98,-1.61);camera.lookAt(0,1.1,-22);
  const actors=s.players.map(p=>{
   if(p.team===me.team)return null;
-  const fighter=makeFighter(true,p.kit.skin,p.kit.weapon,p.kit.paint,p.kit),cover=shield();
+  const fighter=makeFighter(true,p.kit.skin,p.kit.weapon,p.kit.paint,{...p.kit,name:p.kit.tag||p.name}),cover=shield();
   fighter.root.rotation.y=Math.PI;
   const smear=batch();smear.box(0x253248,0,.009,0,.84,.012,.48);
   const shadow=smear.mesh(unlit);

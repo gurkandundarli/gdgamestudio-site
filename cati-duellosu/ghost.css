@@ -1,7 +1,7 @@
 .gh-range{color:#f1f7ff;text-align:left;max-width:100%;min-width:0;--gh-line:1px solid #85cbe542;--gh-mint:#64f4dd;--gh-gold:#ffda52}
 .gh-range .gh-banner{
  border:var(--gh-line);border-radius:17px;padding:clamp(16px,3.4vmin,30px);overflow:hidden;
- background:linear-gradient(92deg,#05162e 2%,#091c39ec 37%,#06162a44),linear-gradient(0deg,#06173277,transparent),url(arena3.webp) center/cover
+ background:linear-gradient(92deg,#05162e 2%,#091c39ec 37%,#06162a44),linear-gradient(0deg,#06173277,transparent),url(arena3.avif) center/cover
 }
 .gh-range .gh-tag,.gh-actions,.gh-share,.gh-list-head,.gh-entry,.gh-row,.gh-hud{display:flex;align-items:center;gap:10px}
 .gh-range .gh-tag{font:800 clamp(15px,2.6vmin,22px)/1 var(--head);letter-spacing:.07em;color:var(--gh-mint)}
@@ -32,7 +32,7 @@
 .gh-game canvas{
  max-width:100%;height:auto;aspect-ratio:1;display:block;cursor:crosshair;touch-action:none;
  border-radius:14px;box-shadow:inset 0 0 0 2px #6eb5cb75,inset 0 0 60px #02122c;
- background:linear-gradient(#668deb16 1px,transparent 1px) center/10% 10%,linear-gradient(90deg,#668deb16 1px,transparent 1px) center/10% 10%,linear-gradient(#021b34af,#052448bf),url(arena1.webp) center/cover;
+ background:linear-gradient(#668deb16 1px,transparent 1px) center/10% 10%,linear-gradient(90deg,#668deb16 1px,transparent 1px) center/10% 10%,linear-gradient(#021b34af,#052448bf),url(arena1.avif) center/cover;
 }
 .gh-game canvas:focus-visible{outline:2px solid #69eadc;outline-offset:1px}
 .gh-hud{width:min(100%,590px);justify-content:space-between;padding:8px 12px;border-radius:11px;background:#06162de6;font:800 clamp(16px,2.6vmin,23px)/1 var(--head);min-width:0}

@@ -5,14 +5,26 @@ import {arenas} from './rules.js';
 const duration=2720;
 const clamp=n=>Math.max(0,Math.min(1,n));
 
-// Replay only the final exchange. Never send an input, mutate match state,
+// Capture a single immutable pose, without recursively retaining older highlights.
+export function recordHighlight(g,hit){
+ if(!hit?.damage||!Number.isFinite(hit.x)||!Number.isFinite(hit.y))return;
+ const lethal=(hit.mine?g.them:g.me)===0;
+ g[hit.mine?'pMood':'eMood']=1;
+ const score=hit.damage+(hit.kind==='head'?48:hit.kind==='blast'?26:0)+(hit.glass?18:0)+(lethal?8:0);
+ if(score<=(g.bestShot?.score||0))return;
+ const {bestShot,frame,snap,blend,burst,tracePoint,lock,...pose}=g;
+ g.bestShot={...pose,score,age:0,phase:'end',showIntro:false,intro:0,cine:null,
+  lastImpact:{...hit,nonLethal:!lethal},trace:0,flash:0,marker:0,feedback:0};
+}
+// Replays are local. Never send an input, mutate match state,
 // resimulate hit detection, or award another result while seeking.
 export function replayFrame(state,progress,angle=0){
- const p=clamp(progress),hit=state.lastImpact,fall=clamp((p-.46)/.54);
+ const p=clamp(progress),hit=state.lastImpact,fall=hit.nonLethal?0:clamp((p-.46)/.54);
+ const flinch=hit.nonLethal&&p>=.46?Math.max(0,.42-(p-.46)*2.72):0;
  // Align older reduced-motion matches with the guided replay timeline.
  const elapsed=state.cine?p*duration/1000:(p-.46)*duration/1000;
  const offset=elapsed-(state.age||0);
- return {...state,phase:'end',victory:0,zoom:0,shake:0,injured:0,stun:0,recoil:0,eRecoil:0,
+ return {...state,phase:'end',victory:0,zoom:0,shake:0,injured:hit.mine?0:flinch,stun:hit.mine?flinch:0,recoil:0,eRecoil:0,
   t:state.t+offset,worldTime:(state.worldTime??state.t)+offset,
   cine:{...hit,p,angle},pFall:hit.mine===false?fall:0,eFall:hit.mine===false?0:fall};
 }
@@ -30,6 +42,9 @@ export function matchSummary(state,won=state.me>0){
 export function createReplay(){
  const stats=document.querySelector?.('#stats');
  if(!stats?.insertAdjacentElement)return {offer(){},close(){}};
+ const best=document.createElement('button');
+ best.id='watchBest55';best.type='button';
+ best.textContent=t('✦  MAÇIN ATIŞI','✦  SHOT OF THE MATCH');
  const opener=document.createElement('button');
  opener.id='watchFinal';opener.hidden=true;opener.type='button';
  opener.textContent=t('▶  SON ATIŞI İZLE','▶  WATCH FINAL SHOT');
@@ -39,7 +54,7 @@ export function createReplay(){
  summary.textContent=globalThis.navigator?.share?t('Özeti paylaş','Share stats'):t('Özeti kopyala','Copy stats');
  saveSummary.textContent=t('Özeti indir (.txt)','Download stats (.txt)');
  saveSummary.download='scope-rivals.txt';
- for(const el of [result,saveSummary,summary,opener]){
+ for(const el of [result,saveSummary,summary,best,opener]){
   el.hidden=true;stats.insertAdjacentElement('afterend',el);
  }
  let summaryText='',summaryUrl='';
@@ -171,7 +186,10 @@ export function createReplay(){
   if(capture)return;
   resetFile();setFormat(!portrait);mark();draw();
  };
- function show(){
+ let finalFrame,trigger;
+ function show(choice){
+  trigger=choice;preview=choice===best?game?.bestShot:finalFrame;
+  get('#film25Title').textContent=choice===best?t('MAÇIN ATIŞI','SHOT OF THE MATCH'):t('SON ATIŞ','FINAL SHOT');
   if(!preview||panel.open)return;
   setFormat(false);
   if(!ctx)return;
@@ -200,7 +218,7 @@ export function createReplay(){
   if(portrait)arena.setPortrait?.(false);
   portrait=false;
   if(game)arena.render(game,0);
-  opener.focus({preventScroll:true});
+  trigger.focus({preventScroll:true});
  }
  function ready(blob,id){
   if(id!==generation)return;
@@ -265,7 +283,7 @@ export function createReplay(){
   resetFile();angle=i;
   if(p>=1)run();else{mark();draw()}
  });
- opener.onclick=show;closeBtn.onclick=close;
+ opener.onclick=()=>show(opener);best.onclick=()=>show(best);closeBtn.onclick=close;
  panel.oncancel=e=>{e.preventDefault();close()};
  panel.onkeydown=e=>e.stopPropagation();
  return {close,offer(state,scene,panorama,won){
@@ -280,7 +298,8 @@ export function createReplay(){
    saveSummary.href=summaryUrl;
   }
   const impact=state?.lastImpact;
-  preview=impact&&Number.isFinite(impact.y)?{...state,lastImpact:{...impact}}:null;
-  opener.hidden=!preview;
+  finalFrame=impact&&Number.isFinite(impact.y)?{...state,lastImpact:{...impact}}:null;
+  opener.hidden=!finalFrame;
+  best.hidden=!state?.bestShot||(!state.bestShot.lastImpact.nonLethal&&!!finalFrame);
  }};
 }

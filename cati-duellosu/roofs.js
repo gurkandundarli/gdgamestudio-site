@@ -1,3 +1,5 @@
+import {cineLight,waterLevel} from './cinelight55.js';
+import {weaveActor} from './surface55.js';
 import {lightRig,rainOn,finishSurface} from './atmosphere.js';
 import {actionEffects} from './action45.js';
 import * as T from './three.module.js';
@@ -109,7 +111,7 @@ function shade(scene,p){
 }
 // All replay transforms depend on playback progress, independent of frame rate.
 // The projectile uses local +Z, with the camera orbiting its actual flight path.
-function finishingShot(scene){
+function finishingShot(scene,fallback){
  const stage=new T.Group(),projectile=new T.Group(),spin=new T.Group(),flash=new T.Group();
  stage.add(projectile,flash);projectile.add(spin);scene.add(stage);stage.visible=false;
  const skin=batch(),glint=batch(),turn=new T.Quaternion().setFromAxisAngle(new V(1,0,0),pi/2);
@@ -134,7 +136,7 @@ function finishingShot(scene){
  }
  band(0xffe18c,-.315,.49,.007,.0001,glint);
  band(0xffffe0,-.184,.226,.013,.001,glint);
- const slug=skin.mesh();finishSurface(slug,'brass');spin.add(slug,glint.mesh(unlit));
+ const slug=skin.mesh();if(!fallback)finishSurface(slug,'brass');spin.add(slug,glint.mesh(unlit));
  const stars=batch();
  for(let k=0;k<24;k++){
   const a=pi*k/12,r=.12+.18*(.5+.5*Math.cos(k*37)),dx=Math.cos(a),dy=Math.sin(a),dz=.36*Math.sin(k*2.7);
@@ -179,7 +181,7 @@ function finishingShot(scene){
   spin.rotation.z=38*u;
   const sign=tx>0?-1:1,angle=shot.angle||0;
   const aspectScale=portrait?Math.min(2.65,.98/camera.aspect):1;
-  const kneel=1-.31*c,drop=smooth(post,.092,.656);
+  const kneel=1-.31*c,drop=shot.nonLethal?0:smooth(post,.092,.656);
   const focusY=mix(.99*kneel+(blast?.121:headshot?.095:.063),.37,drop);
   const recoil=Math.exp(-13*post)*Math.sin(post*58);
   if(angle===1){
@@ -236,7 +238,7 @@ function finishingShot(scene){
   }
   return true;
  }
- return {move};
+ return {move,look};
 }
 // Precut the panel in local space. Each shard is the part of the rectangle
 // closest to one seed, so neighbouring pieces share an exact fracture line.
@@ -292,9 +294,11 @@ function shardShape({cx,cy,outline,seed},paint,cap,base){
  const b=batch(),corners=[];
  const depth=paint.depth||.17,edge=paint.edge||0xeff2e6,stone=paint.sides||[0x82909f,0x647388,0x505a6c,0x9dabb8];
  const face=cap&&cy>.102?paint.trim:base&&cy<-.018?paint.frame:paint.fill;
- const front=outline.map(([x,y])=>[x*.94,y*.94,depth]);
- const rim=outline.map(([x,y],i)=>[x,y,depth*(.76+.116*Math.sin(i+seed))]);
- const back=outline.map(([x,y])=>[x*.95,y*.95,-.95*depth]);
+ const torn=paint===coverPaint.metal;
+ const warp=(x,y)=>torn?.131*Math.sin(7*x+seed)*Math.cos(y*9):0;
+ const front=outline.map(([x,y])=>[x*.94,y*.94,depth+warp(x,y)]);
+ const rim=outline.map(([x,y],i)=>[x,y,depth*(.76+.116*Math.sin(i+seed))+warp(x,y)]);
+ const back=outline.map(([x,y])=>[x*.95,y*.95,-.95*depth+warp(x,y)]);
  for(let i=0;i<outline.length;i++){
   const j=(i+1)%outline.length;
   b.quad(i%3===0?edge:stone[3],front[i],rim[i],rim[j],front[j]);
@@ -371,6 +375,16 @@ function breakage(scene,reduced){
    [[.212,.017],[.134,-.091],[.083,-.093],[.041,-.146]],
    [[.296,-.012],[.221,-.067],[.156,-.126]]
   ])for(let k=1;k<points.length;k++)b.beam(ink,point(...points[k-1]),point(...points[k]),.024-k*.004);
+  // Rusted bars kink as the neighbouring column breaks free.
+  for(const side of [-1,1]){
+   const base=point(.234,side*.112),tip=point(.38,side*.12);
+   base.z=.097;tip.z=.113;
+   const bend=point(.456+.032*side,side*.164);bend.z=.068;
+   b.beam(0x803c24,base,tip,.026);
+   b.beam(0x673428,tip,bend,.024);
+   b.beam(0xd5b397,bend,bend.clone().lerp(tip,.14),.028);
+   for(let k=1;k<5;k++)b.beam(0xb46941,base.clone().lerp(tip,k/5),base.clone().lerp(tip,k/5+.047),.031);
+  }
   return b.mesh();
  })};
  for(const [material,p] of Object.entries(coverPaint))cracks[material]=[-1,1,0].map(dir=>{
@@ -449,15 +463,16 @@ function breakage(scene,reduced){
    if(!animate||reduced?.matches)continue;
    const cap=slab.j===(slab.panel%2===0?2:1),above=slab.j-b.j;
    const shapes=slabs[slab.material][cap?2:slab.j],chip=chipsByMaterial[slab.material];
+   const swarm=slab.material==='glass'?24:kind==='blast'?13:9;
    for(const shape of shapes)fling(slab,shape,shape.cx,shape.cy,1,above,kind);
-   for(let i=0;i<(above?3:kind==='blast'?13:9);i++){
+   for(let i=0;i<(above?3:swarm);i++){
     fling(slab,chip[i%(kind==='crate'?5:4)],Math.random()*.47-.235,Math.random()*.36-.18,.028+Math.random()*.057,above,kind);
    }
   }
  }
  const vertex=new V(),spinStep=new T.Quaternion();
  function update(dt,moving,edge,map){
-  const gravity=map===23?.11:11.8;
+  const gravity=map===23?.11:map===31?1.62:11.8;
   if(!pieces.length)return;
   if(reduced?.matches){clear();return}
   const steps=Math.max(1,Math.ceil(dt*90)),h=dt/steps;
@@ -556,7 +571,7 @@ function powerBoxes(scene,reduced){
    const x=(b.bit===1?-1:1)*((g?.mounts&mount)?1.16:3.48);
    for(const mesh of [b.base,b.unit,b.sparks,b.flash])mesh.position.x=x;
    b.missing=((b.far?g?.enemyCrates:g?.crates)||0)&b.bit;
-   const crane=g?.map===10,fuel=[7,8,11,12,13,14,19,20,24,25].includes(g?.map);
+   const crane=hazardHeight(g?.map)>2,fuel=[7,8,11,12,13,14,19,20,24,25,26,29,32,33,34].includes(g?.map);
    b.base.visible=!crane;b.power.visible=!crane&&!fuel;b.fuel.visible=fuel;
    b.weight.visible=b.wire.visible=crane;
    b.unit.position.y=hazardHeight(g?.map);b.unit.rotation.z=0;
@@ -596,7 +611,10 @@ function powerBoxes(scene,reduced){
   }
  }
  reset();
- return {reset,update};
+ function cutaway(far){
+  return boxes.filter(b=>b.far===far).flatMap(b=>[b.unit,b.base]).filter(m=>m.visible);
+ }
+ return {reset,update,cutaway};
 }
 export function createArena(target){
  const can=document.createElement('canvas');
@@ -608,7 +626,7 @@ export function createArena(target){
  target.replaceChildren(renderer.domElement);
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.08,108);
  const reduced=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
- const movie=finishingShot(scene),debris=breakage(scene,reduced),fuses=powerBoxes(scene,reduced);
+ const movie=finishingShot(scene,fallback),debris=breakage(scene,reduced),fuses=powerBoxes(scene,reduced);
  const ambient=new T.HemisphereLight(0xfffaff,0x92add0,1.77);
  const sunlight=new T.DirectionalLight(0xffebc5,2.1);
  const rim=new T.DirectionalLight(0x95e2ff,.71);
@@ -623,6 +641,7 @@ export function createArena(target){
   sunlight.shadow.bias=-.00038;sunlight.shadow.normalBias=.025;
  }
  const rig=lightRig(scene,sunlight,ambient,rim,fallback),effects=actionEffects(scene,fallback);
+ const cinema=fallback?null:cineLight(renderer,scene);
  let currentMap,location,blocks=[],me,foe,decoy,meShadow,foeShadow,fakeShadow;
  function loadMap(map=0){
   if(!Number.isInteger(map)||!themes[map])map=0;
@@ -635,6 +654,7 @@ export function createArena(target){
   ambient.color.setHex(theme.sky);sunlight.color.setHex(theme.sun);
   rim.color.setHex(theme.rim);rim.intensity=map===1?1.65:.71;
   rig.load(map,theme);location=buildSet(map,DIST,fallback||light);
+  cinema?.load(location.group,map);
   const old=blocks;
   blocks=barricades(location.group,theme,map);
   if(!fallback)for(const b of blocks)finishSurface(b.obj,b.material);
@@ -646,12 +666,13 @@ export function createArena(target){
   fakeShadow=shade(location.group,theme);fakeShadow.visible=false;
   scene.add(location.group);
  }
- function dress(actor,enemy,skin=0,weapon=0,paint=0,gear=0){
-  if(actor&&actor.skin===skin&&actor.weapon===weapon&&actor.paint===paint&&actor.gear===gear)return actor;
+ function dress(actor,enemy,skin=0,weapon=0,paint=0,gear=0,look=0,name=""){
+  if(actor&&actor.skin===skin&&actor.weapon===weapon&&actor.paint===paint&&actor.gear===gear&&actor.look===look&&actor.name===name)return actor;
   if(actor){scene.remove(actor.root);actor.dispose()}
-  const next=makeFighter(enemy,skin,weapon,paint,{gear});
+  const next=makeFighter(enemy,skin,weapon,paint,{gear,look,name});
+  if(!fallback)weaveActor(next.root);
   scene.add(next.root);
-  return Object.assign(next,{skin,weapon,paint,gear});
+  return Object.assign(next,{skin,weapon,paint,gear,look,name});
  }
  let w,h,small,light=false,slow=0,quality=2,edge=7,layout;
  loadMap();me=dress(null,false);foe=dress(null,true);
@@ -685,8 +706,8 @@ export function createArena(target){
  function reset(g){
   if(g){
    loadMap(g.map);setBounds(g);
-   me=dress(me,false,g.skin,g.weapon,g.paint,g.gear);
-   foe=dress(foe,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear);
+   me=dress(me,false,g.skin,g.weapon,g.paint,g.gear,g.look,g.name);
+   foe=dress(foe,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear,g.enemyLook,g.enemyName);
   }
   rebuild();fuses.reset(g);effects.reset();
   if(decoy)decoy.root.visible=false;
@@ -702,10 +723,13 @@ export function createArena(target){
   debris.clear(far);effects.clear(far);
  }
  function impact(b,animate=true,kind='block'){
-  if(animate&&!reduced?.matches)effects.scar(b);
+  if(animate)effects.scar(b,currentMap,kind);
   debris.hit(blocks,b,animate,kind);
  }
  function render(g,dt=0){
+  // A highlight from an earlier turn shares the bullet camera, but never
+  // drives death cues on the actor, the ship or the collapsing vehicle.
+  if(g.cine?.nonLethal)g={...g,pFall:0,eFall:0,victory:0};
   const {px=0,ex=0,t=0,pc=0,ec=0,es=0,ps=0,zoom=0,shake=0,recoil=0}=g;
   // Keep aim responsive on software WebGL and thermally throttled phones.
   if(!light&&dt>0){
@@ -720,15 +744,17 @@ export function createArena(target){
   setBounds(g);
   if(currentMap===17||currentMap===15)for(const b of blocks)if(currentMap===15||Math.abs(b.x)>edge)b.obj.visible=false;
   if(currentMap>=5&&dt>0&&g.phase!=='end')motorSound(currentMap,zoom);
-  me=dress(me,false,g.skin,g.weapon,g.paint,g.gear);
-  foe=dress(foe,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear);
+  me=dress(me,false,g.skin,g.weapon,g.paint,g.gear,g.look,g.name);
+  foe=dress(foe,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear,g.enemyLook,g.enemyName);
   me.root.position.set(px,0,0);foe.root.position.set(ex,0,-DIST);
   me.root.rotation.y=Math.atan2(px-ex,DIST);
   foe.root.rotation.y=pi+Math.atan2(px-ex,DIST);
   const pf=g.pFall||0,ef=g.eFall||0,hit=g.lastImpact||g.cine;
   const flinch=ef?0:Math.sin(pi*Math.min(1,(g.stun||0)/.32));
   foe.root.rotation.x=.13*flinch;foe.root.rotation.z=.055*flinch;
-  me.root.visible=zoom<.43||!!g.cine;
+  const intro=!!g.showIntro&&!g.cine&&!reduced?.matches;
+  const progress=clamp(g.intro||0,0,1),second=progress>=.5;
+  me.root.visible=zoom<.43||!!g.cine||intro||!!g.victory;
   const wound=pf?0:clamp((g.injured||0)/.48,0,1);
   me.root.rotation.x=.113*Math.sin(pi*wound);
   me.root.rotation.z=-.062*Math.sin(pi*wound);
@@ -741,34 +767,48 @@ export function createArena(target){
    const x=actor.root.position.x,air=currentMap===15;
    const lateral=currentMap<5&&Math.abs(x)>4.58&&
     (hit?.kind==='blast'||Math.sign(x)===(far?-sign:sign));
-   const over=lateral||air||[5,6,7,13,14,16,19,20,23,24,25].includes(currentMap)||
+   const over=lateral||air||currentMap>=26||[5,6,7,13,14,16,19,20,23,24,25].includes(currentMap)||
     (currentMap>=5&&(hit?.kind==='blast'||Math.abs(x)>edge-2.56));
-   const launch=over?T.MathUtils.smoothstep(f,.068,.75):0;
+   // Catch on the lip for a beat, then accelerate away from the deck.
+   const edgeHold=over&&!air&&![23,31].includes(currentMap);
+   const launch=over?T.MathUtils.smoothstep(f,.068,edgeHold?.59:.75):0;
    const tumble=over?clamp((f-(air?.14:.54))/(air?.86:.46),0,1):0;
    const dir=far?-1:1;
    if(f>0){
-    const drop=[7,14].includes(currentMap)?2.1:currentMap===20?3.1:currentMap===13?3.06:currentMap===23?-.75:3.78;
+    const sea=waterLevel(currentMap,windTime);
+    const drop=sea!=null?Math.min(7.3,-sea+.7):[13,26].includes(currentMap)?3.06:currentMap===23?-.75:currentMap===31?.81:3.78;
     actor.root.position.x+=lateral?Math.sign(x)*(3.19*launch+.88*tumble):dir*sign*(.29*T.MathUtils.smoothstep(f,.06,.624)+.62*launch);
-    actor.root.position.z+=dir*(lateral?.72*launch:(air?1.2:currentMap===24?3.5:2.51)*launch+.83*tumble);
-    actor.root.position.y+=.36*Math.sin(pi*launch)-drop*tumble*tumble;
+    actor.root.position.z+=dir*(lateral?.72*launch:(air?1.2:[24,33].includes(currentMap)?3.5:2.51)*launch+.83*tumble);
+    const gravity=currentMap===31?.77:1;
+    actor.root.position.y+=(currentMap===31?1.24:.36)*Math.sin(pi*launch*gravity)-drop*tumble*tumble;
+    if(edgeHold)actor.root.position.y-=.125*Math.sin(pi*T.MathUtils.smoothstep(f,.47,.75));
    }
    const blast=g.detonated?clamp(1-(t-g.detonated.time)*1.65,0,1)*Math.min(1,3/Math.max(.01,Math.abs(g.detonated.z-actor.root.position.z))):0;
    const region=f?(hit?.region||hit?.kind):far?g.eRegion:g.pRegion;
    const reloadAt=far?g.eLoad:g.pLoad;
    const victory=(far?pf:ef)?g.victory||0:0;
-   return {map:currentMap,blast,rain:rainOn(g),water:currentMap===20?.35+.3*Math.sin(windTime*1.55):0,
+   const crouch=(far?ec:pc)||0,bank=g.bank||0;
+   return {map:currentMap,blast,rain:rainOn(g),water:[20,29,34].includes(currentMap)?.35+.3*Math.sin(windTime*1.55):0,
+    intro:intro&&far===second?progress*2-(far?1:0):0,
+    health:clamp(((far?g.them:g.me)??160)/160,0,1),
+    feedback:clamp((far?g.eMood:g.pMood)||0,-1,1),
+    // The online referee uses a fixed head ellipse. Keep the rendered
+    // head within that ellipse, including during the maximum bank.
+    online:!!g.online,balance:clamp(bank*dir,-.18,.18),
+    peek:reduced?.matches?0:(g.online?.29:.42)*crouch*Math.sin(windTime*2.17+(far?1.38:0)),
+    edge:edgeHold&&f>0,edgeDir:lateral?Math.sign(x)*dir:sign,
     gaze:clamp((ex-px)*.19,-1,1),region,reload:clamp((t-(reloadAt??-100))/.98,0,1)%1,
-    victory,celebration:g.celebration||0,wind:dir*wind,windTime,reduced:reduced?.matches,tumble,air:air?1:0,roll:reduced?.matches?0:far?g.eRoll:g.pRoll,dir:Math.sign(stride)||1};
+    victory,celebration:clamp(g.celebration||0,0,9),wind:dir*wind,windTime,reduced:reduced?.matches,tumble,air:air?1:0,roll:reduced?.matches?0:far?g.eRoll:g.pRoll,dir:Math.sign(stride)||1};
   }
   const player=pose(me,false,pf,psign,ps),opponent=pose(foe,true,ef,esign,-es);
-  if(me.root.visible)me.update(t,g.shelter?1:pc,ps,g.recoil,pf,g.pAim,wound,hit?.kind,psign,player);
-  foe.update(t+.7,ec,-es,g.eRecoil,ef,g.eAim,ef?0:clamp((g.stun||0)/.32,0,1),hit?.kind,esign,opponent);
-  fakeShadow.visible=Number.isFinite(g.decoy)&&!g.cine;
+  if(me.root.visible)me.update(t,intro?0:g.shelter?1:pc,ps,g.recoil,pf,g.pAim,wound,hit?.kind,psign,player);
+  foe.update(t+.7,intro?0:ec,-es,g.eRecoil,ef,g.eAim,ef?0:clamp((g.stun||0)/.32,0,1),hit?.kind,esign,opponent);
+  fakeShadow.visible=Number.isFinite(g.decoy)&&!g.cine&&!intro;
   if(fakeShadow.visible){
-   decoy=dress(decoy,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear);
+   decoy=dress(decoy,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear,g.enemyLook,g.enemyName);
    decoy.root.position.set(g.decoy,0,-DIST);
    decoy.root.rotation.y=pi+Math.atan2(px-g.decoy,DIST);
-   decoy.update(t+.12,ec,0,0,0,g.eAim,0,'body',1,{wind:-wind,windTime,reduced:reduced?.matches});
+   decoy.update(t+.12,ec,0,0,0,g.eAim,0,'body',1,{...opponent,edge:false,tumble:0,victory:0});
    fakeShadow.position.set(g.decoy,0,-DIST);
   }
   if(decoy)decoy.root.visible=fakeShadow.visible;
@@ -780,7 +820,19 @@ export function createArena(target){
    shadow.position.set(who.root.position.x+.82*down*Math.sin(a),0,who.root.position.z+.82*down*Math.cos(a));
    shadow.scale.set(1-.11*down,1,1+down*1.79);
   }
-  if(!movie.move(camera,g)){
+  let focus=0;
+  if(intro){
+   const actor=second?foe:me,u=progress*2-(second?1:0);
+   const push=T.MathUtils.smoothstep(u,0,.94),side=second?1:-1;
+   const head=actor.root.getObjectByName('head').getWorldPosition(new V());
+   const range=(w<h?3.32:2.84)-push*(w<h?.86:1.18);
+   const arc=side*(.69-.86*push)-Math.atan2(px-ex,DIST);
+   const target=head.clone();target.y-=mix(.39,.14,push);
+   camera.position.set(head.x+side*range*Math.sin(arc),head.y+.14+.52*(1-push),head.z+side*range*Math.cos(arc));
+   camera.fov=w<h?43:39;camera.lookAt(target);
+   camera.rotateZ(side*.029*(1-push));
+   focus=camera.position.distanceTo(head)-.105;
+  }else if(!movie.move(camera,g)){
    const portrait=w<h;
    const x=mix(portrait?px*1.13+.27:px*.91+.69,px*.27,zoom),y=mix(2.68,1.98,zoom);
    camera.position.set(x,y,mix(portrait?5.17:4.78,-1.61,zoom));
@@ -791,6 +843,7 @@ export function createArena(target){
    camera.lookAt(aim);
    if(!zoom&&g.quake)camera.rotateZ(.005*g.quake*Math.cos(22*t));
   }
+  if(g.cine)focus=camera.position.distanceTo(movie.look);
   if(g.cine&&(pf||ef)){
    const who=pf?me:foe;
    camera.position.x+=who.root.position.x-(pf?px:ex);
@@ -798,7 +851,27 @@ export function createArena(target){
    camera.position.y+=who.root.position.y;
    const tumble=(pf?player:opponent).tumble;
    camera.fov+=12*tumble;
-   camera.rotateX(-.227*tumble);
+   if(tumble>0){
+    const at=who.root.getObjectByName('torso').getWorldPosition(new V());
+    const head=who.root.getObjectByName('head').getWorldPosition(new V());
+    at.lerp(head,.32);
+    const follow=T.MathUtils.smoothstep(tumble,0,.65);
+    const water=waterLevel(currentMap,windTime);
+    const roll=[6,11,15,24,33].includes(currentMap)?.42:[23,31].includes(currentMap)?.26:.094;
+    const dir=pf?1:-1;
+    if(water!=null){
+     camera.position.y=Math.max(camera.position.y,water+.83);
+     camera.position.z+=dir*2.55*follow;
+    }else if(currentMap>=5){
+     camera.position.z+=dir*1.84*follow;
+    }else{
+     camera.position.x+=Math.sign(who.root.position.x)*1.5*follow;
+    }
+    const start=camera.quaternion.clone();
+    camera.lookAt(at);camera.rotateZ(dir*roll*tumble);
+    camera.quaternion.copy(start.slerp(camera.quaternion,T.MathUtils.smoothstep(tumble,0,.23)));
+    focus=camera.position.distanceTo(at);
+   }
   }
   if(g.victory>0){
    const side=pf?1:-1,actor=pf?foe:me,angle=.61-.85*T.MathUtils.smoothstep(g.victory,0,1);
@@ -808,23 +881,33 @@ export function createArena(target){
    camera.position.set(x+side*radius*Math.sin(angle),1.96+.11*Math.sin(pi*g.victory),z+side*radius*Math.cos(angle));
    camera.fov=w<h?48:39;
    camera.lookAt(x,1.295,z);
-   if(currentMap===13){
+   focus=camera.position.distanceTo(new V(x,1.38,z));
+   if(currentMap===13||currentMap===26){
     const pull=T.MathUtils.smoothstep(g.victory,.25,.95);
-    camera.position.lerp(new V(side*4.8,-.45,z+side*(w<h?15:10)),pull);
+    camera.position.lerp(new V(side*4.8,-.45,z+side*(currentMap===26?(w<h?16:12):w<h?15:10)),pull);
     camera.lookAt(x*(1-pull),1.295-2.27*pull,z);
+    focus=camera.position.distanceTo(new V(x,1,z));
    }
   }
   camera.updateProjectionMatrix();camera.updateMatrixWorld();
   debris.update(dt,currentMap>=5,edge,currentMap);fuses.update(g,dt);
-  rig.step(g,reduced?.matches?0:windTime,light);
-  effects.update(g,dt,!!reduced?.matches,light,me,foe);
-  if(g.victory){
-   // Cut away the foreground on this camera only. Restore all damage state
-   // before a replay or rematch can begin.
-   const foreground=blocks.filter(b=>b.far===!!pf&&b.obj.visible);
-   for(const b of foreground)b.obj.visible=false;
-   try{renderer.render(scene,camera)}finally{for(const b of foreground)b.obj.visible=true}
-  }else renderer.render(scene,camera);
+  rig.step(g,reduced?.matches?0:windTime,light,quality);
+  effects.update(g,dt,!!reduced?.matches,light,me,foe,location.group);
+  const draw=()=>{
+   if(!cinema){renderer.render(scene,camera);return}
+   const quiet=!!reduced?.matches;
+   const hot=!quiet&&!focus&&zoom<.43&&Math.max(recoil,g.eRecoil||0)>.016;
+   const heat=hot?(recoil>g.eRecoil?me:foe).muzzle.getWorldPosition(new V()):null;
+   cinema.draw(camera,g,quiet?0:windTime,light?0:quality,quiet?0:focus,heat);
+  };
+  if(g.victory||intro){
+   // Both cuts are presentation-only. Restore the exact damage state even
+   // if the GPU is lost before the frame completes.
+   const far=intro?second:!!pf;
+   const foreground=blocks.filter(b=>b.far===far&&b.obj.visible).map(b=>b.obj).concat(fuses.cutaway(far));
+   for(const mesh of foreground)mesh.visible=false;
+   try{draw()}finally{for(const mesh of foreground)mesh.visible=true}
+  }else draw();
  }
  const tmp=new V();
  function screen(x,y,z){

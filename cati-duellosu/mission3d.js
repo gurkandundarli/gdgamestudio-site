@@ -61,7 +61,7 @@ export function missionStage(s){
    const cell=i===seat?s.self:s.glint;
    const p=s.players[i];
    if(!heroes[i]){
-    heroes[i]=makeFighter(i!==seat,p.skin||0,p.weapon||0,p.paint||0);
+    heroes[i]=makeFighter(i!==seat,p.skin||0,p.weapon||0,p.paint||0,{...p,name:p.tag||p.name});
     scene.add(heroes[i].root);
    }
    const a=heroes[i];a.root.visible=cell!=null;

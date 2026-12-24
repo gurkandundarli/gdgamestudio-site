@@ -40,7 +40,7 @@
 #ops .opsKit img{height:34px;width:42px;border-radius:6px;object-fit:cover}
 #ops .opsKit em{color:var(--teal);font-style:normal}
 #ops .opsBody .opsGold{font-size:20px;width:100%;min-height:48px;background:linear-gradient(#ffdf52,#ffb416);border:0;color:#112239;box-shadow:0 3px #92500d;gap:9px;border-radius:10px}
-#ops .opsBanner{background:linear-gradient(93deg,#04112dfc,#0b2849b8),url(arena10.webp) center/cover;padding:15px 16px;border:1px solid #7db1d563;border-radius:10px;justify-content:flex-start}
+#ops .opsBanner{background:linear-gradient(93deg,#04112dfc,#0b2849b8),url(arena10.avif) center/cover;padding:15px 16px;border:1px solid #7db1d563;border-radius:10px;justify-content:flex-start}
 .opsBanner svg{font-size:30px;color:#ffd341}
 .opsBanner .opsReload{flex:0 0 42px;font-size:26px;margin-left:auto}
 #ops .opsBody .opsMedal,.opsBanner strong{color:#ffdb60}

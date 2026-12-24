@@ -1,5 +1,6 @@
 import * as T from './three.module.js';
 import {skyConditions} from './ballistics.js';
+import {weaveMaterial} from './surface55.js';
 import {skyline} from './rules.js';
 const {sin,cos,PI,abs}=Math;
 let studio,city;
@@ -30,11 +31,18 @@ export function reflections(scene){
 }
 const surfaces={};
 export function finishSurface(m,key){
- const [metalness,roughness]=({wood:[.015,.78],glass:[.32,.086],metal:[.68,.285],brass:[.74,.24],leather:[.03,.54]})[key]||[];
- if(roughness!==undefined)m.material=surfaces[key]??=new T.MeshStandardMaterial({metalness,roughness,vertexColors:true,flatShading:true});
+ const [metalness,roughness]=({concrete:[.01,.81],wood:[.015,.78],glass:[.32,.086],metal:[.68,.285],brass:[.74,.24],leather:[.03,.54]})[key]||[];
+ if(roughness===undefined)return;
+ m.material=surfaces[key]??=new T.MeshStandardMaterial({metalness,roughness,vertexColors:true,flatShading:true});
+ weaveMaterial(m.material,key==='metal'||key==='brass'?'alloy':key);
 }
 export const rainOn=g=>['rain','storm'].includes(skyConditions(g.map,g.turn).kind);
-const bright=new T.Color(0xffddb2),nightRim=new T.Color(0x43e6ff);
+const dawn=new T.Color(0xff9648),skyPink=new T.Color(0xe6b0cc),nightRim=new T.Color(0x43e6ff);
+export const nightSky=g=>!!g.night||[1,20,23,31,32].includes(g.map);
+export function solarTime(map,t){
+ const hour=.072*t+map*.77-.95;
+ return {west:sin(hour*.5),gold:1-Math.max(0,cos(hour)),altitude:.5+.5*cos(hour)};
+}
 export function lightRig(scene,sun,sky,rim,fallback){
  const flash=new T.PointLight(0xff872a,0,7.2,1.7),fill=new T.PointLight(0x8c4bff,0,10,1.6);
  const water=new T.MeshStandardMaterial({roughness:.09,metalness:.59,color:0x99c8d6,transparent:true,opacity:.43,depthWrite:false});
@@ -72,19 +80,26 @@ export function lightRig(scene,sun,sky,rim,fallback){
   };
   image.src=skyline(map);
  }
- function step(g,t,light){
+ function step(g,t,light,quality){
   if(fallback)return;
-  const night=g.night||current===1||current===23,wet=rainOn(g),pulse=.5+.5*sin(.46*t);
-  const flashAge=g.t-(g.detonated?.time??-100),force=Math.max(0,1-flashAge*1.95);
+  const night=nightSky(g),wet=rainOn(g),pulse=.5+.5*sin(.46*t);
+  const {west,altitude,gold}=solarTime(current,t),warm=night?0:gold*(wet?.38:.73);
+  const flashAge=g.t-(g.detonated?.time??-100),force=flashAge>=0?Math.max(0,1-flashAge*1.95):0;
   const glare=wet&&current!==22?Math.pow(Math.max(0,sin(t*1.38)*cos(t*.76)),46):0;
-  sun.position.set(-14+3.7*sin(t*.114),19+3*pulse,-4+5*cos(.099*t));
-  sun.color.setHex(theme.sun).lerp(bright,night?0:.17*pulse);
-  sun.intensity=(night?1.04:1.89+.36*pulse)+glare*2.3;
+  sun.position.set(-15+16*west,11+12*altitude,-7+6*cos(.099*t));
+  sun.color.setHex(theme.sun).lerp(dawn,warm);
+  sun.intensity=(night?1.04:1.95+.36*pulse+.44*warm)+glare*2.3;
+  sky.color.setHex(theme.sky).lerp(skyPink,.47*warm);
   sky.intensity=(night?1.19:1.61)+.15*pulse+.21*force;
+  const shadowSize=quality===3?1536:1024;
+  if(!light&&quality>=2&&sun.shadow.mapSize.x!==shadowSize){
+   sun.shadow.map?.dispose();sun.shadow.map=null;
+   sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.needsUpdate=true;
+  }
   rim.color.setHex(theme.rim).lerp(nightRim,night?.19+.25*pulse:0);
   rim.position.x=4*cos(.4*t);rim.intensity=night?1.84+.38*pulse:.78+glare;
   scene.environmentIntensity=scene.environment===city?1.8:night?.68:1;
-  puddles.visible=!light&&wet;water.opacity=.35+.09*pulse;
+  puddles.visible=!light&&wet&&quality<2;water.opacity=.35+.09*pulse;
   if(puddles.visible)puddles.scale.x=1+.003*sin(t*6);
   fill.position.set((g.zoom>.5?g.ex:g.px)+2.2,2.4,g.zoom>.5?-23.3:1.4);
   fill.color.setHex(current===21?0xff6527:night?0xfc4b9f:theme.rim);
@@ -103,8 +118,18 @@ export function lightRig(scene,sun,sky,rim,fallback){
 // All moving sky layers stay behind geometry. Neither camera projection nor
 // pointer coordinates are modified by platform movement.
 export function skyLayer(g,bg,quiet){
- const wet=rainOn(g),night=g.night||[1,20,23].includes(g.map);
- const kind=g.map===23?'orbit':night?'dark':wet?'wet':g.map===21?'hot':'day';
+ const wet=rainOn(g),night=nightSky(g);
+ const t=quiet?0:Math.floor((g.worldTime??g.t??0)*6)/6;
+ const {gold,west,altitude}=solarTime(g.map,t);
+ const focus=!quiet&&(g.showIntro||g.cine||g.victory)?'near':'far';
+ if(bg.dataset.focus!==focus)bg.dataset.focus=focus;
+ if(!night&&bg.dataset.sun!==g.map+'-'+t){
+  bg.dataset.sun=g.map+'-'+t;
+  bg.style.setProperty('--sun-x',(36+24*west)+'%');
+  bg.style.setProperty('--sun-y',(42-24*altitude)+'%');
+  bg.style.setProperty('--gold',(.18+.81*gold)*(wet?.45:1));
+ }
+ const kind=[23,31].includes(g.map)?'orbit':night?'dark':wet?'wet':g.map===21?'hot':'day';
  if(bg.dataset.sky!==kind)bg.dataset.sky=kind;
  const motion=quiet?'paused':'running';
  if(bg.style.animationPlayState!==motion)bg.style.animationPlayState=motion;

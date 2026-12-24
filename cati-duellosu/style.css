@@ -47,7 +47,7 @@ button:active{translate:0 3px;filter:brightness(.95)}
 button:focus-visible{outline:3px solid white;outline-offset:6px}
 @media(hover:hover){button:hover{filter:brightness(1.13);translate:0 -2px}button:active{translate:0 3px}}
 svg{height:1.05em;width:1.05em;fill:none;stroke:currentColor;stroke-width:2.35;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.cover{background:url(keyart.webp) center 11%/cover no-repeat}
+.cover{background:url(keyart.avif) center 11%/cover no-repeat}
 #home:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,#04163152,transparent 25%);z-index:0}
 .menu{position:absolute;z-index:1;display:flex;flex-direction:column;align-items:center;left:25.7%;top:48.5%;transform:translate(-50%,-50%);width:min(40vw,78vh,780px)}
 h1{width:100%;line-height:0;transform:rotate(-5deg) skewX(-10deg);filter:drop-shadow(0 6px 0 #07173542);margin-bottom:clamp(32px,7.7vh,105px)}
@@ -75,7 +75,7 @@ h2{font:900 clamp(2rem,5vh,3rem)/1 var(--head);transform:skew(-6deg);color:#ffd2
 #help b{font:900 1.4rem/1.15 var(--head)}
 p,#stats{font-size:1rem;line-height:1.36;color:#e4efff;margin-top:5px}
 #stats b{color:var(--teal)}
-#bg{background:url(city.webp) 50% 50%/cover no-repeat}
+#bg{background:url(city.avif) 50% 50%/cover no-repeat}
 #view,#view canvas{touch-action:none;overscroll-behavior:none;width:100%;height:100%;display:block}
 #events,#hud{pointer-events:none}
 #score{position:absolute;display:flex;align-items:stretch;gap:clamp(7px,1.5vw,15px);top:var(--safe);width:min(94%,710px);left:50%;transform:translateX(-50%);height:clamp(46px,7.2vh,66px)}

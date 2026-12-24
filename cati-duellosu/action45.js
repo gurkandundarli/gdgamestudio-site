@@ -1,8 +1,10 @@
 import * as T from './three.module.js';
+import {hullDamage,seaSplash} from './impact55.js';
+import {skyConditions} from './ballistics.js';
 import {batch,unlit} from './scenery.js';
 import {finishSurface,rainOn} from './atmosphere.js';
 const V=T.Vector3,{sin,cos,PI,exp,abs,max,min}=Math,clamp=n=>min(1,max(0,n));
-const cars=[5,8,13,19,25];
+const cars=[5,8,13,19,25,26,32];
 export function hitRegion(g,point,far,kind){
  if(kind==='head'||kind==='blast')return kind;
  const x=far?g.ex:g.px,h=1-(far?g.ec:g.pc)*.41;
@@ -11,6 +13,11 @@ export function hitRegion(g,point,far,kind){
 export function salute(g,mine){
  if(g.map===6||g.map===24)return 4;
  if(cars.includes(g.map))return 3;
+ if([11,15,27,33].includes(g.map))return 5;
+ if([7,14,20,29,34].includes(g.map))return 6;
+ if([23,31].includes(g.map))return 7;
+ if([10,17,30,35].includes(g.map))return 8;
+ if([1,21,28].includes(g.map))return 9;
  const skin=mine?g.skin:g.enemySkin;
  return [0,1,2,5,8,11].includes(skin)&&g.map%2?1:(g.map+(skin||0))%2?2:0;
 }
@@ -21,15 +28,29 @@ function pile(key){
   const x=.248*sin(8.5*i),z=.393*cos(i*2.36),s=.02+.046*abs(sin(i*2.03));
   rocks.solid(stone,colors[key][i%2],x,.02+s*.44,z,s*(key==='wood'?2:1),s*.48,s*.76,new T.Quaternion().setFromAxisAngle(new V(0,1,0),i*2.42));
  }
+ if(key==='concrete'){
+  for(const j of [-1,1]){
+   const a=new V(j*.138,0,0),b=new V(j*.193,.14,.036);
+   rocks.beam(0x784426,a,b,.021);
+   rocks.beam(0x9d6041,b,new V(j*.123,.194,-.038),.017);
+  }
+ }
+ if(key==='metal'){
+  rocks.quad(0x3b455e,[-.234,.013,.14],[.124,.037,.144],[.154,.093,-.148],[-.197,.018,-.192]);
+  rocks.tri(0x97a7ad,[.12,.034,.144],[.206,.148,.021],[.154,.093,-.148]);
+ }
  stone.dispose();return rocks.mesh();
 }
 export function actionEffects(scene,fallback){
  const fx=new T.Group();scene.add(fx);
+ const hull=hullDamage(fx),splash=seaSplash(fx);
  const piles=['wood','metal','glass','concrete'].map(pile);
  const marks=Array.from({length:24},()=>{const m=piles[0].clone();fx.add(m);return m});
  let cursor=0,fireIndex=0,lastTime,prev=[0,0],lastBlast;
- function scar(b){
+ function scar(b,map,kind){
   if(!b?.obj?.visible)return;
+  if(map===15)return;
+  hull.scar(b.far,b.x,kind==='blast'||kind==='crate');
   const mesh=marks[cursor++%marks.length];
   const k=['wood','metal','glass','concrete'].indexOf(b.material);
   mesh.geometry=piles[k<0?3:k].geometry;mesh.visible=true;
@@ -37,7 +58,7 @@ export function actionEffects(scene,fallback){
   mesh.userData.far=b.far;mesh.userData.age=0;
  }
  const plume=new T.IcosahedronGeometry(1,0);
- const charcoal=new T.MeshLambertMaterial({color:0x3e4050});
+ const charcoal=new T.MeshLambertMaterial({color:0x373443,transparent:!fallback,opacity:.67,depthWrite:fallback});
  const soot=new T.MeshBasicMaterial({color:0x231f2c});
  const sparks=new T.MeshBasicMaterial({color:0xffb22a});
  const scarShape=new T.CircleGeometry(1,16);
@@ -53,7 +74,7 @@ export function actionEffects(scene,fallback){
  });
  const metal=batch(),cyl=new T.CylinderGeometry(.017,.017,.09,9);
  metal.solid(cyl,0xffba4e,0,0,0,1,1,1);metal.solid(cyl,0xffe8a8,0,-.04,0,1.12,.15,1.12);
- cyl.dispose();const casing=metal.mesh();finishSurface(casing,'brass');
+ cyl.dispose();const casing=metal.mesh();if(!fallback)finishSurface(casing,'brass');
  const cases=Array.from({length:10},()=>{const m=casing.clone();fx.add(m);return {m,v:new V()}});
  const mist=new T.MeshBasicMaterial({color:0xc8dbde,transparent:true,opacity:.22,depthWrite:false});
  const vapor=Array.from({length:8},()=>{const m=new T.Mesh(plume,mist);fx.add(m);return m});
@@ -67,17 +88,28 @@ export function actionEffects(scene,fallback){
   const m=new T.Mesh(shardGeo,new T.MeshBasicMaterial({color:i%2?0xb5f4ff:0x5fb7d9}));fx.add(m);return m;
  });
  function clear(far){
+  hull.clear(far);
+  for(const b of burning)if(far==null||far===(b.z<-11))b.pivot.visible=false;
   for(const m of marks)if(far==null||far===m.userData.far)m.visible=false;
  }
  function reset(){
-  lastTime=lastBlast=null;prev=[0,0];cursor=fireIndex=0;
+  hull.clear();lastTime=lastBlast=null;prev=[0,0];cursor=fireIndex=0;
   for(const m of fx.children)m.visible=false;
  }
- function update(g,dt,quiet,light,me,foe){
+ function update(g,dt,quiet,light,me,foe,group){
   const t=g.t||0;
-  if(lastTime!=null&&lastTime>t)reset();
+  // Seeking a replay clears transient particles only. Scars and dents
+  // belong to the wall and persist until its repair or the next match.
+  if(lastTime!=null&&lastTime>t){
+   for(const item of cases)item.m.visible=false;
+   for(const smoke of vapor)smoke.visible=false;
+   prev=[0,0];
+  }
   lastTime=t;
   const film=g.cine,orbit=g.map===23;
+  splash(g,g.eFall?foe:me,quiet);
+  const wind=quiet?0:(skyConditions(g.map,g.turn).wind||0)*.14;
+  const gust=wind*(1+.23*sin(t*3.87)+.13*cos(t*6.1));
   const c=film?.p||0;
   stream.visible=!!film&&!quiet&&rainOn(g)&&c<.46&&!light;
   if(stream.visible){
@@ -96,27 +128,36 @@ export function actionEffects(scene,fallback){
   }
   for(const m of marks)if(m.visible){
    if(orbit||g.map===15||g.map===17&&abs(m.position.x)>6.5-g.collapse)m.visible=false;
-   m.scale.setScalar(T.MathUtils.smoothstep(m.userData.age+=dt,.33,1.19));
+   m.scale.setScalar(quiet?1:T.MathUtils.smoothstep(m.userData.age+=dt,.24,.72));
   }
   const blast=g.detonated;
-  if(blast&&blast!==lastBlast&&!quiet){
+  if(blast&&blast.time<=t&&blast!==lastBlast){
+   hull.scar(blast.z<-11,blast.x,true);
    const b=burning[fireIndex++%4];lastBlast=blast;
    b.at=blast.time;b.z=blast.z;b.pivot.visible=true;
    b.fuel=blast.kind==='crate';b.car=b.fuel&&cars.includes(g.map);
    b.pivot.position.set(blast.x,0,blast.z);
   }
+  hull.update(group,g.map);
   for(const b of burning)if(b.pivot.visible){
    const age=t-b.at,life=b.fuel?9:1.8;
-   if(age<0||age>life||quiet||g.map===17&&g.collapse===4){b.pivot.visible=false;continue}
+   if(g.map===17&&g.collapse===4){b.pivot.visible=false;continue}
+   b.hole.visible=age>=0;
+   b.hole.scale.set(b.fuel?.83:.49,b.fuel?.62:.33,1);
+   if(age<0||age>life||quiet){
+    b.wave.visible=b.flame.visible=false;
+    for(const m of b.trails)m.visible=false;
+    continue;
+   }
    b.wave.visible=age<.41;b.wave.position.y=.49;b.wave.scale.setScalar(.16+2.2*Math.sqrt(age));
-   b.flame.visible=b.fuel||age<.45;b.flame.rotation.y=age*5;
+   b.flame.visible=b.fuel||age<.45;b.flame.rotation.set(.13*sin(age*16),age*5,-.42*gust+.081*sin(age*19),"ZXY");
    const s=(b.fuel?.8:1.5)*clamp((life-age)*2);
-   b.flame.position.set(b.car?.42:0,.14,b.car?(b.z<-11?-.78:.78):0);
+   b.flame.position.set((b.car?.21:0)+.086*gust,.14,b.car?(b.z<-11?1.04:-.78):0);
    b.flame.scale.set(s,(1.06+.35*sin(age*22))*s,s);
    for(let i=0;i<b.trails.length;i++){
     const m=b.trails[i],u=(age*.67+i/7)%1;
     m.visible=age>=u&&(!light||i<3);
-    m.position.copy(b.flame.position);m.position.x+=.13*sin(i*9+3*u)+u*(b.car?1.6:.57);
+    m.position.copy(b.flame.position);m.position.x+=.13*sin(i*9+3*u)+u*(gust*1.73-(b.car?.82:0));
     m.position.y+=u*1.94+.45;m.position.z+=.15*cos(11*i);
     m.rotation.z=u*2+i;m.scale.setScalar((.16+u*.23)*clamp((life-age)*1.3)*Math.sin(PI*u));
    }
@@ -143,14 +184,14 @@ export function actionEffects(scene,fallback){
   }
   for(const m of vapor)if(m.visible){
    const a=t-m.userData.at;
-   m.position.x+=dt*.43;m.position.y+=dt*.58;
+   m.position.x+=dt*(.19+gust);m.position.y+=dt*.58;
    m.scale.setScalar(.14*sin(PI*clamp(a/.73)));if(a>.73)m.visible=false;
   }
   for(const item of cases)if(item.m.visible){
    const {m,v}=item;item.age+=dt;
    m.visible=item.age>.19&&item.age<6;
    if(item.age<=.19){m.visible=true;m.scale.setScalar(0)}else m.scale.setScalar(1);
-   v.y-=dt*(orbit?.14:9.8);m.position.addScaledVector(v,dt);
+   v.y-=dt*(orbit?.14:g.map===31?1.62:9.8);m.position.addScaledVector(v,dt);
    if(m.position.y<.035&&g.map!==15&&abs(m.position.x)<6.45){
     m.position.y=.035;v.y=abs(v.y)*.37;v.x*=.61;v.z*=.69;
     if(v.y<.41){v.set(0,0,0);m.rotation.z=PI/2;continue}

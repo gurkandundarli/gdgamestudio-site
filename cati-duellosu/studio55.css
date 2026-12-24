@@ -1,0 +1,83 @@
+/* V55 / cast room. The model and the actions remain visible when the roster scrolls. */
+#hub:has(.studio55){width:100vw;max-width:100vw;height:100dvh;max-height:100dvh}
+#hub:has(.studio55) .hubinner{height:100%;max-height:none;border:none;border-radius:0;background:radial-gradient(ellipse at 35% 38%,#133654,#07152a 80%);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#hub:has(.studio55) header{padding:7px 3%;background:#09182dcc}
+#hub:has(.studio55) #hubTitle{font-size:clamp(21px,3.1vh,30px);letter-spacing:.08em}
+#hub:has(.studio55) #hubTitle:after{content:" / V55";color:#65ffe9;font-weight:600;font-size:.7em}
+#hubContent:has(.studio55){flex:1;min-height:0;padding:0;overflow:hidden}
+.studio55{display:grid;grid-template-columns:1.08fr 1fr;height:100%;text-align:left;isolation:isolate;font-family:var(--head)}
+.stage55{overflow:hidden;position:relative;isolation:isolate;background:linear-gradient(0deg,#041126 0%,transparent 32%),radial-gradient(ellipse at 48% 42%,color-mix(in srgb,var(--accent) 47%,#255677),#0c2142ad 68%),url(arena32.avif) center/cover}
+.stage55:before{content:"";position:absolute;inset:0;background:linear-gradient(110deg,#021424aa,transparent 39%),repeating-linear-gradient(0deg,#fafcfe0a 0 1px,transparent 1px 5px)}
+.ring55{position:absolute;bottom:15%;left:50%;transform:translateX(-50%);height:9%;width:66%;border-radius:50%;border:1.5px solid var(--accent);background:radial-gradient(ellipse at 50% 50%,#061528cc 32%,#06152866 54%,transparent 72%);box-shadow:0 0 22px -5px var(--accent)}
+#model55{position:absolute;inset:1% 0 11%;touch-action:none}
+.id55{position:absolute;top:4%;left:6%;pointer-events:none;text-shadow:0 3px 8px #051332}
+.id55 strong{display:block;font:900 clamp(33px,4vw,72px)/1 var(--head);text-transform:uppercase;letter-spacing:-.02em}
+#hub .id55 small{color:var(--accent);text-shadow:1px 1px 3px #051332;font-weight:800;letter-spacing:.06em}
+.stage55 aside{position:absolute;left:5%;right:5%;bottom:3%;text-align:center;pointer-events:none}
+.stage55 aside p{font:italic 700 clamp(17px,2.45vh,27px)/1.04 Barlow,sans-serif;text-shadow:1px 2px 4px #07152f;margin:5px auto 12px}
+.stage55 aside div,.options55 footer,.options55 nav,.edits55 div{display:flex;align-items:center;justify-content:center;gap:8px}
+.stage55 button,.options55 nav button,.edits55 button,.edits55 input{pointer-events:auto;min-height:39px;padding:7px 13px;font:700 clamp(16px,2.1vh,20px)/1.05 var(--head);border-radius:9px;border:1px solid #9dd0eb52;background:#0b233dee}
+.stage55 .lens55{position:absolute;top:4%;right:5%;color:#eefaff}
+.stage55 aside button{color:var(--accent)}
+.options55{display:grid;grid-template-rows:auto 1fr auto;gap:clamp(8px,1.5vh,20px);padding:clamp(14px,3vh,34px) 6% 2.7vh;min-height:0;background:linear-gradient(145deg,#152f4d,#081931)}
+.options55 nav{background:#071a32;padding:4px;border-radius:10px;gap:2px}
+.options55 nav button,.edits55 fieldset button{flex:1;padding:8px 3px;background:none;border-color:transparent;color:#c2dcef}
+.options55 button[aria-pressed=true]{background:#145062;color:#81ffec;border-color:#44d8cd}
+.scroll55{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y;padding:3px}
+.grid55{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,minmax(111px,1fr));gap:clamp(6px,1.35vh,14px)}
+.card55{border:1px solid #2c506d;border-radius:13px;position:relative;display:flex;flex-direction:column;justify-content:center;gap:2px;overflow:hidden;min-width:0;border-bottom-width:3px;background:#0b213e;padding:0 0 6px;transition:background .18s}
+.card55 i{flex:auto;min-height:48px;width:100%;background:linear-gradient(transparent 75%,#0b213e),url(roster55.webp) 50% var(--at)/auto 1200% no-repeat,radial-gradient(ellipse at bottom,color-mix(in srgb,var(--tone) 63%,transparent),#182c42)}
+.card55 strong{font:800 clamp(16px,2.16vh,23px)/1.08 var(--head)}
+#hub .card55 small{font-size:clamp(11px,1.65vh,15px);color:#ffe39b}
+.card55[aria-pressed=true]{box-shadow:0 0 0 1px var(--teal)}
+.options55 footer{justify-content:space-between;padding:0 0 4px;flex-wrap:wrap}
+.options55 footer .hb{font-size:clamp(16px,2.5vh,22px)}
+.options55 footer .money{margin:0;font-size:clamp(15px,2.5vh,22px)}
+.edits55 fieldset{border:none;margin:0 0 12px;padding:0}
+.edits55 legend,.edits55 label{font:700 15px Barlow,sans-serif;color:#d0e9fa;display:block;margin:0 0 5px}
+.edits55 fieldset button{border-color:#759cb459;border-radius:8px}
+.edits55 input{color:white;flex:1;min-width:0;width:100%;user-select:text;touch-action:auto;font:600 16px Barlow,sans-serif}
+.edits55 .reset55{color:#88f9e5;margin:12px 0}
+#hub .studio55 button:hover{border-color:var(--teal)}
+.xp-fleet55 .xp-route{position:sticky;bottom:0;border-radius:10px;border:1px solid #659fbd77;background:#061933f5;padding:8px;z-index:1}
+.xp-fleet55 .xp-route b{color:var(--teal)}
+.xp-fleet55 .xp-map:nth-child(-n+10){border-color:#66ddcf91}
+.xp-fleet55 .xp-map:nth-child(-n+10):before{content:"V55";position:absolute;top:5px;right:6px;color:#06162e;background:#78ffdd;border-radius:5px;font:900 12px var(--head);text-shadow:none;padding:3px 5px}
+.xp-fleet55 .xp-map{position:relative}
+@media(max-aspect-ratio:10/11){
+ .studio55{grid-template-columns:1fr;grid-template-rows:43% 57%}
+ .id55{top:6%;left:4%}
+ .id55 strong{font-size:clamp(24px,6.6vw,48px)}
+ #hub .id55 small{font-size:11px;letter-spacing:0}
+ .stage55 aside{bottom:1%}
+ .stage55 aside p{font-size:15px;margin-bottom:6px}
+ .stage55 aside button,.stage55 .lens55{min-height:34px;padding:6px 10px;font-size:15px}
+ .stage55 aside small{font-size:12px}
+ .options55{padding:6px 3% 9px;gap:6px}
+ .grid55{grid-template-rows:repeat(3,minmax(99px,1fr));gap:7px}
+ .options55 footer .hb{min-height:37px;font-size:17px}
+ .options55 nav button{min-height:35px}
+ #model55{inset:0 0 12%}
+}
+@media(max-height:540px){
+ #hub:has(.studio55) header{padding:1px 3%}
+ #hub:has(.studio55) #hubClose{font-size:20px;height:33px}
+ .options55{padding:5px 3%;gap:4px}
+ .options55 nav button,.options55 footer .hb,.stage55 button,.edits55 button{min-height:30px;font-size:15px;padding:6px 4px}
+ .options55 nav,.edits55 div{gap:3px}
+ #hub .stage55 aside small,.stage55 aside p{display:none}
+ .stage55 aside{bottom:2%}
+ .id55{left:3%}.id55 strong{font-size:24px}
+ #hub .id55 small{font-size:11px;letter-spacing:0}
+ .grid55{gap:6px;grid-template-rows:repeat(3,minmax(96px,1fr))}
+ .stage55 aside{width:max-content}
+}
+#stage.enter55 #hud,#stage.enter55 #optic,#stage.enter55 #arenaEvent{visibility:hidden}
+#intro55{position:absolute;inset:0;z-index:6;pointer-events:none;background:linear-gradient(0deg,#04132ac9,transparent 35%);box-shadow:inset 0 4vh #061429,inset 0 -4vh #061429}
+#intro55 aside{position:absolute;bottom:10%;left:7%;padding-left:14px;border-left:4px solid var(--teal);display:flex;flex-direction:column;align-items:flex-start;text-shadow:0 2px 5px #03162e;font:800 clamp(17px,2.7vh,27px)/1.15 var(--head)}
+#intro55 aside small{color:var(--teal);letter-spacing:.14em}
+#intro55 aside strong{font:900 clamp(36px,7.5vh,78px)/1 var(--head);text-transform:uppercase}
+#intro55 em{margin-top:6px}
+#skipIntro55{position:absolute;pointer-events:auto;top:6vh;right:5%;border:1px solid #ffffff77;border-radius:24px;padding:10px 18px;background:#061429d4;font:800 19px var(--head)}
+
+.plate55{position:absolute;left:50%;top:66%;transform:translateX(-50%);border:2px solid #b89668;background:#101721;font:700 clamp(15px,2.5vh,22px) Barlow,sans-serif;letter-spacing:.07em;border-radius:6px;color:#feeab2;pointer-events:none;padding:5px 22px;white-space:nowrap}
