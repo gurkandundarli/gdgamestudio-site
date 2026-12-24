@@ -1,3 +1,4 @@
+import {roadClock,rideOptions,runLine,autoPass,rideDisplay,saveRide} from './race85.js';
 import {skyLayer} from './atmosphere.js';
 import {salute55,faces,lines} from './studio55.js';
 import {hitRegion} from './action45.js';
@@ -85,6 +86,13 @@ const hub=createHub({workshop:showWorkshop,
 const social=createSocial({enter:({code,token})=>enterRoom('sync',code,token),
  account:()=>hub.account(),loadout:()=>hub.loadout(),beep:()=>{enableSound(audible);sound('button')}});
 $('#social').onclick=()=>{clearControls();enableSound(audible);sound('button');social.open()};
+const raceHUD=rideDisplay(document,tr);
+raceHUD.button.onclick=()=>{
+ if(!g?.chase||!isDefense()||modal||watching())return;
+ g.view85=((g.view85||0)+1)%4;
+ saveRide({...rideOptions(),camera:g.view85});
+ raceHUD.view(g);
+};
 const replay=createReplay(),optics=createOptics(),optic=$('#optic');
 function updateOptic(){
  optic.hidden=!g?.night;
@@ -238,7 +246,7 @@ $('#play').onclick=start;
 function resize(){
  if(!arena)return;
  w=stage.clientWidth||innerWidth;h=stage.clientHeight||innerHeight;size=Math.min(w,h);radius=size*(w<h?.368:.351);mag=(g?.online&&w<h)?1.96:(w<h?1.50:1.32);mag*=tuneGun(weapons[g?.weapon||0],g?.gear).zoom;if(g)g.baseMag=mag;
- const r=Math.min(devicePixelRatio||1.0,[1,1.35,2,2.5][video.quality]);
+ const r=Math.min(devicePixelRatio||1.0,[1,1.35,2,2.5,2.5][video.quality]);
  fx.width=Math.round(w*r);fx.height=Math.round(h*r);ctx.setTransform(r,0,0,r,0,0);
  mx=w/2;my=h/2;clearControls();arena.resize(w,h);
  if(g&&modal)draw(0);
@@ -254,7 +262,7 @@ function start(){
  replay.close();
  cancelAnimationFrame(raf);enableSound(audible);sound('button');
  if(!arena)arena=createArena(pad);
- video=deviceVideo();arena.setQuality?.(video.quality);
+ video=deviceVideo();arena.setQuality?.(video.quality,video.fps);
  const s=net?.state, ours=net?kit(s.loadouts?.[net.seat]):kit({...hub.loadout(),...stagedMap}), rival=s?.loadouts?.[1-net?.seat];
  const botStyle=ours.map>=18?6+(ours.map-18)%6:ours.map%12;
  const theirs=kit(rival||{skin:ours.skin===botStyle&&botStyle?(botStyle+1)%12:botStyle,weapon:0,paint:2});
@@ -265,14 +273,15 @@ function start(){
  home.hidden=true;stage.hidden=false;tools.hidden=true;overlay.hidden=true;modal='';stage.inert=false;clearControls();
  const layout=s?s.layout:ours.layout,boxes=s?s.boxes:ours.boxes;
  const missing=arenaMissing(map,boxes);
- g={...ours,map,bike:ours.bike||0,enemyBike:net?theirs.bike||0:((ours.bike||0)+2)%5,
+ g={...ours,map,bike:ours.bike||0,luggage:ours.luggage||0,enemyLuggage:net?theirs.luggage||0:1,
+   chase:ridesBike(map)&&(s?s.chase:ours.chase)?1:0,seat85:net?.seat||0,view85:rideOptions().camera,enemyBike:net?theirs.bike||0:((ours.bike||0)+2)%5,
    variant:s?Math.floor(s.began/1000)%3:sequence75++%3,showIntro:false,intro:0,pMood:0,eMood:0,
    look:ours.look||0,enemyLook:theirs.look||0,name:ours.tag||faces[ours.skin],enemyName:theirs.tag||faces[theirs.skin],layout,boxes,mounts:(s?s.mounts:ours.mounts)||0,collapse:s?.collapse||0,collapseAge:0,pRoll:0,eRoll:0,pChute:0,eChute:0,enemyGear:theirs.gear||0,role:ours.role||0,night:s?(s.night??s.loadouts?.[0]?.night??0):ours.night,thermal:false,outage:s?.outage||0,powers:{mask:0},enemyPowers:{mask:0},broken:false,crates:s?.crates?.[net?.seat]??missing,
    enemyCrates:mirror(s?.crates?.[1-net?.seat]??missing),decoy:null,turn:0,enemyWeapon:theirs.weapon,enemySkin:theirs.skin,enemyPaint:theirs.paint,used:0,special:0,online:!!net,px:0,ex:1.04,pc:0,ec:0,ps:0,es:0,pAim:0,eAim:0,pFall:0,eFall:0,t:0,zoom:0,
    recoil:0,eRecoil:0,shake:0,me:maxHealth,them:maxHealth,shots:0,hits:0,heads:0,round:1,ammo:3,phase:'intro',age:0,
    cool:0,readyAt:0,feedback:0,flash:0,injured:0,marker:0,enemyClock:0,burst:null,targetX:0,sweep:0,lock:null,trace:0};
  $('#videoRate').hidden=!video.show;$('#arenaEvent').hidden=true;
- g.began=s?.began||0;g.chutes=[0,0];g.gun=tuneGun(weapons[g.weapon],g.gear);
+ g.began=s?.began||0;raceHUD.view(null);g.chutes=[0,0];g.gun=tuneGun(weapons[g.weapon],g.gear);
  updateOptic();impacts.reset();arena.reset(g);resize();result.textContent='';callout.textContent='';
  clock.hidden=!net;connection.hidden=true;
  let badge=$('#latency');
@@ -322,6 +331,22 @@ function chooseRound(round){
 }
 $('#pierce').onclick=()=>chooseRound(1);
 $('#blast').onclick=()=>chooseRound(2);
+// A skipped flyover or a new turn can leave the scope closed for a frame.
+// Draw the green cue from the same firing gate as pointer-up and keyboard.
+function aimCue(){
+ if(!g||g.phase==='end'||isDefense()||watching())return;
+ const done=!g.ammo||g.phase==='out'||(net&&net.state.next);
+ const status=done?'done':g.phase!=='aim'?'prep':canShoot()?'active':g.cool>0?'reload':'wait';
+ const id=status+(touch?'T':'M');
+ if(g.cueId===id)return;
+ g.cueId=id;
+ const mode=$('#mode'),hint=$('#hint'),active=status==='active';
+ mode.style.color=active?'#6ffbe7':'#ffda81';
+ mode.textContent=active?tr('ATIŞ SIRASI SENDE'):status==='prep'?tr('HAZIRLAN'):status==='reload'?tr('DOLDURULUYOR','RELOADING'):done?tr('TUR DEĞİŞİYOR','SWITCHING TURNS'):tr('BEKLE','WAIT');
+ hint.textContent=active?(touch?tr('Nişan alıp bırak veya hedefe dokun'):tr('Nişan al ve tıkla')):
+  status==='prep'?tr('Dürbün açılıyor','Opening scope'):status==='reload'?tr('Nişan almaya devam et','Keep aiming'):
+  done?tr('Atışlar tamamlandı','Shots complete'):tr('Sunucu yanıtı bekleniyor','Waiting for server');
+}
 function refresh(){
  const d=isDefense();
  powersFrame(0);
@@ -330,8 +355,7 @@ function refresh(){
   $(id).setAttribute('aria-pressed',String(g.special===b));
  }
  $('#round').textContent=g.round+'. TUR';
- $('#mode').textContent=d?(g.phase==='hide'?(ridesBike(g.map)?tr('YÖN DEĞİŞTİR'):'SİPERE GEÇ'):'RAKİP ATIŞTA'):'ATIŞ SIRASI SENDE';
- $('#mode').style.color=d?'#ff9177':'#6ffbe7';
+ g.cueId=null;
  $('#myhp').textContent=g.me;$('#theirhp').textContent=g.them;
  $('#you .hp i').style.width=100*g.me/maxHealth+'%';$('#rival .hp i').style.width=100*g.them/maxHealth+'%';
  $('#ammo').classList.toggle('hostile',d);
@@ -342,7 +366,10 @@ function refresh(){
   pad.style.cursor='default';return;
  }
  pad.style.cursor=d?'ew-resize':'none';
- $('#hint').textContent=d&&ridesBike(g.map)?(touch?tr('Yön değiştirmek için yana sürükle','Drag sideways to change lanes'):tr('A / D ile şerit değiştir','Change lanes with A / D')):d?(touch?'Lazerden kaçmak için yana sürükle':'A / D veya ← → ile siper değiştir'):(touch?'Nişan alıp bırak veya hedefe dokun':'Nişan al ve tıkla');
+ if(!d)return aimCue();
+ $('#mode').textContent=g.phase==='hide'?(ridesBike(g.map)?tr('YÖN DEĞİŞTİR'):'SİPERE GEÇ'):'RAKİP ATIŞTA';
+ $('#mode').style.color='#ff9177';
+ $('#hint').textContent=ridesBike(g.map)?(touch?tr('Yön değiştirmek için yana sürükle','Drag sideways to change lanes'):tr('A / D ile şerit değiştir','Change lanes with A / D')):(touch?'Lazerden kaçmak için yana sürükle':'A / D veya ← → ile siper değiştir');
 }
 function setPhase(p){
  const defending=isDefense();g.phase=p;g.age=0;if(!defending||!isDefense())clearControls();callout.textContent='';g.lock=null;
@@ -383,7 +410,7 @@ function shoot(){
  if(net){
   const point=arena.toPlane(mx,my,-DIST);
   if(net.fire({x:point.x,y:point.y},g.seenVersion,g.special,g.frame)){
-   cycleBolt(g.gun.bolt+50);g.flash=.085;g.recoil=g.gun.recoil;g.shake=.044;g.marker=0;sound('shot');
+   cycleBolt(g.gun.bolt+50);aimCue();g.flash=.085;g.recoil=g.gun.recoil;g.shake=.044;g.marker=0;sound('shot');
   }
   return;
  }
@@ -408,7 +435,10 @@ function shoot(){
   coverFx(hitCover,coverKind(round),true);
  }
  for(const bit of [1,2])if(blast.mask&bit)blastBox(true,bit);
- g.pMood=damage?1:-1;if(kind==='miss')g.eSmile=1;
+ g.pMood=damage?1:-1;if(kind==='miss'){
+  g.eSmile=1;
+  if(Math.abs(shot.x-g.ex)<.96)g.otherWhiz={d:Math.sign(g.ex-shot.x)||1,at:g.t};
+ }
  if(kind==='blast'){shot.x=g.ex;shot.y=1.05}
  if(damage){
   g.them=Math.max(0,g.them-damage);g.hits++;
@@ -611,7 +641,7 @@ function gestureFrame(){
 function skipIntro(){
  if(!g?.showIntro||modal)return;
  g.skipped=true;intro55(-1);
- if(!net)g.age=0;
+ if(!net){g.age=1.48;g.introClock=null}
 }
 $('#skipIntro55').onclick=skipIntro;
 function drive(dt){
@@ -625,6 +655,12 @@ function drive(dt){
  const horizontal=Number(keys.has('ArrowRight')||keys.has('KeyD'))-Number(keys.has('ArrowLeft')||keys.has('KeyA'));
  const vertical=Number(keys.has('ArrowDown')||keys.has('KeyS'))-Number(keys.has('ArrowUp')||keys.has('KeyW'));
  const oldX=g.px,oldE=g.ex,limit=g.map===17?arenaEvent(17,gameTime()-g.began).limit:net?4.85:5.1;
+ if(g.chase&&!watching()){
+  const t=Math.max(0,gameTime()-g.began)*.001;
+  if(isDefense())autoPass(g,t,limit,!!horizontal||!!drag||gameTime()<(g.manual85||0));
+  else g.roadSample=undefined;
+  if(!net&&g.sprintAt==null&&(g.turn>=3||Math.min(g.me,g.them)<=80))g.sprintAt=t;
+ }
  if(isDefense()&&!watching()){
   if(horizontal){g.targetX=clamp(g.px+horizontal*dt*(g.role===3?5.55:4.5),-limit,limit)}
   g.targetX=clamp(g.targetX,-limit,limit);g.px+=clamp(g.targetX-g.px,-dt*(g.role===3?7.2:5.9),dt*(g.role===3?7.2:5.9));
@@ -640,7 +676,7 @@ function drive(dt){
  case 'intro':{
   const opening=g.turn===1&&!g.skipped&&video.intro&&!lowMotion.matches?4.6:0;
   // Avoid stretching the introduction on devices using software rasterization.
-  if(opening&&g.introClock!=null&&!modal&&g.age<opening)g.age=Math.max(g.age,Math.min(opening,(performance.now()-g.introClock)*.001));
+  if(g.turn===1&&g.introClock!=null&&!modal)g.age=Math.max(g.age,Math.min(opening+1.48,(performance.now()-g.introClock)*.001));
   intro55(opening?g.age/opening:-1);
   g.zoom=ease((g.age-opening-.68)/.78);
   if(g.age>=opening+1.48)setPhase('aim');
@@ -652,7 +688,7 @@ function drive(dt){
   const t=g.enemyClock;
   // The rival alternates between an exposed firing lane and a short crouch.
   const dir=g.round%2?1:-1;
-  const goal=clamp(dir*(1.94*Math.cos(t*.94-.9)+.36*Math.sin(t*2.47)),-limit,limit);
+  const goal=g.chase?runLine(roadClock(g,g.t).time,-1):clamp(dir*(1.94*Math.cos(t*.94-.9)+.36*Math.sin(t*2.47)),-limit,limit);
   if(!g.stun){
    g.ex+=clamp(goal-g.ex,-dt*2.34,dt*2.34);
    g.ec=lerp(g.ec,(t%4.55>2.82&&t%4.55<4.15)?1:0,sway);
@@ -692,7 +728,7 @@ function drive(dt){
   finishFrame(g.me>0);
   break;
  }
- gestureFrame();powersFrame(dt);
+ gestureFrame();powersFrame(dt);aimCue();
  const prevP=g.ps,prevE=g.es;
  g.ps=lerp(g.ps,clamp((g.px-oldX)/dt/4,-1,1),sway);
  g.es=lerp(g.es,clamp((g.ex-oldE)/dt/2,-1,1),sway);
@@ -703,7 +739,14 @@ function draw(dt){
  const drift=optics.step(g,dt,size,canAim());
  if(drift.x||drift.y)snapAim(mx+drift.x,my+drift.y);
  g.worldTime=(g.map===34||g.map>=36?Math.max(0,gameTime()-g.began):gameTime())/1000;
- const motion=worldMotion(g.map,g.worldTime);
+ if(ridesBike(g.map)){
+  const road=roadClock(g,g.worldTime);
+  g.rideSpeed=road.speed;g.boost85=road.boost;g.roadTime=road.time;
+  const accel=(v,k)=>clamp((v||0)*1.16-Math.abs(k||0)*.8,-1,1);
+  g.pAccel=accel(g.ps,g.pStop);g.eAccel=accel(g.es,g.eStop);
+ }
+ raceHUD.view(g);
+ const motion=worldMotion(g.map,g.roadTime??g.worldTime);
  g.bank=lowMotion.matches?0:motion.bank;
  g.sway=lowMotion.matches?0:motion.sway||0;
  g.quake=lowMotion.matches?0:motion.quake||0;
@@ -906,7 +949,7 @@ pad.addEventListener('pointerdown',e=>{
 function movePointer(d,e){
  const dx=e.clientX-d.x,dy=e.clientY-d.y;
  if(Math.hypot(dx,dy)>4)d.moved=true;
- if(d.def){g.targetX=clamp(d.px+dx*9.6/size,-5.1,5.1);return}
+ if(d.def){g.manual85=gameTime()+640;g.targetX=clamp(d.px+dx*9.6/size,-5.1,5.1);return}
  if(d.touch){if(d.moved)snapAim(d.ax+dx*1.07*optics.sensitivity(),d.ay+dy*1.07*optics.sensitivity())}
  else snapAim(e.clientX,e.clientY);
 }
@@ -944,6 +987,7 @@ document.addEventListener('keydown',e=>{
   else pause();return;
  }
  if(!g||modal||watching())return;
+ if(e.code==='KeyC'&&g.chase&&!e.repeat&&isDefense()){raceHUD.button.onclick();return}
  if(e.code==='Digit1'||e.code==='Digit2'){if(!e.repeat)chooseRound(e.code==='Digit1'?1:2);return}
  if(['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Space','KeyW','KeyA','KeyS','KeyD'].includes(e.code)){
   e.preventDefault();buffered=null;keys.add(e.code);if(e.code==='Space'&&!e.repeat)shoot();
@@ -1008,13 +1052,14 @@ function shotEvent(event,animate){
  }
  if(!animate)return;
  if(mine)optics.shot(g,event.blast&&event.damage?'blast':event.kind,event.damage,event.x);
- const onTarget={x:mine?event.x:-event.x,y:event.y,z:mine?-DIST:0};
+ const onTarget={x:mine||g.chase?event.x:-event.x,y:event.y,z:mine?-DIST:0};
  const explosive=event.blast&&event.damage;
  if(explosive){onTarget.x=mine?g.ex:g.px;onTarget.y=1.05}
  if(g.ammo===0)g[mine?'pLoad':'eLoad']=g.t;
  if(event.damage)g[mine?'eRegion':'pRegion']=hitRegion(g,onTarget,mine,explosive?'blast':event.kind);
  g[mine?'pMood':'eMood']=event.damage?1:-1;
  if(event.damage)recordHighlight(g,{...onTarget,mine,region:mine?g.eRegion:g.pRegion,glass:block?.material==='glass',kind:explosive?'blast':event.kind,damage:event.damage});
+ if(mine&&event.kind==='miss'&&Math.abs(onTarget.x-g.ex)<.96)g.otherWhiz={d:Math.sign(g.ex-onTarget.x)||1,at:g.t};
  if(!mine&&event.kind==='miss'&&Math.abs(onTarget.x-g.px)<.96)g.whiz={d:Math.sign(onTarget.x-g.px)||1,at:g.t};
  if(!mine&&event.damage&&!g.me&&net.state.reason==='hp')
   g.lastImpact={...onTarget,region:g.pRegion,glass:block?.material==='glass',kind:explosive?'blast':event.kind,damage:event.damage,mine:false};
@@ -1061,7 +1106,7 @@ function receiveRoom(s){
  if(first){
   lobby.close();start();
   g.match=s.match;g.lastShot=0;g.turn=-1;g.seenVersion=net.version;
-  g.px=g.targetX=s.pos[seat];g.ex=-s.pos[other];
+  g.px=g.targetX=s.pos[seat];g.ex=(g.chase?1:-1)*s.pos[other];
   g.won=false;
  }
  g.outage=s.outage||0;
@@ -1080,6 +1125,7 @@ function receiveRoom(s){
  if(!first&&g.powers.dashAt&&before[0].dashAt!==g.powers.dashAt){
   g.px=g.targetX=g.powers.dashX??s.pos[seat];clearControls();sound('scope');
  }
+ if(g.chase&&s.sprintAt)g.sprintAt=(s.sprintAt-s.began)/1000;
  if(!first&&g.powers.focus&&before[0].focus!==g.powers.focus)sound('scope');
  if(!first&&(g.powers.decoy!==before[0].decoy||g.powers.smoke!==before[0].smoke))sound('decoy');
  const repair=before.some((p,i)=>{
@@ -1093,14 +1139,14 @@ function receiveRoom(s){
  if(turnChange){
   if(s.mode==='team'||net.spectator){
    const a=s.loadouts[seat],b=s.loadouts[other],old=g.weapon;
-   Object.assign(g,{look:a.look||0,enemyLook:b.look||0,name:a.tag||faces[a.skin],enemyName:b.tag||faces[b.skin],gear:a.gear||0,enemyGear:b.gear||0,role:a.role||0,skin:a.skin,weapon:a.weapon,paint:a.paint,enemySkin:b.skin,enemyWeapon:b.weapon,enemyPaint:b.paint});
+   Object.assign(g,{bike:a.bike||0,enemyBike:b.bike||0,luggage:a.luggage||0,enemyLuggage:b.luggage||0,look:a.look||0,enemyLook:b.look||0,name:a.tag||faces[a.skin],enemyName:b.tag||faces[b.skin],gear:a.gear||0,enemyGear:b.gear||0,role:a.role||0,skin:a.skin,weapon:a.weapon,paint:a.paint,enemySkin:b.skin,enemyWeapon:b.weapon,enemyPaint:b.paint});
    const prevZoom=g.gun.zoom;g.gun=tuneGun(weapons[g.weapon],g.gear);
    if(old!==g.weapon||prevZoom!==g.gun.zoom)resize();
    $('#you .teamtext b').textContent=watching()?a.name||'A':tr('SEN','YOU');
    $('#rival .teamtext b').textContent=b.name||'B';
   }
   clearControls();g.turn=s.turn;g.round=Math.ceil(s.turn/2);
-  g.px=g.targetX=s.pos[seat];g.ex=-s.pos[other];g.seenVersion=net.version;
+  g.px=g.targetX=s.pos[seat];g.ex=(g.chase?1:-1)*s.pos[other];g.seenVersion=net.version;
   g.special=0;g.frame=null;g.snap=null;g.blend=null;g.cool=0;g.readyAt=0;g.lastTick=0;g.stun=0;g.trace=0;g.aiming=s.shooter===seat;
   g.phase=g.aiming?'intro':'hide';g.age=0;g.zoom=0;
   g.netZoom=false;mx=w/2;my=h/2;callout.textContent='';
@@ -1166,7 +1212,7 @@ function liveFrame(dt,horizontal,vertical,sway){
  connection.hidden=!message;
  // Draw a bounded interpolation between two recorded defender positions.
  // The server reconstructs the exact fraction shown when the pointer was released.
- const target=-s.pos[other], ver=net.version;
+ const target=(g.chase?1:-1)*s.pos[other], ver=net.version;
  if(!g.snap)g.snap={x:target,ver};
  if(g.snap.ver!==ver){
   const prev=g.snap;
@@ -1198,8 +1244,8 @@ function liveFrame(dt,horizontal,vertical,sway){
  }else{
   g.zoom=0;g.ec=lerp(g.ec,0,sway);
   if(s.aim){
-   if(g.aimTurn!==s.turn){g.sweepX=-s.aim.x;g.sweepY=s.aim.y;g.aimTurn=s.turn}
-   g.sweepX=lerp(g.sweepX,-s.aim.x,sway);g.sweepY=lerp(g.sweepY,s.aim.y,sway);
+   if(g.aimTurn!==s.turn){g.sweepX=(g.chase?1:-1)*s.aim.x;g.sweepY=s.aim.y;g.aimTurn=s.turn}
+   g.sweepX=lerp(g.sweepX,(g.chase?1:-1)*s.aim.x,sway);g.sweepY=lerp(g.sweepY,s.aim.y,sway);
   }
  }
 }

@@ -1,4 +1,5 @@
-import {motoMap,garage,mountFighter,showroom} from './moto75.js';
+import {roadFleet} from './traffic85.js';
+import {rideCamera85,motoMap,garage,mountFighter,showroom} from './moto75.js';
 import {contactField} from './contact65.js';
 import {establishingShot,mountainPass,crashShot,vehicleSpeed,governor} from './direction65.js';
 import {cover65,edgeScar75} from './cover65.js';
@@ -59,6 +60,14 @@ function finishingShot(scene,fallback){
  band(0xa8441a,-.059,.007,.022,.019);
  band(0xfdd58c,-.065,.007,.022);
  band(0xffd475,-.015,.008,.0224);
+ // Turned jacket and copper driving bands. A broken spiral reads as spin,
+ // even if the camera is looking along the projectile's axis.
+ for(let i=0;i<4;i++)band(i%2?0xffdd93:0x763821,-.047+.0044*i,.0023,.0227);
+ for(let i=0;i<12;i++){
+  const a=i*pi/6,b=a+.66;
+  skin.beam(i%3?0xa34a25:0xffe3b4,new V(.022*Math.cos(a),.022*Math.sin(a),-.032),
+   new V(.022*Math.cos(b),.022*Math.sin(b),.021),i%3?.00078:.00129);
+ }
  band(0xffeb92,-.069,.003,.017,.017,glint);
  band(0xfff6dd,-.072,.004,.009,.009,glint);
  for(let i=0;i<8;i++){
@@ -82,6 +91,20 @@ function finishingShot(scene,fallback){
   }
  }
  const wake=plume.mesh(unlit);wake.name='ballistic-wake';projectile.add(wake);
+ const pressure=new T.Group();pressure.name='mach-cone';projectile.add(pressure);
+ for(let i=0;i<3;i++){
+  const haze=new T.Mesh(new T.TorusGeometry(1,.008,4,48),new T.MeshBasicMaterial({
+   color:i===0?0xffdfb4:0xbde4fc,transparent:true,opacity:.32,depthWrite:false
+  }));pressure.add(haze);
+ }
+ const shards=batch(),flares=new T.Group();stage.add(flares);
+ flares.name='directional-sparks';
+ for(let i=0;i<13;i++){
+  const a=i*2.4,r=.47+.27*Math.cos(i*.7);
+  shards.beam(i%3?0xf9c981:0xfff3d8,new V(.23*Math.sin(a),.23*Math.cos(a),-.09),
+   new V(Math.sin(a)*r,Math.cos(a)*r,-.23-.24*Math.cos(i*1.31)),.004+.002*Math.cos(i*2.1));
+ }
+ flares.add(shards.mesh(unlit));
  const stars=batch();
  for(let k=0;k<24;k++){
   const a=pi*k/12,r=.12+.18*(.5+.5*Math.cos(k*37)),dx=Math.cos(a),dy=Math.sin(a),dz=.36*Math.sin(k*2.7);
@@ -123,7 +146,22 @@ function finishingShot(scene,fallback){
   projectile.visible=p<.46;
   projectile.position.copy(point);
   projectile.quaternion.setFromUnitVectors(forward,direction);
-  spin.rotation.z=38*u;
+  spin.rotation.z=40*u+1.46*Math.sin(u*3.1);
+  pressure.visible=!shot.angle&&u>.018&&u<.89;
+  if(pressure.visible)pressure.children.forEach((ring,i)=>{
+   const a=(u*3.45+i/3)%1;
+   ring.position.z=.033-a*.67;
+   ring.scale.setScalar(.021+a*.119);
+   ring.material.opacity=.38*(1-a)*smooth(u,0,.07)*(1-smooth(u,.67,.89));
+  });
+  flares.visible=post>0&&post<.21;
+  if(flares.visible){
+   const weight=post/.21;
+   flares.quaternion.copy(projectile.quaternion);
+   flares.position.copy(end).addScaledVector(direction,-.38*weight);
+   flares.position.y-=.39*weight*weight;
+   flares.scale.setScalar(1.17*Math.sin(pi*Math.sqrt(weight)));
+  }
   wake.rotation.z=-11*u;
   wake.scale.setScalar((.92+.15*Math.sin(21*u))*smooth(u,0,.068)*(1-smooth(u,.73,.927)));
   wake.visible=wake.scale.x>.004&&!shot.angle;
@@ -163,6 +201,17 @@ function finishingShot(scene,fallback){
    look.z=mix(look.z,point.z-heading*(Math.min(.434,Math.abs(point.z-end.z)*.43)+.748*drop+(blast?.974*pull:0)),pull);
    look.y=mix(look.y,focusY,pull);
    camera.fov=mix(34,portrait?57:51,pull)+Math.sin(post*pi)*4;
+   // Pull focus from copper to the eyes before easing into the fall. Only
+   // the lens moves, preserving the authoritative impact time and point.
+   if(!blast&&!shot.nonLethal){
+    const glance=smooth(u,.68,.913)*(1-smooth(u,.95,1.));
+    const close=glance*(portrait?.57:1);
+    look.y=mix(look.y,height+.731,close*.87);
+    look.z=mix(look.z,tz,glance*.73);
+    camera.fov-=11*close;
+    camera.position.y=mix(camera.position.y,height+1.17,.74*glance);
+    camera.position.x=mix(camera.position.x,tx+1.44*sign*Math.pow(aspectScale,.64),close*.62);
+   }
   }
   camera.fov+=(portrait?6*drop:0)+(blast?5*smooth(u,.64,.96)*(1-drop):0);
   camera.position.y+=.036*recoil;
@@ -614,6 +663,7 @@ export function createArena(target){
   ambient.color.setHex(theme.sky);sunlight.color.setHex(theme.sun);
   rim.color.setHex(theme.rim);rim.intensity=map===1?1.65:.71;
   rig.load(map,theme);location=buildSet(map,DIST,fallback||light);
+  if(motoMap(map))location.traffic=roadFleet(location.group,batch,unlit,fallback||light);
   // Legacy roof and chassis batches already carry their material colours.
   // Preserve emissive signs and bespoke materials on the newer scenery.
   if(!fallback&&quality>0)location.group.traverse(o=>{
@@ -644,11 +694,12 @@ export function createArena(target){
   scene.add(next.root);
   return Object.assign(next,{skin,weapon,paint,gear,look,name});
  }
- let w,h,small,light=false,adapt=governor(),pressure=0,quality=2,edge=7,layout;
+ let w,h,small,light=false,adapt=governor(),pressure=0,cinematic=false,quality=2,edge=7,layout;
  loadMap();me=dress(null,false);foe=dress(null,true);
- function setQuality(level){
+ function setQuality(level,fps=60){
+  cinematic=level===4;
   quality=Number.isInteger(level)?clamp(level,0,3):2;
-  light=quality===0;adapt=governor();pressure=0;
+  light=quality===0;adapt=governor(fps);pressure=0;
   if(!fallback){
    renderer.shadowMap.enabled=quality>=2;sunlight.castShadow=quality>=2;
   }
@@ -662,10 +713,13 @@ export function createArena(target){
  }
  function resize(width,height){
   viewportWidth=width;viewportHeight=height;
-  w=portraitCapture?720:width;h=portraitCapture?1280:height;small=Math.min(w,h);
-  const budget=light?510000:fallback?[510000,630000,780000,1050000][quality]:[510000,1250000,2600000,4400000][quality];
-  const ratio=Math.min(light?1:fallback?[1,1.25,1.5,1.75][quality]:Math.min(globalThis.devicePixelRatio||1,quality===3?3:2),Math.sqrt(budget/(w*h)));
-  const resolution=portraitCapture?1:ratio*[1,.84,.71,.66][pressure];
+  w=portraitCapture?(cinematic?1080:720):width;h=portraitCapture?(cinematic?1920:1280):height;small=Math.min(w,h);
+  const budget=fallback?[510000,630000,780000,1050000][quality]:[510000,1250000,2600000,4400000][quality];
+  const ratio=Math.min(quality===0?1:fallback?[1,1.25,1.5,1.75][quality]:Math.min(globalThis.devicePixelRatio||1,quality===3?3:2),Math.sqrt(budget/(w*h)));
+  // Decouple effects from resolution. Avoid the old second downscale when
+  // switching off shadows under load. Protect the scope's minimum detail.
+  const minScale=Math.min(ratio,Math.sqrt((quality===0?300000:quality===1?395000:510000)/(w*h)));
+  const resolution=portraitCapture?1:Math.max(minScale,ratio*[1,.91,.82,.74][pressure]);
   renderer.setSize(Math.round(w*resolution),Math.round(h*resolution),false);
   renderer.domElement.style.cssText='display:block;width:100%;height:100%';
   camera.aspect=w/h;camera.updateProjectionMatrix();
@@ -718,7 +772,10 @@ export function createArena(target){
   if(g.showFly&&!fly)g={...g,showFly:false};
   const presentation=g.map>=36&&g.worldTime===0&&g.showIntro&&!g.cine&&!reduced?.matches;
   const windTime=presentation?t:g.worldTime??t;
-  loadMap(g.map);location.update(windTime,g);
+  loadMap(g.map);
+  const roadT=mounted&&!presentation?g.roadTime??windTime:windTime;
+  location.update(roadT,g);
+  location.traffic?.(g,roadT,!!reduced?.matches);
   setBounds(g);
   if(currentMap===17||currentMap===15)for(const b of blocks)if(currentMap===15||Math.abs(b.x)>edge)b.obj.visible=false;
   if(currentMap>=5&&dt>0&&g.phase!=='end')motorSound(currentMap,zoom);
@@ -775,7 +832,12 @@ export function createArena(target){
    const reloadAt=far?g.eLoad:g.pLoad;
    const victory=(far?pf:ef)?g.victory||0:0;
    const crouch=mounted?0:(far?ec:pc)||0,bank=g.bank||0;
-   return {map:currentMap,mounted,saddleYaw:-pi*.5-actor.root.rotation.y,blast,rain:rainOn(g),water:[20,29,34,48,53].includes(currentMap)?.35+.3*Math.sin(windTime*1.55):0,
+   const close=far?g.otherWhiz:g.whiz;
+   const surprise=!close||reduced?.matches?0:close.d*Math.sin(pi*clamp((t-close.at)/.37,0,1));
+   return {map:currentMap,mounted,
+    accel:mounted?(actor.ride85?.accel??(far?g.eAccel:g.pAccel)??0):0,
+    bank:mounted?(actor.ride85?.bank||0):bank,dodge:mounted&&!reduced?.matches?clamp(stride,-1,1):0,surprise,
+    saddleYaw:-pi*.5-actor.root.rotation.y,blast,rain:rainOn(g),water:[20,29,34,48,53].includes(currentMap)?.35+.3*Math.sin(windTime*1.55):0,
     intro:intro&&far===second?progress*2-(far?1:0):0,
     deckTravel:dropStart?.sub(actor.root.position).applyQuaternion(actor.root.quaternion.clone().invert()),
     variant:((g.variant||0)+(far?1:0))%3, lowAmmo:g.ammo===1&&(far?g.eAim:g.pAim)>.5?1:0,
@@ -785,7 +847,7 @@ export function createArena(target){
     snow:[4,9,27,40,50,53].includes(currentMap)?Math.min(1,.32+t*.04):0,cold:[4,9,27,40,50,53].includes(currentMap),
     hold:far?undefined:clamp(Number(g.hold)||0,0,1),
     gesture:reduced?.matches?0:clamp((far?g.eGesture:g.pGesture)||0,0,1),
-    nearMiss:far||reduced?.matches||!g.whiz?0:g.whiz.d*Math.sin(pi*clamp((t-g.whiz.at)/.37,0,1)),
+    nearMiss:surprise,
     health:clamp(((far?g.them:g.me)??160)/160,0,1),
     feedback:clamp((far?g.eMood:g.pMood)||0,-1,1),
     // The online referee uses a fixed head ellipse. Keep the rendered
@@ -911,6 +973,10 @@ export function createArena(target){
   }else if(bikeCrash){
    crashShot(camera,g);focus=0;
   }
+  if(mounted&&g.view85&&!g.cine&&!g.victory&&(garage(g)||!reduced?.matches&&
+   (fly||g.chase&&!zoom&&['hide','incoming','return','recover'].includes(g.phase)))){
+   if(rideCamera85(camera,g,me,g.view85)){focus=0;if(g.view85===1||g.view85===3)me.root.visible=false}
+  }
   camera.updateProjectionMatrix();camera.updateMatrixWorld();
   debris.update(dt,currentMap>=5,edge,currentMap);fuses.update(g,dt);
   const level=light?0:Math.max(1,quality-pressure);
@@ -950,5 +1016,5 @@ export function createArena(target){
  function blockAt(far,x,y){
   return blocks.find(b=>b.far===far&&b.obj.visible&&Math.abs(x-b.x)<=PITCH*.5&&Math.abs(y-b.y)<=STEP*.5);
  }
- return {resize,setQuality,setPortrait,render,reset,rebuild,impact,screen,toPlane,blockAt,get me(){return me},get foe(){return foe},camera,fallback,canvas:renderer.domElement};
+ return {resize,setQuality,setPortrait,render,reset,rebuild,impact,screen,toPlane,blockAt,get cinematic(){return cinematic},get me(){return me},get foe(){return foe},camera,fallback,canvas:renderer.domElement};
 }

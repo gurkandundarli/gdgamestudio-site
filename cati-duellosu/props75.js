@@ -6,12 +6,17 @@ export function props(style,head,look,tools){
  const {joint,ball,box,patch,steel,ink,pearl}=tools;
  const {pad,trim,edge}=look;
  const gum=joint(head,'bubble gum',0,-.118,-.21);
+ const burst=joint(head,'gum pop',0,-.118,-.37);
  const shades=joint(head,'aviators');
  const veil=joint(head,'face veil');
  if(style===9){
    ball(gum,0xf54c8b,0,0,-.123,.131,.131,.131);
    ball(gum,0xffafcb,.039,.055,-.233,.042,.018,.007,-.41,-.37,-.43);
    ball(gum,pearl,.072,.018,-.233,.012,.012,.004);
+   for(let i=0;i<9;i++){
+     const a=i*2.4;
+     ball(burst,i%2?0xffafcb:0xff659b,.18*Math.sin(a),.18*Math.cos(a),-.014*i,.008,.025,.008,0,0,-a);
+   }
  }
  if(style===10&&!look.glasses){
    for(const s of [-1,1]){
@@ -42,7 +47,9 @@ export function props(style,head,look,tools){
  }
  return (pose,clock,breathe,wind,eyes)=>{
    gum.visible=pose.gum>.01;
-   if(gum.visible)gum.scale.setScalar(pose.gum);
+   if(gum.visible)gum.scale.set(pose.gum,pose.gum*(1-.084*(pose.pop||0)),pose.gum);
+   burst.visible=pose.pop>.08;
+   if(burst.visible)burst.scale.setScalar(pose.pop);
    shades.visible=pose.shades>.03;
    if(shades.visible){
      shades.position.y=.018+.177*(1-pose.shades);
@@ -51,10 +58,11 @@ export function props(style,head,look,tools){
    veil.visible=style===7&&!look.mask;
    veil.position.y=-.153*(pose.veil||0);
    veil.rotation.x=-.256*(pose.veil||0);
-   const phase=(clock*.62+style*.19)%1,strength=Math.sin(phase*Math.PI)**2*breathe;
+   const phase=pose.frost?pose.exhale:(clock*.62+style*.19)%1;
+   const strength=(pose.frost??Math.sin(phase*Math.PI)**2)*breathe;
    mist.visible=strength>.015;
    mist.position.set(wind*.042*phase,-.132+.043*phase,-.298-.39*phase);
-   mist.scale.setScalar(.015+strength*.87);
+   mist.scale.setScalar(.015+strength*(pose.frost?1.26:.87));
    const smoke=mist.children[0].material;
    smoke.opacity=.52*strength;
    if(shades.visible)shades.rotation.z=eyes*.041;

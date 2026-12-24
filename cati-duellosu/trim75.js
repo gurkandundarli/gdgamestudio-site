@@ -6,14 +6,12 @@ export function headgear(style,head,hood,look,tools,skinZ){
  const {ball,box,tube,patch,steel,ink,pearl,gold,accent}=tools;
  const {cloth,trim,hair,lock,streak,pad,skin,edge,cut}=look;
  const {sin,cos,PI}=Math,sides=[-1,1],strand=sculpt(patch);
- const pale=blend(trim,pearl,.52);
  const piping=(g,y,w,d,h,r,col,light,start=-1.68,end=1.68)=>{
    patch(g,28,4,(u,v)=>{
      const a=start+(end-start)*u,k=r*sin(PI*v);
      return [(w+k)*sin(a),y+h*(v-.5),-(d+k)*cos(a),blend(col,light,sin(PI*v)*.81)];
    });
  };
- const sweep=(g,col,x,y,z,w,h,d,a)=>ball(g,col,x,y,z,w,h,d,0,0,a);
  const browMarks=[3,6,7,9,10,11];
  for(const s of sides){
    if(browMarks.includes(style)){
@@ -121,19 +119,6 @@ export function headgear(style,head,hood,look,tools,skinZ){
    }
    piping(head,.119,.225,.252,.039,.007,0x516f93,0x91afcf,-.84,.84);
    for(let i=-4;i<=4;i++)box(head,pearl,.034*i,.122,-.262+.0028*i*i,.016,.016,.011,0,-.17*i,.785);
- }
- if(style===5){
-   piping(head,.079,.251,.25,.026,.004,gold,trim);
-   for(const s of sides){
-     for(let i=0;i<5;i++){
-       const x=.053*s+.044+s*.019*i;
-       sweep(head,trim,x,.182+.003*i,-.266+1.79*x*x,.009,.024,.011,-s*.65);
-     }
-     for(let i=0;i<3;i++)box(head,trim,.151*s,.138+i*.023,-.217,.09,.009,.014,0,-s*.63,-s*.15);
-   }
-   box(head,trim,.044,.191,-.29,.084,.084,.009,0,0,.785);
-   box(head,edge,.044,.191,-.297,.061,.061,.009,0,0,.785);
-   box(head,pale,.044,.191,-.304,.036,.036,.008,0,0,.785);
  }
  if(style===6){
    for(let i=0;i<3;i++)box(head,trim,-.182,.129+i*.029,-.154,.075,.014,.021,0,.423,.45);

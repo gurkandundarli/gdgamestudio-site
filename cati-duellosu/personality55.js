@@ -1,3 +1,4 @@
+import {signature} from './perform85.js';
 // Per-agent dimensions and motion cues. Distances are in actor metres,
 // rates are radians per second. Never use a frame counter or random input.
 const cues=[
@@ -41,41 +42,12 @@ export function footing(map,t){
 
 // Curves return continuously to the playable stance. The signal identifies
 // the contact target for the support hand, in head, weapon or torso space.
-export function entrance(style,u){
- const angle=u*Math.PI, beat=Math.sin(angle),snap=Math.sin(angle*2);
- const pose={turn:0,lean:0,bend:0,look:0,nod:0,raise:0,twist:0,wave:0,signal:0,
+function neutral(beat){
+ return {beat,turn:0,lean:0,bend:0,look:0,nod:0,raise:0,twist:0,wave:0,signal:0,
    wink:0,visor:0,jump:0,neck:0,spin:0,grin:0};
- switch(style){
-  case 0: // Pull the opposite cuff snug, then settle the wrist.
-   pose.turn=-.32;pose.nod=-.32;pose.raise=.31;pose.signal=1;pose.wave=.055*snap;break;
-  case 1: // Touch the switch and illuminate the visor.
-   pose.turn=-.23;pose.nod=.074;pose.signal=2;pose.visor=Math.min(1,Math.max(0,6*u-2));break;
-  case 2:
-   pose.turn=.48;pose.look=-.5;pose.wink=beat**9;pose.grin=.89;pose.lean=-.146;pose.raise=-.136;break;
-  case 3: // Spring on the balls of both feet.
-   pose.bend=.25*Math.cos(3*angle)**2;pose.jump=.119*Math.sin(3*angle)**2;
-   pose.lean=.12*snap;pose.look=.51*Math.sin(3*angle);pose.raise=.127;break;
-  case 4: // Sweep snow off the receiver.
-   pose.turn=-.35;pose.look=.2;pose.nod=-.264;pose.raise=.267;pose.signal=5;pose.wave=.219*snap;break;
-  case 5: // Raise the binoculars and scan.
-   pose.nod=.038;pose.turn=.24;pose.look=.21*snap;pose.signal=8;break;
-  case 6: // Beckon twice.
-   pose.turn=-.36;pose.nod=.129;pose.lean=.133;pose.wave=.105*Math.cos(4*angle);pose.signal=3;pose.grin=.93;break;
-  case 7:
-   pose.bend=.28;pose.turn=-.27;pose.lean=.115;pose.look=.22;pose.nod=-.143;pose.signal=7;break;
-  case 8: // Stretch slowly, ear to shoulder.
-   pose.neck=.64*Math.sin(2.51*angle);pose.nod=-.167;pose.raise=.099;pose.twist=.26;break;
-  case 9:
-   pose.lean=-.1;pose.nod=.12;pose.wave=.162*Math.sin(5*angle);pose.signal=4;pose.grin=.96;break;
-  case 10:
-   pose.turn=-.17;pose.lean=.146;pose.nod=.143;pose.grin=.7;pose.signal=9;break;
-  case 11:
-   pose.turn=.473;pose.lean=-.125;pose.nod=.092;pose.wave=.119*snap;pose.signal=6;break;
- }
- for(const key in pose)if(key!=='signal')pose[key]*=beat;
- pose.beat=beat;
- if(style===10)pose.spin=2*Math.PI*(u*u*(3-2*u));
- return pose;
+}
+export function entrance(style,u){
+ return u>0&&u<1?signature(style,u,neutral(Math.sin(Math.PI*u))):neutral(0);
 }
 
 // Alternate gestures use the same wrist contacts as combat. Each row is
@@ -86,18 +58,11 @@ const encores=[
   ['chest','salute'],['bubble','beckon'],['shades','survey'],['toss','pulse']
 ];
 export function arrival(style,u,variant){
- const pose=entrance(style,u);
- const a=u*Math.PI,beat=pose.beat,swing=Math.sin(2*a),sweep=Math.cos(a);
- // Keep the original contact cues for the first entrance.
- if(!variant){
-   if(style===6)pose.wink=beat**12;
-   if(style===9)pose.gum=beat**3;
-   if(style===7)pose.veil=beat;
-   return pose;
- }
+ if(!variant)return entrance(style,u);
+ const a=u*Math.PI,beat=Math.sin(a),swing=Math.sin(2*a),sweep=Math.cos(a);
+ const pose=neutral(beat);
  const type=encores[style][variant-1];
  const flavor=(style-5.5)*.032;
- for(const key in pose)if(key!=='beat')pose[key]=0;
  pose.turn=flavor*beat;
  switch(type){
    case 'salute':
@@ -143,8 +108,8 @@ const finishes=[
 export function flourish(style,u,variant){
  const pulse=Math.sin(u*Math.PI);
  const signal=finishes[style][variant-1];
- const pose=entrance(style,0);
- pose.beat=1;pose.signal=signal;
+ const pose=neutral(1);
+ pose.signal=signal;
  pose.grin=.61+.29*pulse;
  pose.wave=.11*Math.sin(4*Math.PI*u);
  pose.look=(variant===1?-.32:.39)*Math.cos(u*Math.PI);

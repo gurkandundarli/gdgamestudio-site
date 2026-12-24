@@ -1,3 +1,4 @@
+import {weather} from './weather85.js';
 import {vehicleDamage65} from './locations65.js';
 import * as T from './three.module.js';
 import {movingArena,vehicleThemes} from './vehicles.js';
@@ -263,11 +264,12 @@ function roof(scene,map,p,far,dist,animate) {
    }
   }
  }
- const architecture=mesh();architecture.castShadow=true;
+ const architecture=mesh();architecture.castShadow=true;architecture.name='roof-tiles';
  scene.add(architecture,glow.mesh(unlit));
 }
 export function buildSet(map,dist,low=false){
  const group=new T.Group(),p=themes[map],animate=[];
+ const still=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
  if(map>=5)movingArena(group,map,dist,p,animate,batch,unlit,low);
  else{
   skyline(group,map,p,animate);
@@ -275,5 +277,6 @@ export function buildSet(map,dist,low=false){
   roof(group,map,p,true,dist,animate);
  }
  vehicleDamage65({group,map,animate,low,batch,unlit});
- return {group,update(t,state){for(const f of animate)f(t,state)},dispose(){group.traverse(part=>part.geometry?.dispose())}};
+ weather({group,dist,map,animate,low,batch,unlit});
+ return {group,update(t,state){for(const f of animate)f(still?.matches?0:t,state)},dispose(){group.traverse(part=>part.geometry?.dispose())}};
 }

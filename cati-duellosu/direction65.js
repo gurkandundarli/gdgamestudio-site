@@ -55,13 +55,14 @@ export function vehicleSpeed(map){
 }
 // A short overload sheds supersampling before shadows. Require sustained
 // headroom to restore detail, avoiding changes during exports or seeking.
-export function governor(){
+export function governor(fps=60){
+ const over=fps<=30?.044:.028,headroom=fps<=30?.035:.019;
  let state=0,debt=0,good=0;
  return {
   sample(dt){
    if(!(dt>0&&dt<.15))return state;
-   debt=dt>.037?debt+1:Math.max(0,debt-2);
-   good=dt<.034?good+1:Math.max(0,good-6);
+   debt=dt>over?debt+1:Math.max(0,debt-2);
+   good=dt<headroom?good+1:Math.max(0,good-6);
    if(debt>=12&&state<3){state++;debt=good=0}
    else if(good>=105&&state>0){state--;debt=good=0}
    return state;

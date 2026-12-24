@@ -17,7 +17,7 @@ export function kit(raw) {
  const item=(k,num)=>Number.isInteger(raw?.[k])&&raw[k]>=0&&raw[k]<num?raw[k]:0;
  const custom=arenaCustom(raw);
  const tag=inscription(raw?.tag);
- return {...custom,...(item('bike',5)?{bike:raw.bike}:{}),...(item('look',4096)?{look:raw.look}:{}),...(tag?{tag}:{}),...(gearCode(raw?.gear)?{gear:raw.gear}:{}),map:item('map',arenas.length),weapon:item('weapon',5),skin:item('skin',12),paint:item('paint',4),...(item('role',4)?{role:raw.role}:{}),...(item('night',2)?{night:1}:{})};
+ return {...custom,...(ridesBike(raw?.map)&&item('chase',2)?{chase:1}:{}),...(item('luggage',4)?{luggage:raw.luggage}:{}),...(item('bike',5)?{bike:raw.bike}:{}),...(item('look',4096)?{look:raw.look}:{}),...(tag?{tag}:{}),...(gearCode(raw?.gear)?{gear:raw.gear}:{}),map:item('map',arenas.length),weapon:item('weapon',5),skin:item('skin',12),paint:item('paint',4),...(item('role',4)?{role:raw.role}:{}),...(item('night',2)?{night:1}:{})};
 }
 export function hitResult(weapon,round,cover,head,body,gear=0){
  const gun=tuneGun(weapons[weapon]||weapons[0],gear);

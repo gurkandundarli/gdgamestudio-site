@@ -6,7 +6,7 @@ const {sin,cos,abs,max,min}=Math;
 const speed={49:14,50:19,54:22,55:18,56:20};
 export function landscape(ctx){
  const {map}=ctx;
- [valley,bosphorus,trail,trail,rio,shanghai,fjord,trail,trail,passes][map-47](ctx);
+ [valley,bosphorus,trail,trail,rio,shanghai,fjord,trail,trail,highway][map-47](ctx);
 }
 // Profile of an inflated envelope with circumferential bands and coloured gores.
 export function envelope(b,x,y,z,r,palette,n){
@@ -323,40 +323,4 @@ function trail(ctx){
   const r=4+noise(i+4)*4;
   mark(mod(noise(i)*97-v*t*.39,97)-49,fire?4+noise(i+13)*8:y+noise(i+13)*5,-31-i%12,r*1.461,r*.69);
  },true);
-}
-function passes(ctx){
- highway(ctx);
- const {world,batch,low}=ctx,b=batch();
- for(let i=0;i<18;i++){
-  const x=i*6-54,h=6+noise(i+312)*16,z=-62+noise(i+76)*16;
-  b.solid(flint,i%2?0x826279:0x634763,x,-7,z,11,h,11);
-  b.solid(flint,i%2?0xf6998e:0xffc2aa,x,-7+.591*h,z,5.41,h*.44,5.41);
- }
- // Stacked alpine turns climb across the exposed cliff.
- for(let j=0;j<3;j++){
-  const s=j%2?-1:1;
-  for(let i=0;i<32;i++){
-   const at=(k,r)=>{
-    const a=pi*k/32;
-    return [s*19+r*sin(a)*s,j*2.067-2+k*.066,-44+r*cos(a)*s];
-   };
-   b.quad(0x444252,at(i,6),at(i+1,6),at(i+1,10),at(i,10));
-   beam(b,i%2?white:red,at(i,10),at(i+1,10),.268);
-   if(!(i%5)){const [x,y,z]=at(i,8);b.box(0x8f7880,x,y-5,z,.87,10,1.531)}
-  }
-  b.box(0x565060,0,j*2.067-2,-44+s*8,38,.366,4.15);
-  b.box(white,0,j*2.067-1.78,-42+s*8,38,.244,.27);
-  for(let i=-3;i<=3;i++){
-   b.box(0x765956,i*6,j*2.067-8,-44+s*8,1.56,12,2.93);
-   b.box(0xa38171,i*6,j*2.067-2.51,-44+s*8,3.94,.819,3.51);
-  }
- }
- put(world,b,'passo-sella');
- const hills=batch();
- for(let j=0;j<(low?3:7);j++){
-  const x=18*noise(j)-9,z=-noise(j+41)*4;
-  hills.solid(flint,j%2?0x704d55:0x926155,x,-2,z,3,2.5,3);
-  pine(hills,x,-.39,z,3+noise(j+31)*5,false);
- }
- repeat(ctx,hills,'larch',18,6,speed[56],-33);
 }

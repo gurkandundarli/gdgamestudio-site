@@ -1,3 +1,4 @@
+import {grooming,finery} from './tailor85.js';
 import {headgear} from './trim75.js';
 import {blend,sculpt} from './sculpt65.js';
 // Public kit indices stay stable across enemy teams, replays and portraits.
@@ -39,6 +40,7 @@ export function portrait(style,head,look,tools){
  const strand=sculpt(patch);
  const cheek=blend(skin,0x991f32,.24),shadow=blend(skin,0x401323,.47);
  const browTone=blend(hair,0x231221,style===11||hair===0x8d8ba8?.73:.38);
+ const cheekWidth=[1,.98,.95,.988,.974,1.039,.98,.942,1.076,1.027,.97,.957][style];
  const jaw=[.158,.147,.121,.135,.132,.165,.114,.117,.172,.128,.144,.115][style];
  const beard=[0,5,8,10].includes(style);
  const size=[.88,.93,.96,.98,1,.87,1,.96,.89,1.06,.95,1][style];
@@ -56,14 +58,20 @@ export function portrait(style,head,look,tools){
    [.094,.204,-.192,.195],[.142,.198,-.184,.184],[.194,.178,-.147,.153],
    [.231,.12,-.106,.126],[.252,.045,-.03,.061],[.257,.001,.014,.015]
  ];
+ // Preserve the orbital spacing while varying the zygoma and muzzle.
+ for(const row of sections){
+   const y=row[0];
+   row[1]*=1+(cheekWidth-1)*exp(-((y+.034)**2)/.011);
+   if(beard)row[2]-=.005*exp(-((y+.154)**2)/.005);
+ }
  const gaussian=x=>exp(-x*x);
  function surface(x,row){
    const [y,w,z,back]=row;
    const r=abs(x),lift=sqrt(Math.max(0,1-(r/w)**2));
-   const nose=(female?.046:.054)*gaussian((y+.056)/.024)*gaussian(r/(female?.028:.034))
+   const nose=[.061,.055,.047,.058,.041,.065,.043,.052,.067,.046,.049,.044][style]*gaussian((y+.056)/.024)*gaussian(r/(female?.028:.034))
      +.024*gaussian((y+.013)/.045)*gaussian(r/.019);
-   const socket=.008*gaussian((r-.081)/.052)*gaussian((y-.012)/.036);
-   const cheekbone=.019*gaussian((r-.107)/.054)*gaussian((y+.047)/.04);
+   const socket=.011*gaussian((r-.081)/.052)*gaussian((y-.012)/.036);
+   const cheekbone=(female?.018:.024)*gaussian((r-.107)/.054)*gaussian((y+.047)/.04);
    const chin=.013*gaussian(r/.046)*gaussian((y+.174)/.034);
    const ridge=.012*gaussian((r-.079)/.063)*gaussian((y-.056)/.023);
    const pout=.006*gaussian(r/.052)*gaussian((y+.114)/.028);
@@ -87,11 +95,16 @@ export function portrait(style,head,look,tools){
      const lid=gaussian((abs(x)-.087)/.063);
      const bridge=gaussian(x/.031);
      const warm=blend(skin,0xffb296,.48);
-     const light=blend(skin,0xffedde,.41);
+     const light=blend(skin,0xffedde,.53);
+     const hollow=gaussian((abs(x)-.146)/.036)*gaussian((y+.108)/.032);
+     const freckle=.053*sin(i*12.81+j*9.21)*sin(j*4.32+i);
+     color=blend(color,shadow,.54*hollow+.091*gaussian((y+.12)/.078)+freckle);
      color=blend(color,warm,.36*lid*gaussian((y+.037)/.032)+.29*bridge);
      color=blend(color,shadow,.47*lid*gaussian((y-.031)/.037)+.32*temple+.42*gaussian((y-.134)/.039));
-     color=blend(color,light,.54*bridge*gaussian((y+.052)/.011)+.28*flush*gaussian((y+.032)/.021)+.29*bridge*gaussian((y+.16)/.02));
+     color=blend(color,light,.54*bridge*gaussian((y+.052)/.011)+.54*flush*gaussian((y+.032)/.021)+.29*bridge*gaussian((y+.16)/.02));
    }
+   // Match the roots beneath the parted hair over the temples.
+   if(y>.141&&abs(x)>.091)color=blend(hair,lock,.19);
    return [x,y,depth,color];
  },false,true);
  for(const s of sides){
@@ -188,12 +201,13 @@ export function portrait(style,head,look,tools){
    patch(pupil,24,7,(u,v,i,j)=>{
      const a=u*pi*2,r=[.0001,.015,.017,.018,.022,.026,.027,.03][j]*size*1.12;
      const x=r*sin(a),y=Math.max(-.024*size,Math.min(.025*size*narrow,r*cos(a)));
-     const glow=blend(iris,0xffefa4,.38);
-     const color=j<2?0x0a1022:j>5?0x231934:blend(0x221c41,glow,(.68-.37*cos(a))*(.9+.1*sin(11*a))*(j===2?.47:1));
+     const glow=blend(iris,0xffefa4,.22);
+     const color=j<2?0x090b18:j>5?0x231934:blend(0x21102c,glow,(.81-.5*cos(a))*(.91+.19*sin(11*a))*(j===2?.46:1));
      return [x,y,-.008+7*r*r,color];
    },false,true);
    ball(pupil,0xffffff,.009,.012,-.008,.0076,.0076,.003);
    ball(pupil,0xfff8dd,-.01,-.012,-.007,.0032,.0032,.002);
+   ball(pupil,0xffffff,.016,.006,-.008,.0026,.0026,.0014);
    pupils.push({pupil,s,eye});
    const brow=joint(brows,'brow',s*.089,.066,-.193);
    patch(brow,12,2,(u,v)=>{
@@ -201,6 +215,15 @@ export function portrait(style,head,look,tools){
      const y=(v-.5)*(female?.021:.029)*(1-.72*u**3)+(.026-.013*arch)*sin(u*2.93)-.013+(arch-.73)*x;
      return [x*s,y,.42*x+2.6*x*x-.01*sin(pi*v),v<.8?browTone:blend(browTone,skin,.27)];
    },s<0);
+   for(let i=0;i<9;i++){
+     const x=-.064+.013*i,gloss=blend(browTone,lock,.33);
+     const y=(.026-.013*arch)*sin(i*.31)-.013+(arch-.73)*x;
+     const z=.42*x+2.6*x*x-.011;
+     strand(brow,browTone,gloss,[
+       [s*x,y-.011,z,.0035],[s*(x+.003),y+.008,z-.002,.006],
+       [s*(x+.016),y+.014,z+.003,.003],[s*(x+.024),y+.015,z+.006,.0004]
+     ],.57,4,5);
+   }
    eyebrows.push({brow,s});
  }
  const frame=joint(head,'goggles',0,.017,0);
@@ -237,6 +260,7 @@ export function portrait(style,head,look,tools){
  }
  // Crown silhouettes, layered bangs, buns and tied locks.
  const sweep=(x,y,z,w,h,d,a,c)=>ball(head,c,x,y,z,w,h,d,0,0,a);
+ const wrap=joint(head,'neck wrap');
  if(mask===2||(!mask&&style===1)){
    shell(head,ink,[[-.253,.088,.102,-.1],[-.183,.17,.17,-.075],[-.128,.208,.214,-.043],[-.067,.212,.206,-.032]],12);
    plate(head,edge,[[-.096,-.119],[0,-.056],[.096,-.119],[.067,-.212],[0,-.239],[-.067,-.212]],-.29,.075,.22);
@@ -248,7 +272,7 @@ export function portrait(style,head,look,tools){
    }
  }else if(mask===3||(!mask&&(style===2||style===4))){
    const clothTone=mask?pad:style===4?ink:cloth;
-   patch(head,32,10,(u,v,i,j)=>{
+   patch(wrap,32,10,(u,v,i,j)=>{
      const a=u*2*pi,k=cos(a),r=.21+.022*sin(pi*v)+.009*cos(a*3+v*11);
      return [sin(a)*r,-.251+.18*v-.025*sin(pi*v)*k+.012*cos(a*3)*v,-.036-k*r,
        j===3?trim:blend(clothTone,edge,.34+.27*sin(v*13-a*2))];
@@ -283,8 +307,16 @@ export function portrait(style,head,look,tools){
  if(cut===2||(!cut&&[0,6,8,10,11].includes(style))){
    // Sweep the temple into the nape and keep a solid base under the
    // moving locks, including the silhouette at three-quarter angles.
-   for(const s of sides)for(let i=0;i<4;i++){
+   for(const s of sides)for(let i=0;i<6;i++){
      const y=.045+.031*i;
+     if(i>=4){
+       const x=.187-.026*(i-4);
+       strand(head,hair,i===4?lock:blend(lock,streak,.36),[
+         [s*(x-.064),y+.062,-.127,.025],[s*(x+.064),y+.032,-.032,.048],
+         [s*(x+.021),y-.019,.116,.041],[s*.061,y-.08,.212,.002]
+       ],.71,9,7);
+       continue;
+     }
      strand(head,i%2?hair:blend(hair,lock,.41),lock,[
        [.168*s,y+.045,-.107,.016],[.238*s,y+.008,-.046,.033],
        [.211*s,y-.042,.114,.036],[.091*s,y-.102,.213,.002]
@@ -336,5 +368,6 @@ export function portrait(style,head,look,tools){
    }
  }
  headgear(style,head,hood,look,tools,skinZ);
- return {hood,eyes,brows,pupils,frame,gleam,lens,mouth,teeth,eyebrows};
+ finery(style,head,hood,look,tools);
+ return {hood,eyes,brows,pupils,frame,gleam,lens,mouth,teeth,eyebrows,wrap,...grooming(style,head,look,tools,skinZ)};
 }

@@ -643,7 +643,9 @@ export function vehicleDamage65(ctx){
    const o=put(frame,foam,'floodwater',unlit);
    steps.push((t,g)=>{
     const hit=broken(g,far),u=lost(g,far),sign=hit===1?-1:1;
-    listing.rotation.x=(far?1:-1)*(.346*u+(hit?.048:.0));
+    const swell=map===14?.94*(1-u):0;
+    listing.rotation.x=(far?1:-1)*(.346*u+(hit?.048:.0)+swell*.044*sin(t*1.27));
+    listing.rotation.y=.006*swell*cos(2.65*t);
     listing.rotation.z=-sign*(.067*u+(hit?.008:.0));
     listing.position.y=-(hit?.084:0)-depth*.72*u;
     o.visible=!!hit||u>.06;

@@ -1,3 +1,4 @@
+import {roadClock} from './race85.js';
 import {floodlights} from './night.js';
 import {t} from './i18n.js';
 import {arenas} from './rules.js';
@@ -31,7 +32,8 @@ export function replayFrame(state,progress,angle=0){
  // Align older reduced-motion matches with the guided replay timeline.
  const elapsed=state.cine?p*duration/1000:(p-.46)*duration/1000;
  const offset=elapsed-(state.age||0);
- return {...state,phase:'end',victory:0,zoom:0,shake:0,injured:hit.mine?0:flinch,stun:hit.mine?flinch:0,recoil:0,eRecoil:0,
+ const world=(state.worldTime??state.t)+offset,road=roadClock(state,world);
+ return {...state,...(state.roadTime!=null?{roadTime:road.time,rideSpeed:road.speed}:{}),phase:'end',victory:0,zoom:0,shake:0,injured:hit.mine?0:flinch,stun:hit.mine?flinch:0,recoil:0,eRecoil:0,
   t:state.t+offset,worldTime:(state.worldTime??state.t)+offset,
   cine:{...hit,p,angle},pFall:hit.mine===false?fall:0,eFall:hit.mine===false?0:fall};
 }
@@ -192,9 +194,9 @@ export function createReplay(){
  function setFormat(vertical){
   portrait=vertical;
   arena.setPortrait?.(vertical);
-  const src=arena.canvas,scale=Math.min(1,1280/Math.max(src.width,src.height));
-  canvas.width=portrait?720:Math.max(2,2*Math.round(src.width*scale/2));
-  canvas.height=portrait?1280:Math.max(2,2*Math.round(src.height*scale/2));
+  const src=arena.canvas,scale=Math.min(1,(arena.cinematic?1920:1280)/Math.max(src.width,src.height));
+  canvas.width=portrait?(arena.cinematic?1080:720):Math.max(2,2*Math.round(src.width*scale/2));
+  canvas.height=portrait?(arena.cinematic?1920:1280):Math.max(2,2*Math.round(src.height*scale/2));
   ctx=canvas.getContext('2d',{alpha:false});
  }
  portraitBtn.onclick=()=>{

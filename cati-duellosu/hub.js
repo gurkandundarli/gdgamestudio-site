@@ -329,6 +329,7 @@ export function createHub({beep,enter,workshop}){
   }
  }
  return {loadout,earn,open,
+  configureLuggage(luggage){db.kit=kit({...db.kit,luggage});save()},
   configureBike(bike){db.kit=kit({...db.kit,bike});save()},
   configureGear(gear){db.kit=kit({...db.kit,gear});save()},
   chooseArena(map,night){db.kit=kit({...db.kit,map,night});save()},

@@ -1,0 +1,163 @@
+import * as T from './three.module.js';
+import {sides,pi,ink,rubber,steel,silver,white,red,blue,cyan,tube,rot,front,along,put,beam,alloy,paint,screen} from './landscape65.js';
+const {cos,sin}=Math;
+const graphite=0x252e39,titanium=0x8e9ca8,bronze=0xc89351,carbon=0x12171f;
+const bolt=new T.CylinderGeometry(1,1,1,6);
+const lacquer=new T.MeshPhysicalMaterial({vertexColors:true,metalness:.53,roughness:.245,clearcoat:.78,clearcoatRoughness:.19,flatShading:true});
+function bend(b,color,points,r,low){
+ const curve=new T.CatmullRomCurve3(points.map(a=>new T.Vector3(...a)));
+ const tube=new T.TubeGeometry(curve,(points.length-1)*(low?2:4),r,low?6:9);
+ b.solid(tube,color,0,0,0,1,1,1);
+ tube.dispose();
+}
+// Rings perpendicular to the cylinder bore, with chamfered corners. The
+// stepped cover sits proud of the casting and overlaps the cooling stack.
+function cover(b,c,x,y,d,profile){
+ let last;
+ for(const [z,w,h] of profile){
+  const ring=[[-1,.51],[-.74,1],[.62,1],[1,.49],[1,-.45],[.67,-1],[-.71,-1],[-1,-.61]]
+   .map(([a,q])=>[x+w*a,y+h*q+.029*a,z*d]);
+  if(d>0)ring.reverse();
+  for(let i=0;i<8;i++){
+   const k=(i+1)%8;
+   if(last)b.quad(c,last[i],last[k],ring[k],ring[i]);
+  }
+  last=ring;
+ }
+ for(let i=1;i<7;i++)b.tri(c,last[0],last[i],last[i+1]);
+}
+export function boxer85({batch,low,hull,unlit},parent,model,colors){
+ const [primary,trim,base]=colors,gs=model===1;
+ const b=batch(),guard=batch(),body=batch(),face=batch(),lamp=batch(),night=batch(),shield=batch();
+ const w=gs?.597:.694;
+ // Narrow knee cut-outs, raised tank shoulders, two-level beak and radiator cheeks.
+ hull(body,[base,primary,primary,graphite,ink],gs?
+  [[-.42,1.861,.29,.05],[.14,1.98,.49,.267],[.64,2.013,w,.343],[1.29,2.12,.421,.202],[1.6,2.1,.26,.08]]:
+  [[-.42,1.866,.29,.04],[.03,1.937,.491,.268],[.46,2.036,w,.392],[.882,2.061,w,.381],[1.205,2.085,.55,.248],[1.58,2.11,.346,.094]]);
+ hull(body,[primary,primary,base,trim,ink],gs?
+  [[1.16,2.01,.371,.16],[1.68,1.953,.45,.108],[2.13,1.929,.351,.079],[2.37,1.995,.18,.023]]:
+  [[1.062,1.969,.39,.164],[1.58,1.963,.53,.147],[2.03,1.887,.409,.117],[2.43,1.862,.371,.07],[2.58,1.916,.293,.019]]);
+ hull(face,[graphite,graphite,carbon,carbon,rubber],[[1.24,2.269,.341,.162],[1.752,2.256,gs?.416:.514,.236],[1.977,2.229,gs?.319:.445,.204]]);
+ b.solid(tube,graphite,.618,gs?2.361:2.44,0,.174,.038,.174);
+ b.solid(tube,titanium,.618,gs?2.38:2.46,0,.139,.025,.139);
+ b.box(ink,.638,gs?2.395:2.476,0,.101,.012,.066);
+ for(const d of sides){
+  const x=.28+.061*d,y=gs?1.076:1.123;
+  cover(b,graphite,x,y,d,[[.301,.281,.241],[.836,.336,.283]]);
+  for(let i=0;i<(gs?4:6);i++){
+   const z=.448+i*(gs?.079:.055);
+   cover(b,i%2?titanium:steel,x,y,d,[[z,.34,.268],[z+.021,.352,.275]]);
+  }
+  cover(b,gs?titanium:silver,x,y,d,[[.752,.369,.311],[.881,.386,.321],[.967,.339,.29]]);
+  cover(b,gs?graphite:ink,x,y,d,[[.957,.318,.272],[1.026,.289,.237],[1.045,.254,.19]]);
+  for(const k of sides){
+   b.box(titanium,x,y+.064*k,1.049*d,.449,.022,.022,.083);
+   for(const j of sides)b.solid(bolt,bronze,x+.251*j,y+.196*k+.018*j,.983*d,.031,.047,.031,front);
+  }
+  b.box(steel,x-.016,y,1.055*d,.254,.042,.022,.082);
+  // Exhaust changes colour near the flanges and merges below the sump.
+  bend(b,0x9a6a48,[[x+.291,y+.06,.656*d],[.74,1.113,.673*d],[.826,.917,.684*d],[.733,.659,.622*d],[.39,.571,.349*d],[-.34,.591,.279*d]],.073,low);
+  b.solid(tube,0x726083,x+.363,y+.057,.656*d,.097,.074,.097,along);
+  bend(guard,gs?titanium:silver,[[-.207,1.423,.621*d],[-.188,.891,.979*d],[.008,.733,1.029*d],[.687,.733,1.012*d],[.9,1.128,.931*d],[.734,1.487,.765*d],[.361,1.579,.697*d],[-.207,1.423,.621*d]],gs?.032:.042,low);
+  if(!gs){
+   bend(guard,silver,[[.185,1.478,.702*d],[.54,1.952,.773*d],[1.067,2.009,.686*d],[1.283,1.751,.497*d],[.857,1.188,.864*d]],.036,low);
+   guard.solid(tube,graphite,1.235,1.745,.622*d,.134,.19,.134,along);
+   guard.solid(tube,silver,1.325,1.745,.622*d,.124,.051,.124,along);
+   night.solid(tube,0xffe6a8,1.36,1.745,.622*d,.101,.037,.101,along);
+  }
+  guard.box(graphite,.247,.725,1.028*d,.329,.09,.102);
+  // Fin slots under the side scoops and folded tank graphics.
+  face.box(carbon,1.019,1.746,.491*d,.453,.492,.127,-.26);
+  for(let i=0;i<(low?5:9);i++)b.box(steel,.881+i*.029,1.625+i*(low?.063:.036),.562*d,.344,.016,.023,-.14);
+  const panel=(c,z,...pts)=>{
+   const p=pts.map(([u,v])=>[u,v,z*d]);if(d<0)p.reverse();
+   for(let j=1;j<p.length-1;j++)body.tri(c,p[0],p[j],p[j+1]);
+  };
+  panel(primary,w+.004,[.234,1.964],[.864,1.821],[1.232,2.212],[.881,2.289],[.44,2.213]);
+  panel(base,w+.009,[.284,2.054],[.849,1.937],[1.149,2.235],[.612,2.227]);
+  panel(trim,w+.015,[.352,2.014],[.87,1.89],[1.21,2.226],[1.142,2.231],[.844,1.96]);
+  // Stencilled GS lettering, slanted with the tank seam.
+  for(const [u,path] of [[.503,[[1,1],[0,1],[0,0],[1,0],[1,.44],[.53,.44]]],[.671,[[1,1],[0,1],[0,.54],[1,.54],[1,0],[0,0]]]]){
+   const p=path.map(([a,q])=>[d>0?u+a*.102+q*.045:1.346-u-a*.102-q*.045,2.077+q*.122,(w+.022)*d]);
+   for(let i=1;i<p.length;i++)beam(body,gs?trim:0x13366a,p[i-1],p[i],.024);
+  }
+  b.solid(tube,carbon,.968,2.168,(w+.021)*d,.104,.026,.104,front);
+  b.solid(tube,white,.968,2.168,(w+.039)*d,.076,.012,.076,front);
+  for(const k of sides)body.box(blue,.968+.032*k,2.168+.032*k,(w+.049)*d,.062,.062,.008);
+  if(gs){
+   // Single compact projector and the four swept daytime blades.
+   for(const k of sides){
+    beam(lamp,0xdffaff,[2.038,2.23+.041*k,.059*d],[2.003,2.232+.173*k,.312*d],.049);
+    beam(lamp,cyan,[2.012,2.23+.167*k,.311*d],[1.967,2.23+.153*k,.401*d],.033);
+   }
+   if(d>0){
+    b.solid(tube,steel,1.99,2.23,0,.139,.127,.139,along);
+    lamp.solid(tube,white,2.064,2.23,0,.098,.035,.098,along);
+    night.solid(tube,0xdafcff,2.087,2.23,0,.124,.034,.124,along);
+   }
+  }else{
+   const r=d<0?.211:.166;
+   for(const [dx,rad,color] of [[1.966,r+.026,carbon],[2.021,r,titanium],[2.04,r-.025,graphite],[2.054,r-.05,0x507093]])b.solid(tube,color,dx,2.248,d*.209,rad,.039,rad,along);
+   lamp.solid(tube,d<0?0xe1faff:0xffebb4,2.079,2.248,d*.209,r*.58,.029,r*.58,along);
+   lamp.box(white,2.106,2.212,.209*d,.016,.027,r*1.45);
+   lamp.box(cyan,2.035,2.047,.217*d,.049,.038,.362);
+   night.solid(tube,white,2.111,2.248,.209*d,r*.817,.009,r*.817,along);
+  }
+  const top=gs?2.938:3.17,tip=gs?1.446:1.366;
+  const poly=[[1.764,2.41,.277*d],[1.648,2.728,.436*d],[tip+.04,top-.073,.431*d],[tip,top,.314*d]];
+  for(let i=1;i<poly.length;i++){
+   const a=poly[i-1],q=poly[i];
+   const verts=[a,q,[q[0]+.118,q[1],0],[a[0]+.118,a[1],0]];
+   shield.quad(0x99d3ea,...verts);
+   beam(b,i===3?silver:steel,a,q,.021);
+  }
+  beam(b,silver,poly[3],[tip+.118,top,0],.017);
+  for(const k of [0,1])b.solid(bolt,titanium,...poly[k],.039,.042,.039,along);
+ }
+ b.box(titanium,.148,.629,0,1.141,.162,.771,-.044);
+ for(let j=0;j<6;j++)b.box(ink,.689,.639,.104*(j-2.5),.104,.094,.052,.22);
+ // High brushed can with a heat shield and twin recessed outlets.
+ bend(b,bronze,[[-.232,.584,.207],[-.641,.596,.384],[-1.044,.746,.468],[-1.247,.891,.489]],.09,low);
+ const pipe=rot(0,0,1.231);
+ b.solid(tube,graphite,-1.797,1.118,.465,.206,1.447,.171,pipe);
+ b.solid(tube,titanium,-1.802,1.121,.465,.211,1.179,.178,pipe);
+ for(const dx of [-.55,-.353,.397,.58])b.solid(tube,Math.abs(dx)>.48?silver:ink,-1.8+dx,1.12-.353*dx,.465,.224,.058,.194,pipe);
+ guard.box(silver,-1.76,1.141,.643,.91,.126,.033,-.34);
+ for(const k of sides){
+  b.solid(tube,steel,-2.484+.031*k,1.373+.081*k,.465,.092,.106,.092,pipe);
+  b.solid(tube,carbon,-2.523+.031*k,1.389+.081*k,.465,.069,.111,.069,pipe);
+ }
+ put(parent,b,'boxer-engine',alloy);
+ put(parent,guard,'tubular-guards',alloy);
+ put(parent,body,gs?'gs-1300-tank':'adventure-1250-tank',low?paint:lacquer).castShadow=true;
+ put(parent,face,'radiator',paint);
+ put(parent,shield,'windshield',screen);
+ put(parent,lamp,'daylight-signature',unlit);
+ return put(parent,night,'high-beam',unlit);
+}
+
+export function cargo85({batch},body){
+ const side=batch(),top=batch();
+ function hardCase(b,x,y,z,w,h,d){
+  b.box(graphite,x,y,z,w,h,d);
+  b.box(titanium,x,y-.013,z,w+.012,h-.154,d+.017);
+  b.box(silver,x,y+h/2+.018,z,w+.037,.067,d+.038);
+  b.box(graphite,x,y+h/2+.061,z,w*.76,.045,d*.69);
+  for(const j of sides){
+   const v=z+j*d*.5;
+   for(const k of sides)b.box(ink,x+k*(w*.5-.039),y,v,.102,h+.027,.059);
+   b.box(ink,x,y+.12,v,.144,.167,.065);
+   b.box(silver,x,y+.109,v,.073,.09,.072);
+   for(const k of sides)b.box(steel,x+k*w*.281,y-.053,v,.043,h*.42,.053);
+   b.box(red,x-w*.5-.016,y+.088,z+d*.291*j,.032,.083,d*.324);
+  }
+ }
+ for(const k of sides){
+  beam(side,steel,[-1.781,1.754,k*.43],[-2.451,1.624,k*.844],.094);
+  hardCase(side,-2.32,1.534,k*.86,.817,.6,.417);
+  beam(top,steel,[-1.907,1.891,k*.317],[-2.798,2.006,k*.364],.079);
+ }
+ hardCase(top,-2.635,2.271,0,.684,.543,1.051);
+ const a=put(body,side,'panniers',alloy),b=put(body,top,'top-case',alloy);
+ return n=>{a.visible=!!(n&1);b.visible=!!(n&2)};
+}

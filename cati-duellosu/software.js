@@ -95,14 +95,16 @@ export class SoftwareRenderer {
     if(!littleEndian)return;
     if(this.edgeSource?.length!==pixels.length)this.edgeSource=new Uint32Array(pixels.length);
     const src=this.edgeSource;src.set(pixels);
+    // Perceived brightness includes red paint, copper and deep blue textiles.
+    const light=c=>((c&255)*3+((c>>>8)&255)*6+((c>>>16)&255))*.1;
     for(let i=w+1,n=w*(h-1)-1;i<n;i++){
       const c=src[i];if(!c)continue;
-      const y=(c>>8)&255;
+      const y=light(c);
       const l=src[i-1],r=src[i+1],t=src[i-w],b=src[i+w];
-      const dx=Math.abs(y-((l>>8)&255))>39?l:Math.abs(y-((r>>8)&255))>39?r:c;
+      const dx=Math.abs(y-light(l))>39?l:Math.abs(y-light(r))>39?r:c;
       if(dx===c||!dx)continue;
-      const dy=Math.abs(y-((t>>8)&255))>39?t:Math.abs(y-((b>>8)&255))>39?b:c;
-      if(dy===c||!dy||Math.abs(((dx>>8)&255)-((dy>>8)&255))>42)continue;
+      const dy=Math.abs(y-light(t))>39?t:Math.abs(y-light(b))>39?b:c;
+      if(dy===c||!dy||Math.abs(light(dx)-light(dy))>42)continue;
       const rb=(((c&0xff00ff)*6+(dx&0xff00ff)+(dy&0xff00ff))>>>3)&0xff00ff;
       const g=(((c&0xff00)*6+(dx&0xff00)+(dy&0xff00))>>>3)&0xff00;
       pixels[i]=(c&0xff000000)|rb|g;

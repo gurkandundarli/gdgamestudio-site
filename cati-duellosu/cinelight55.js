@@ -82,7 +82,8 @@ const mirrorFragment=`
     area=.365+.10*pores+.11*sin(p.x*.9+p.y*1.3+clock*6.)+.19*film;
     rgb*=vec3(.79,.84,.91);
    }
-   gl_FragColor=vec4(rgb,(.056+.44*smoothstep(.35,.76,area))*(.7+edge*.44+neon*.24));
+   float roadFade=1.-step(.5,motorway)*smoothstep(8.,14.,abs(at.x));
+   gl_FragColor=vec4(rgb,roadFade*(.056+.44*smoothstep(.35,.76,area))*(.7+edge*.44+neon*.24));
   #endif
   #include <colorspace_fragment>
  }`;
@@ -105,12 +106,11 @@ function reflections55(renderer,scene){
  let ocean,original,world,last=-1;
  function load(group,map){
   last=-1;world=group.getObjectByName('moving-background');
-  ocean=world?.getObjectByName(map===20?'breaking-waves':map>=36?'sea65':'sea55');
-  if([7,12,14].includes(map))world?.traverse(obj=>{
-   if(!obj.isMesh||ocean||!obj.material.isMeshBasicMaterial)return;
-   const a=obj.geometry.attributes.position;
-   if(a.count>0&&Math.abs(a.getX(0))>85&&Math.abs(a.getY(0)+(map===12?7.746:1.65))<.001)ocean=obj;
-  });
+  // Swell geometry changes height every frame, so identify the surface by
+  // the authored mesh name even when a replay begins mid-wave.
+  const name=map===7||map===14?'swell':map===12?'offshore-water':
+   map===20?'breaking-waves':map>=36?'sea65':'sea55';
+  ocean=world?.getObjectByName(name);
   original=ocean?.material;
   params.motorway.value=motoMap(map)?1:0;
   for(const [i,d] of decks.entries()){
@@ -178,7 +178,13 @@ const processFragment=`
   vec2 offset=pitch*normalize(vec2(-grad.y,grad.x))*.64;
   vec4 pair=.5*(texture2D(frame,st-offset)+texture2D(frame,st+offset));
   float range=abs(luma(a+b+d+e)-4.*luma(c));
-  return mix(c,pair,.19+.62*smoothstep(.03,.43,range));
+  float factor=.19+.62*smoothstep(.03,.43,range);
+  if(ultra>.5&&range>.125){
+   // Use a longer tangent only on continuous edges, preserving tiny highlights.
+   vec4 wide=.5*(texture2D(frame,st-2.*offset)+texture2D(frame,st+2.*offset));
+   pair=mix(pair,wide,.32*(1.-smoothstep(.05,.19,abs(luma(wide-pair)))));
+  }
+  return mix(c,pair,factor);
  }
  // Paired view-space depth differences suppress self-shadow on tilted roofs.
  float cavity(vec2 st,vec2 off,float z){
@@ -226,7 +232,14 @@ const processFragment=`
    if(ultra>.5){
     occ=.63*occ+.37*(cavity(st,(u+v)*.41,z)+cavity(st,(v-u)*.41,z));
    }
-   color.rgb*=1.-vec3(.115,.103,.093)*occ;
+   color.rgb*=1.-vec3(.123,.11,.098)*occ;
+   if(density>0.){
+    vec3 world=(camWorld*vec4(pos,1.)).xyz;
+    vec2 plane=world.xz-sunDir.xz*(world.y/max(.22,sunDir.y));
+    float stripe=dot(plane,vec2(.157,.087))-.28*clock;
+    float shade=smoothstep(.47,1.27,sin(stripe)+.38*sin(.42*plane.y+.17*clock));
+    color.rgb*=1.-shade*vec3(.115,.094,.071)*smoothstep(2.,14.,-pos.z);
+   }
   }
   if(focus>0.){
    // Circle of confusion, in pixels. Keep the actor's extended limbs sharp.
@@ -265,6 +278,17 @@ const processFragment=`
    fog=clamp(fog*(.72+.72*sun),0.,.31);
    color.rgb=mix(color.rgb,lamp*(1.+sun*.51),fog);
    color.a=mix(color.a,1.,fog);
+  }
+  if(ultra>.5&&density>0.){
+   // An eight point aperture halo on isolated highlights, with no HUD sampling.
+   vec3 soft=vec3(0.);
+   vec2 stepRay=vec2(1.,0.);
+   for(int i=0;i<8;i++){
+    stepRay=mat2(.7071,.7071,-.7071,.7071)*stepRay;
+    vec4 sampleLight=texture2D(frame,st+stepRay*pitch*(2.8+float(i)*.57));
+    soft+=max(sampleLight.rgb-vec3(.71),vec3(0.))*sampleLight.a;
+   }
+   color.rgb+=soft*.062*color.a;
   }
   color.rgb+=vec3(.81,.95,1.)*bead*.39;
   color.a=mix(color.a,1.,bead*.39);

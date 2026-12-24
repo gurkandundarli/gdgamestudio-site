@@ -105,6 +105,20 @@ export function lightRig(scene,sun,sky,rim,fallback){
   fill.position.set((g.zoom>.5?g.ex:g.px)+2.2,2.4,g.zoom>.5?-23.3:1.4);
   fill.color.setHex(current===21||current===41?0xff6527:night?0xfc4b9f:theme.rim);
   fill.intensity=light?0:night||current===21||current===41?9+2*pulse:2;
+  if(!light&&quality>=2){
+   // Let the ground and actors cross the same moving cloud bank.
+   const shadow=night?0:.5+.5*sin(t*.28+.13*current);
+   sun.intensity*=1-.115*shadow;
+   sky.intensity+=.05*shadow;
+   const reveal=g.showIntro||g.victory||Number.isFinite(g.garage75);
+   if(reveal){
+    const far=g.showIntro?(g.intro||0)>.5:!!g.pFall;
+    fill.position.set((far?g.ex:g.px)+1.16,2.19,far?-20.34:-1.66);
+    fill.color.setHex(night?0xa5dfff:0xffe5ca);
+    fill.intensity=night?5.4:3.08;
+    rim.intensity+=.43;
+   }
+  }
   if(g.tunnel){
    const k=g.tunnel;
    sun.intensity*=1-.82*k;sky.intensity*=1-.49*k;rim.intensity+=k*.16;
@@ -124,6 +138,11 @@ export function lightRig(scene,sun,sky,rim,fallback){
    const kick=Math.max(g.eRecoil||0,g.recoil||0);
    if(kick>0)(enemy?foe:me)?.muzzle?.getWorldPosition(flash.position);
    flash.intensity=(night?16:21)*kick**2.35;
+   if(g.cine&&g.cine.p<.041){
+    const fromThem=g.cine.mine===false;
+    (fromThem?foe:me)?.muzzle?.getWorldPosition(flash.position);
+    flash.intensity=24*(1-g.cine.p/.041)**2;
+   }
   }
  }
  return {load,step};

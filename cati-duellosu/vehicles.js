@@ -303,13 +303,30 @@ function launch(group,b,accent,far,batch,animate,unlit){
  });
  animate.push(t=>{foam.position.set(.226*Math.sin(7*t),-1.478+.066*Math.cos(t*8.5),.099*Math.sin(9*t));foam.scale.z=1+.025*Math.sin(8.78*t)});
 }
-function sea(world,batch,animate,unlit){
+function sea(world,batch,animate,unlit,low,navy=false){
  const b=batch();
- for(let j=0;j<20;j++){
-  const z=8-j*5;
-  stripe(b,[0x16bfd2,0x15afc8,0x109fc0,0x168bb2][Math.floor(j/5)],0,-1.65,z,185,5.01);
+ const m=low?34:60,n=low?29:51;
+ const palette=navy?[0x0f395a,0x0f5473,0x307797,0x598294]:[0x146993,0x1286ab,0x119fbc,0x32bfc8];
+ // Concentrate the wave grid in the space visible between the boats.
+ const at=(j,k)=>{
+  const u=2*j/m-1,v=2*k/n-1;
+  return [u*(24+68.5*u*u),-1.65,-11-v*(34+(v<0?7:31)*v*v)];
+ };
+ for(let j=0;j<m;j++)for(let k=0;k<n;k++){
+  const a=at(j,k),c=at(j+1,k+1);
+  b.tri(palette[(j+5*k)%3],a,at(j+1,k),c);
+  b.tri(palette[1+(7*j+k)%3],a,c,at(j,k+1));
  }
- world.add(b.mesh(unlit));
+ const water=b.mesh(unlit);water.name='swell';world.add(water);
+ const p=water.geometry.attributes.position,level=navy?.33:.195;
+ p.setUsage(T.DynamicDrawUsage);
+ animate.push(t=>{
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),z=p.getZ(i);
+   p.setY(i,-1.65+level*(Math.sin(x*.73+z*.34+t*3.71)+.42*Math.cos(x*.22-z*1.34+t*2.87)));
+  }
+  p.needsUpdate=true;
+ });
  const surf=batch();
  for(let i=0;i<142;i++){
   const z=-Math.abs(Math.sin(i*13.261))*38;
@@ -783,7 +800,7 @@ function rig(group,b,accent,far,batch,animate,unlit){
 function offshore(world,batch,animate,unlit){
  const water=batch(),ship=batch();
  stripe(water,0x104d62,0,-7.746,-35,194,139);
- world.add(water.mesh(unlit));
+ const surface=water.mesh(unlit);surface.name='offshore-water';world.add(surface);
  for(let j=0;j<3;j++){
   const foam=batch();
   for(let i=0;i<78;i++){
@@ -825,7 +842,7 @@ export function movingArena(group,map,dist,p,animate,batch,unlit,low=false){
  }
  if(map===5){railBridge(land,world,batch,animate,dist);railTunnel(world,batch,animate,unlit)}
  if(map===6)airspace(world,batch,animate,unlit);
- if(map===7)sea(world,batch,animate,unlit);
+ if(map===7)sea(world,batch,animate,unlit,low);
  if(map===8){highway(land,world,batch,animate,dist);flyover(world,batch,animate,unlit)}
  if(map===9)alpine(world,batch,animate,unlit);
  if(map===10)highrise(world,batch,animate,unlit);
@@ -838,7 +855,7 @@ export function movingArena(group,map,dist,p,animate,batch,unlit,low=false){
  }
  if(map===14){
   const ocean=new T.Group();ocean.position.y=-1.3;world.add(ocean);
-  sea(ocean,batch,animate,unlit);
+  sea(ocean,batch,animate,unlit,low,true);
  }
  if(map===15)freefall(world,batch,animate,unlit,reduced);
  if(map===16)festival(world,batch,animate,unlit);
@@ -1066,7 +1083,7 @@ function festival(world,batch,animate,unlit){
   envelope(b,[0xcb4331,0x37a9ae,0xea922a,0xb64479][j%4],white);
   b.box(0x663f32,0,-1.44,0,1.83,1.38,1.74);
   for(const s of signs)b.box(ink,.674*s,-.41,0,.087,.98,.094);
-  const orb=b.mesh(unlit);orb.scale.setScalar(.57+j%3*.22);world.add(orb);
+  const orb=b.mesh(unlit);orb.name='festival-flight';orb.scale.setScalar(.57+j%3*.22);world.add(orb);
   animate.push(t=>{orb.position.set(13*j-32+3*Math.sin(t*.17+j),-9+11*Math.cos(t*.29+6.98*j),-41-j%2*22)});
  }
 }

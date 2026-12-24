@@ -1,0 +1,32 @@
+/* Controls share a single touch row even at 360px, retaining room for the bike. */
+.garage75{grid-template-rows:auto minmax(0,1fr) auto auto auto}
+.setup85{display:flex;gap:12px;padding:10px 2% 1px;background:#081626}
+.setup85 label{display:flex;flex:1 1 0;min-width:0;align-items:center;gap:10px;background:#132b41;border:1px solid #33516b;border-radius:10px;padding:0 12px}
+.setup85 label:first-child{flex-grow:1.15;border-color:#90844e}
+.setup85 span{font:700 15px/1 var(--head);color:#a0c3df;letter-spacing:.04em;text-transform:uppercase}
+.xp .setup85 select{color-scheme:dark;min-width:0;flex:1;color:#f6fbff;background:#132b41;font:750 20px/1 var(--head);border:0;padding:0;height:44px;cursor:pointer;outline-offset:1px}
+.xp .setup85 label:first-child select{color:#ffdd82}
+.track75.onboard85 .name75{transform-origin:left top;transform:scale(.77)}
+#rideReadout,#rideView{position:absolute;z-index:3;font:800 clamp(14px,2.2vmin,21px)/1.1 var(--head);left:max(2.1vw,env(safe-area-inset-left));top:23%;background:#06172cda;color:#aff8ea;border-radius:7px;padding:6px 10px;pointer-events:none}
+#rideReadout.boost{color:#ffdb72}
+#rideView{top:auto;bottom:27%;pointer-events:auto;border:1px solid #78f6e6b0;min-height:40px}
+@media(max-width:702px){
+ .setup85{gap:6px;padding:6px 8px 0}
+ .setup85 label{display:grid;grid-template-columns:100%;gap:0;padding:6px 4px 2px}
+ .setup85 span{font-size:12px;padding-left:4px}
+ .xp .setup85 select{height:27px;font-size:clamp(14px,4vw,17px)}
+ .bikes75{padding:8px}
+ .rideCanvas75~.name75 strong{font-size:21px}
+ #rideView{bottom:28%;font-size:15px}
+}
+@media(max-height:590px) and (orientation:landscape){
+ .garage75{grid-template-columns:minmax(0,1fr) minmax(160px,25%);grid-template-rows:auto minmax(0,1fr) auto auto}
+ .setup85{grid-row:3;grid-column:1/-1;padding:2px 8px;gap:6px}
+ .setup85 label{display:flex;gap:5px;padding:0 4px}
+ .setup85 span{font-size:11px}.xp .setup85 select{height:29px;font-size:15px}
+ .bikes75{grid-row:2;grid-column:2}
+ .garage75 .tourActions65{grid-row:4}
+ #rideReadout{top:36%}#rideView{bottom:34%;min-height:30px}
+ .rideCanvas75~.name75{top:3%;transform-origin:left top;transform:scale(.7)}
+}
+@media(max-height:390px) and (orientation:landscape){.xp:has(.garage75) header{height:40px}.garage75 .route75 button{padding:5px 11px}.garage75 .tourActions65{padding:3px 9px}}
