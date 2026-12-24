@@ -1,5 +1,6 @@
 import {t} from './i18n.js';
-import {arenas,skyline,arenaCap} from './rules.js';
+import {openGarage75,bikes75} from './garage75.js';
+import {arenas,skyline,arenaCap,ridesBike,openLane} from './rules.js';
 import {mapCode,readMap} from './mapcode.js';
 import {deviceVideo,storeVideo} from './video.js';
 import {openMission} from './mission.js';
@@ -54,21 +55,31 @@ const extras=[t('Virajlarda sürücünün hareketini takip et.','Follow your dri
  t('Dönme dolapların kabinleri karşılaştığında ateş et.','Shoot when the two Ferris wheel cabins meet.'),
  t('Neonlar arasında yükselen cam asansörden nişan al.','Aim from a glass elevator above the neon skyline.'),
  t('Kanyonda yan yana giden posta arabalarından düello yap.','Duel from side-by-side stagecoaches in the canyon.'),
- t('İki GS, tek geçit. Islak virajlarda rakibin yatışını takip et.','Two GS bikes, one mountain pass. Follow your rival through the wet bends.')];
+ t('Artçı koltuğundan ateş et. Virajda rakibin yatışını takip et.','Fire from the pillion seat. Follow your rival through the bend.'),
+ t('Gün doğarken yükselen balonlardan vadiye bak.','Rise with the balloons as the valley catches the morning sun.'),
+ t('Yatlar Boğaz’ı geçerken dalgaların ritmini izle.','Read the wake as two yachts cross the Bosphorus.'),
+ t('Dağ yollarında sisin arasından rakibini takip et.','Track the other off-roader through the highland mist.'),
+ t('Çığdan kaçan kar motosikletlerinden düello yap.','Outrun an avalanche on snowmobiles.'),
+ t('Teleferikler körfezin üstünde kesişirken nişan al.','Take aim as cable cars cross above the bay.'),
+ t('Neon ışıklarının altında cam köprüleri parçala.','Shatter glass on the neon skyline.'),
+ t('Kuzey ışıkları altında iki sürat teknesinden nişan al.','Duel from speedboats under the northern lights.'),
+ t('Toz fırtınasında yarış kamyonlarını takip et.','Track the rally trucks through the dust storm.'),
+ t('Alevler vadiden yükselirken konvoyu koru.','Defend your convoy as flames race across the valley.'),
+ t('Dağ geçidinde artçı koltuğundan nişan al.','Ride pillion through the switchbacks and take aim.')];
 const read=(key,def)=>{try{return JSON.parse(localStorage.getItem('sr.'+key))??def}catch{return def}};
 const write=(key,data)=>{try{localStorage.setItem('sr.'+key,JSON.stringify(data));return true}catch{return false}};
 const rank=n=>Math.min(3,Math.floor(n/2));
 const reward=i=>50+10*i;
-const art=n=>'style="--scene:url('+(n===46?'toros65.avif':skyline(n))+')"';
+const art=n=>'style="--scene:url('+(n===46?'toros75.avif':skyline(n))+')"';
 const icon=id=>'<svg aria-hidden="true"><use href="#ico-'+id+'"/></svg>';
 const btn=(action,label,css='',extra='')=>'<button type="button" data-x="'+action+'" class="'+css+'" '+extra+'>'+label+'</button>';
 const zoomIcon='<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
 const active=b=>' aria-pressed="'+!!b+'"';
 const basic=()=>Array.from({length:15},(_,i)=>arenaCap(i));
-export function createExpedition({hub,beep,workshop,classic}){
+export function createExpedition({hub,beep,workshop,classic,acquire}){
  const ui=document.createElement('dialog');
  ui.className='xp';ui.setAttribute('aria-label',t('Operasyonlar','Operations'));
- ui.innerHTML='<header><h2>'+t('OPERASYONLAR','OPERATIONS')+' <sup>V65</sup></h2>'+
+ ui.innerHTML='<header><h2>'+t('OPERASYONLAR','OPERATIONS')+' <sup>V75</sup></h2>'+
   btn('workshop',icon('gear')+t('Atölye','Workshop'),'xp-chip')+btn('video',zoomIcon,'xp-chip','aria-label="'+t('Grafik ayarları','Graphics settings')+'"')+
   btn('exit',icon('close'),'xp-chip','aria-label="'+t('Kapat')+'"')+'</header><nav>'+
   tabs.map(([key,label])=>btn(key,label)).join('')+'</nav><div class="xp-main"></div>';
@@ -81,10 +92,17 @@ export function createExpedition({hub,beep,workshop,classic}){
  const close=()=>{clear();ui.close()};
  ui.oncancel=e=>{e.preventDefault();close()};
  function open(tab='missions',code){
+  const preserveLight=ui.open&&["tour","garage"].includes(page);
+  if(!preserveLight&&["tour","garage"].includes(tab))atNight=hub.loadout().night||0;
   page=tab;clear();
   for(const b of ui.querySelectorAll('nav button,button[data-x="video"]'))b.setAttribute('aria-pressed',b.dataset.x===page);
   if(!ui.open)ui.showModal();
   body.replaceChildren();body.scrollTop=0;
+  if(tab==='garage'){
+   if(Number.isInteger(code)&&ridesBike(code))choice=code;
+   if(!ridesBike(choice))choice=46;
+   cleanup=openGarage75(body,hub,acquire,choice,atNight);return;
+  }
   if(tab==='tour'){
    if(Number.isInteger(code)&&arenas[code])choice=code;
    return tour();
@@ -95,21 +113,21 @@ export function createExpedition({hub,beep,workshop,classic}){
   if(tab==='editor'){
    if(code){design=readMap(code);notice=design?t('Harita yüklendi.','Map loaded.'):t('Geçersiz harita kodu.','Invalid map code.')}
    const kit=hub.loadout();
-   design??={map:kit.map===15?0:kit.map,night:kit.night||0,layout:basic(),boxes:3,mounts:0};
+   design??={map:openLane(kit.map)?0:kit.map,night:kit.night||0,layout:basic(),boxes:3,mounts:0};
    return editor();
   }
   dashboard();
  }
  function tour(){
   // Keep action controls visible while browsing, including on small phones.
-  const current=[46,36,37,38,39,40,41,42,43,44,45];
-  const rest=Array.from({length:36},(_,i)=>35-i);
+  const current=[56,47,48,49,50,51,52,53,54,55];
+  const rest=Array.from({length:47},(_,i)=>46-i);
   const cards=items=>items.map(i=>btn('pick-'+i,'<b>'+t(arenas[i])+'</b>','xp-map',art(i)+active(choice===i))).join('');
-  body.innerHTML='<div class="tour65"><div class="spot65"><div><small></small><h3></h3><p></p></div></div>'+
-   '<div class="tourList65"><h4>'+t('Yeni arenalar','New arenas')+'　<span>11</span></h4><div class="xp-arenas">'+cards(current)+'</div>'+
-   '<h4>'+t('Klasikler','Classics')+'　<span>36</span></h4><div class="xp-arenas">'+cards(rest)+'</div></div>'+
+  body.innerHTML='<div class="tour65"><div class="spot65"><div><small></small><h3></h3><p></p></div>'+btn('garage',t('Motosiklet seç','Choose a bike'),'openBay75')+'</div>'+
+   '<div class="tourList65"><h4>'+t('Yeni arenalar','New arenas')+'　<span>10</span></h4><div class="xp-arenas">'+cards(current)+'</div>'+
+   '<h4>'+t('Klasikler','Classics')+'　<span>47</span></h4><div class="xp-arenas">'+cards(rest)+'</div></div>'+
    '<div class="tourActions65">'+btn('night65','','xp-cta')+btn('train',t('Bota karşı','Vs bot'),'xp-cta')+btn('friend',t('Arkadaşınla oyna','Play with a friend'),'xp-cta gold')+'</div></div>';
-  atNight=hub.loadout().night||0;route();
+  route();
  }
  let atNight=0;
  function dashboard(){
@@ -123,7 +141,7 @@ export function createExpedition({hub,beep,workshop,classic}){
    '<div class="xp-pilot"></div>'+btn('wind','','xp-wind','title="'+t('Önizlemede rüzgârın yönünü çevir','Reverse wind in preview')+'"')+'</div>'+
    '<div class="xp-grid xp-modes">'+Object.entries(missions).map(([mode,[map,title,desc]],i)=>btn('go-'+mode,
     '<small>'+icon(i<2?'target':'pair')+(i<2?'1 VS 1':t('2 KİŞİ · TAKIM','2P · CO-OP'))+'</small><strong>'+title+'</strong><span>'+desc+'</span>','xp-mission','style="--scene:url(op-'+mode+'.webp);--tint:'+['#fc91bf','#ffdc8f','#76ffe3','#ffb465','#a1faff','#ffdb96'][i]+';"')).join('')+'</div>'+
-    '<h3>'+t('Düello arenaları','Duel arenas')+' · V65</h3><div class="xp-fleet55"><div class="xp-arenas">'+[46,36,37,38,39,40,41,42,43,44,45,26,27,28,29,30,31,32,33,34,35,18,19,20,21,22,23,24,25,13,14,15,16,17].map(i=>btn('pick-'+i,t(arenas[i]),'xp-map',art(i)+active(choice===i))).join('')+'</div><div class="xp-route"></div></div>';
+    '<h3>'+t('Düello arenaları','Duel arenas')+' · V75</h3><div class="xp-fleet55"><div class="xp-arenas">'+[46,56,47,48,49,50,51,52,53,54,55,36,37,38,39,40,41,42,43,44,45,26,27,28,29,30,31,32,33,34,35,18,19,20,21,22,23,24,25,13,14,15,16,17].map(i=>btn('pick-'+i,t(arenas[i]),'xp-map',art(i)+active(choice===i))).join('')+'</div><div class="xp-route"></div></div>';
   route();windLabel();
   cleanup=preview(q('.xp-pilot'),pilot,{hero:true,wind:()=>windDir*8});
  }
@@ -135,10 +153,11 @@ export function createExpedition({hub,beep,workshop,classic}){
  function route(){
   for(const e of body.querySelectorAll('.xp-map'))e.setAttribute('aria-pressed',e.dataset.x==='pick-'+choice);
   if(page==='tour'){
-   q('.spot65').style.setProperty('--scene','url('+(choice===46?'toros65.avif':skyline(choice))+')');
-   q('.spot65 small').textContent=(choice>=36?'V65  /  REBORN':'SCOPE RIVALS')+'   ·   '+String(choice+1).padStart(2,'0')+' / 47';
+   q('.spot65').style.setProperty('--scene','url('+(choice===46?'toros75.avif':skyline(choice))+')');
+   q('.spot65 small').textContent=(choice>=46?'V75  /  CINEMATIC':'SCOPE RIVALS')+'   ·   '+String(choice+1).padStart(2,'0')+' / '+arenas.length;
    q('.spot65 h3').textContent=t(arenas[choice]);
-   q('.spot65 p').textContent=extras[choice-13]||t('Nişan al, ateş et ve siper değiştir.','Aim, shoot and move between cover.');
+   q('.openBay75').hidden=!ridesBike(choice);
+   q('.spot65 p').textContent=ridesBike(choice)?bikes75[hub.loadout().bike||0].slice(0,2).join(' '):extras[choice-13]||t('Nişan al, ateş et ve siper değiştir.','Aim, shoot and move between cover.');
    const toggle=q('[data-x=night65]');
    toggle.textContent=atNight?t('☾ Gece','☾ Night'):t('☀ Gündüz','☀ Day');
    toggle.setAttribute('aria-pressed',!!atNight);
@@ -181,17 +200,17 @@ export function createExpedition({hub,beep,workshop,classic}){
  function settings(){
   const v=deviceVideo();
   const group=(label,items,type,selected)=>'<h3>'+label+'</h3><div class="xp-flex">'+items.map(([value,title])=>btn(type+'-'+value,title,'xp-cta',active(value===selected))).join('')+'</div>';
-  body.innerHTML='<div class="xp-brief"><small>'+t('3D DÜELLO','3D DUEL')+'</small><h3>'+t('Grafik ayarları','Graphics settings')+'</h3><p>'+t('Ayarlar bir sonraki düelloda geçerli olur. Akıcılık için düşük kaliteyi, daha net gölge ve ayrıntı için yüksek kaliteyi seç.','Changes take effect in the next duel. Choose Low for performance or High for sharper shadows and detail.')+'</p></div>'+
-  group(t('Kalite','Quality'),[[0,t('Düşük','Low')],[1,t('Standart','Standard')],[2,t('Yüksek','High')],[3,'Ultra']],'quality',v.quality)+
-  group(t('Kare hızı sınırı','Frame rate limit'),[30,60,120].map(k=>[k,k+' FPS']),'fps',v.fps)+
+  body.innerHTML='<div class="xp-brief"><small>'+t('3D DÜELLO','3D DUEL')+'</small><h3>'+t('Grafik ayarları','Graphics settings')+'</h3><p>'+t('Ayarlar bir sonraki düelloda geçerli olur. Akıcılık için Performans, en net gölgeler ve yansımalar için Ultra seç.','Changes take effect in the next duel. Select Performance for a smoother game or Ultra for the sharpest shadows and reflections.')+'</p></div>'+
+  group(t('Kalite','Quality'),[[0,t('Performans','Performance')],[1,t('Dengeli','Balanced')],[2,t('Yüksek','High')],[3,'Ultra']],'quality',v.quality)+
+  group(t('Kare hızı sınırı','Frame rate limit'),[30,60,90,120].map(k=>[k,k+' FPS']),'fps',v.fps)+
   group(t('FPS sayacı','Frame counter'),[[0,t('Kapalı','Off')],[1,t('Açık','On')]],'show',+v.show)+
   group(t('Maç açılışı','Duel intro'),[[0,t('Kapalı','Off')],[1,t('Açık','On')]],'intro',+v.intro)+
-  '<p class="xp-help">'+t('120 FPS için cihaz, ekran ve tarayıcı desteği gerekir.','120 FPS requires a compatible device, display and browser.')+'</p>';
+  '<p class="xp-help">'+t('90 ve 120 FPS için cihaz, ekran ve tarayıcı desteği gerekir.','90 and 120 FPS require a compatible device, display and browser.')+'</p>';
  }
  function status(note){const el=q('.xp-notice');if(el)el.textContent=note}
  function editor(){
   const {map,night,layout,boxes,mounts}=design,code=mapCode(design),saved=maps(),y=body.scrollTop;
-  const opts=arenas.map((a,i)=>i===15?'':'<option value="'+i+'" '+(i===map?'selected':'')+'>'+t(a)+'</option>').join('');
+  const opts=arenas.map((a,i)=>openLane(i)?'':'<option value="'+i+'" '+(i===map?'selected':'')+'>'+t(a)+'</option>').join('');
   const grid=layout.map((z,i)=>btn('cell-'+i,[2,1,0].map(k=>'<i class="'+(k>=arenaCap(i)?'void':k>=z?'empty':'')+'"></i>').join(''),'xp-tile','aria-label="'+t('Sütun','Column')+' '+(i+1)+' · '+z+'"')).join('');
   const crate=(bit)=>btn('box-'+bit,(bit===1?t('Sol','Left'):t('Sağ','Right'))+' · '+(!(boxes&bit)?t('Yok','Off'):mounts&bit?t('İçte','Inner'):t('Dışta','Outer')),'xp-cta',active(boxes&bit));
   const dots=[1,2].map(b=>boxes&b?'<b style="left:'+(50+(b===1?-1:1)*(mounts&b?10:30))+'%">✦</b>':'').join('');
@@ -216,13 +235,16 @@ export function createExpedition({hub,beep,workshop,classic}){
   if(tabs.some(([id])=>id===a)||a==='video')return open(a);
   if(type==='go')return play(arg);
   if(type==='chapter')return play(story[i][0],i);
+  if(a==='garage')return open('garage');
+  if(type==='ride'){choice=i;return open('garage')}
+  if(a==='night75'){atNight=1-atNight;return open('garage')}
   if(a==='night65'){atNight=1-atNight;return route()}
-  if(type==='pick'){choice=i;return route()}
+  if(type==='pick'){choice=i;if(ridesBike(i))return open('garage');return route()}
   if(['quality','fps','show','intro'].includes(type)){
    storeVideo({...deviceVideo(),[type]:type==='show'||type==='intro'?!!i:i});return settings();
   }
   if(['test','host','train','friend'].includes(a)){
-   const data=page==='editor'?{...design,layout:[...design.layout]}:{map:choice,night:page==='tour'?atNight:hub.loadout().night||0};
+   const data=page==='editor'?{...design,layout:[...design.layout]}:{map:choice,night:page==='tour'||page==='garage'?atNight:hub.loadout().night||0};
    close();return classic(data,a==='host'||a==='friend');
   }
   if(page!=='editor')return;

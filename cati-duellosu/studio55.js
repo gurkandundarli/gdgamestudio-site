@@ -16,7 +16,7 @@ export const lines=[
  t('Bulutların üstünde görüşürüz.','See you above the clouds.'),t('İzini çoktan buldum.','I already picked up your trail.')];
 const colors=['#ffbc62','#dd8afe','#59dae8','#bded82','#bdeaff','#f8bc6d','#fe8f63','#b2a1ff','#74e9d9','#ff96c9','#ebc185','#9ad6ff'];
 const gestures=[0,9,8,5,4,6,3,7,2,8,5,1];
-export const salute55=(skin,map)=>map===13||map===26||map===46?3:map===6||map===24?4:gestures[skin]??0;
+export const salute55=(skin,map)=>map===13||map===26||map===46||map===56?3:map===6||map===24?4:gestures[skin]??0;
 const poseNames=[t('Selam','Salute'),t('Gözlük selamı','Shades up'),t('Omza al','Shoulder arms'),t('Yumruk','Fist pump'),t('Zafer işareti','Victory sign'),t('Zirve','Number one'),t('Eli kalbinde','Hand on heart'),t('Saygı','Bow'),t('Öpücük','Air kiss'),t('Alkışları al','Take the applause')];
 const choices=[
  [t('Saç','Hair'),t('Geri taralı','Swept'),t('At kuyruğu','Ponytail'),t('Çift topuz','Twin buns')],
@@ -30,14 +30,14 @@ export function changeLook(code,index,value){
  if(!Number.isInteger(index)||index<0||index>5||!Number.isInteger(value)||value<0||value>3)return code;
  return ((code&4095)&~(3<<(index*2)))|(value<<(index*2));
 }
-export function studioState(){return {custom:false,close:false,angle:2.81,pose:-1,scroll:0}}
+export function studioState(){return {custom:false,close:false,angle:2.81,pose:-1,scroll:0,variant:0}}
 const btn=(action,text,cls='',checked)=>'<button type="button" data-action="'+action+'" class="'+cls+'"'+(checked===undefined?'':' aria-pressed="'+checked+'"')+'>'+text+'</button>';
 export function studioEdit(action,k,v){
  v.engrave=false;
  if(action==='roster'||action==='custom'){v.custom=action==='custom';v.scroll=0}
  else if(action==='lens'){v.close=!v.close}
- else if(action==='pose'){v.pose=v.pose<0?gestures[k.skin]:(v.pose+1)%10;v.close=false;v.angle=3.36}
- else if(action==='signature65'){v.pose=-1;v.angle=2.91;v.custom=false;v.close=false}
+ else if(action==='pose'){v.variant=v.pose<0?0:(v.variant+1)%3;v.pose=v.pose<0?gestures[k.skin]:(v.pose+1)%10;v.close=false;v.angle=3.36}
+ else if(action==='signature65'){v.variant=(v.variant+1)%3;v.pose=-1;v.angle=2.91;v.custom=false;v.close=false}
  else if(action==='stand'){v.pose=-1;v.angle=2.81}
  else if(action==='clear'){delete k.look;delete k.tag}
  else if(action==='engrave'){v.close=true;v.engrave=true;v.angle=3.77;v.pose=-1}
@@ -61,7 +61,7 @@ export function studio({k,v,db,price,owned,draw,wallet,root,prices}){
   '<div id="model55"></div>'+(v.engrave?'<output class="plate55">'+(tag||faces[i])+'</output>':'')+'<div class="id55"><small>'+String(i+1).padStart(2,'0')+'　/　'+traits[i]+'</small><strong>'+faces[i]+'</strong></div>'+
   btn('lens',v.close?t('Tam boy','Full body'):t('Yakından','Close up'),'lens55')+
   '<aside><p>“'+lines[i]+'”</p><div>'+btn('pose','▷　'+(pose>=0?poseNames[pose]+'　›':t('Zafer hareketi','Victory pose')))+
-  (pose>=0?btn('stand',t('Geri dön','Idle')):btn('signature65',t('Giriş hareketi','Intro move')))+'</div></aside></div>'+
+  (pose>=0?btn('stand',t('Geri dön','Idle')):btn('signature65',t('Giriş hareketi','Intro move')+'　'+(v.variant+1)+'/3'))+'</div></aside></div>'+
   '<div class="options55"><nav>'+btn('roster',t('Karakterler','Characters'),'',!v.custom)+btn('custom',t('Özelleştir','Customize'),'',v.custom)+btn('tab-paint',t('Kaplamalar','Finishes'))+'</nav>'+
   '<div class="scroll55 '+(v.custom?'edits55':'grid55')+'">'+(v.custom?config:cards)+'</div>'+
   '<footer>'+wallet()+(owned?btn('equip',t('KAYDET VE KUŞAN','SAVE & EQUIP'),'hb gold'):afford?btn('buy',t('SATIN AL','BUY')+'　★ '+price,'hb gold'):
@@ -70,7 +70,7 @@ export function studio({k,v,db,price,owned,draw,wallet,root,prices}){
  if(input)input.oninput=()=>{k.tag=inscription(input.value)};
  root.querySelector('.scroll55').scrollTop=v.scroll;
  return preview(root.querySelector('#model55'),{...k,name:tag||faces[i]},{
-  studio:true,engrave:v.engrave,angle:v.angle,onTurn:y=>v.angle=y,closeup:v.close,celebration:pose,
+  studio:true,variant:v.variant,engrave:v.engrave,angle:v.angle,onTurn:y=>v.angle=y,closeup:v.close,celebration:pose,
   victory:pose>=0?time=>Math.min(1,Math.max(.01,time/1.72)):0,
   reload:v.engrave?0:undefined,intro:pose<0&&!v.custom?time=>Math.min(1,time/1.45):0
  });

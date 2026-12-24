@@ -1,6 +1,7 @@
+import {motoMap,garage,mountFighter,showroom} from './moto75.js';
 import {contactField} from './contact65.js';
 import {establishingShot,mountainPass,crashShot,vehicleSpeed,governor} from './direction65.js';
-import {cover65} from './cover65.js';
+import {cover65,edgeScar75} from './cover65.js';
 import {cineLight,waterLevel} from './cinelight55.js';
 import {weaveActor} from './surface55.js';
 import {lightRig,rainOn,finishSurface} from './atmosphere.js';
@@ -15,6 +16,8 @@ const V=T.Vector3, mix=T.MathUtils.lerp, pi=Math.PI, clamp=T.MathUtils.clamp;
 export const DIST=22, STEP=.47, PITCH=.6, WALL=1.20;
 const dark=0x253e5d,steel=0x97adbe,amber=0xffac0c;
 const coverPaint={
+ ice:{fill:0x98cde4,frame:0x647c9f,trim:0xdbfeff,edge:0xffffff,sides:[0xe8feff,0x709ebe,0xafffff,0xcbf0fb],depth:.104,scatter:1.18,bounce:.17},
+ sandbag:{fill:0xb09b65,frame:0x6a4e36,trim:0xf5cf91,edge:0xf9d893,sides:[0x93754d,0xe2bf86,0x875f42,0xd5b48b],depth:.119,scatter:.66,bounce:.085},
  wood:{fill:0xc2783d,frame:0x603721,trim:0xe9ac60,edge:0xffd393,sides:[0x9e5327,0xe3a167,0x803f1f,0xe4ae77],depth:.128,scatter:1.03,bounce:.31},
  glass:{fill:0x6fc9e4,frame:0x2f7199,trim:0xdbfeff,edge:0xffffff,sides:[0xb7efff,0x4696bc,0x96ffff,0xebfeff],depth:.041,scatter:1.33,bounce:.23},
  metal:{fill:0x536681,frame:0x1f3049,trim:0xffb229,edge:0xe5f4fa,sides:[0x6c7893,0x435269,0xa8bacc,0xb6d3f1],depth:.081,scatter:.77,bounce:.43}
@@ -67,6 +70,18 @@ function finishingShot(scene,fallback){
  band(0xffe18c,-.315,.49,.007,.0001,glint);
  band(0xffffe0,-.184,.226,.013,.001,glint);
  const slug=skin.mesh();if(!fallback)finishSurface(slug,'brass');spin.add(slug,glint.mesh(unlit));
+ // Three phase-offset wisps rotate in the bullet's own frame of reference.
+ const plume=batch();
+ for(let j=0;j<3;j++){
+  let last;
+  for(let i=0;i<=16;i++){
+   const k=i/16,a=j*pi*2/3+4.9*k,r=.027+.048*k;
+   const v=new V(r*Math.cos(a),r*Math.sin(a),-.041-.53*k);
+   if(last)plume.beam(j===1?0x9cdbff:0xffd28a,last,v,.0014*(1-.8*k));
+   last=v;
+  }
+ }
+ const wake=plume.mesh(unlit);wake.name='ballistic-wake';projectile.add(wake);
  const stars=batch();
  for(let k=0;k<24;k++){
   const a=pi*k/12,r=.12+.18*(.5+.5*Math.cos(k*37)),dx=Math.cos(a),dy=Math.sin(a),dz=.36*Math.sin(k*2.7);
@@ -92,9 +107,9 @@ function finishingShot(scene,fallback){
   if(!stage.visible)return false;
   const reverse=shot.mine===false,heading=reverse?-1:1;
   const p=clamp(shot.p,0,1),u=Math.min(1,p/.46),post=clamp((p-.46)/.54,0,1);
-  const k=u+.22*u*(1-u),portrait=camera.aspect<1;
+  const k=u+u*(1-u)*(.17+.37*u),portrait=camera.aspect<1;
   const tx=(reverse?g.px:g.ex)||0,tz=reverse?0:-DIST;
-  const fx=(reverse?g.ex:g.px)||0, c=(reverse?g.pc:g.ec)||0;
+  const fx=(reverse?g.ex:g.px)||0, c=motoMap(g.map)?0:(reverse?g.pc:g.ec)||0;
   const height=.885-.68*c+.034*c*c,headshot=shot.kind==='head';
   const blast=shot.kind==='blast';
   const mountBit=(reverse?tx:-tx)<0?1:2;
@@ -109,6 +124,9 @@ function finishingShot(scene,fallback){
   projectile.position.copy(point);
   projectile.quaternion.setFromUnitVectors(forward,direction);
   spin.rotation.z=38*u;
+  wake.rotation.z=-11*u;
+  wake.scale.setScalar((.92+.15*Math.sin(21*u))*smooth(u,0,.068)*(1-smooth(u,.73,.927)));
+  wake.visible=wake.scale.x>.004&&!shot.angle;
   const sign=tx>0?-1:1,angle=shot.angle||0;
   const aspectScale=portrait?Math.min(2.65,.98/camera.aspect):1;
   const kneel=1-.31*c,drop=shot.nonLethal?0:smooth(post,.092,.656);
@@ -287,7 +305,7 @@ function breakage(scene,reduced){
  const cells=[0,1,2].map(fractureCells),slabs={},chipsByMaterial={concrete:chips()};
  for(const [key,p] of Object.entries(coverPaint)){
   chipsByMaterial[key]=chips(p);
-  slabs[key]=[0,1,2].map(j=>panelCuts(key,j).map(cell=>shardShape(cell,p,j===2,j===0)));
+  slabs[key]=[0,1,2].map(j=>panelCuts(key==='ice'?'glass':key==='sandbag'?'wood':key,j).map(cell=>shardShape(cell,p,j===2,j===0)));
  }
  const cracks={concrete:[-1,1,0].map(dir=>{
   const b=batch(),ink=0x282e44;
@@ -352,7 +370,7 @@ function breakage(scene,reduced){
    if(!n.obj.visible||n.far!==b.far||n.panel!==b.panel)continue;
    if(n.j===b.j&&Math.abs(n.i-b.i)===1||n.i===b.i&&n.j===b.j-1){
     const index=n.i===b.i?2:n.i>b.i?0:1;
-    const mark=cracks[n.material][index];
+    const mark=edgeScar75(n,index)??cracks[n.material][index];
     if(!n.obj.children.some(m=>m.geometry===mark.geometry))n.obj.add(mark.clone());
    }
   }
@@ -374,8 +392,8 @@ function breakage(scene,reduced){
   }
   const rand=Math.random;
   const small=size<.25,blast=kind==='blast'||kind==='crate';
-  const mat=coverPaint[b.material];
-  s.bounce=small?.49:mat?.bounce??.32;
+  const mat=coverPaint[b.obj.userData.finish]||coverPaint[b.material];
+  s.bounce=mat===coverPaint.sandbag?.076:small?.49:mat?.bounce??.32;
   const speed=(mat?.scatter??1)*(above?(blast?.76:.39):1)*(small?1.7:1)*(blast?1.45:kind==='pierce'?1.17:1);
   const sign=b.far?-1:1;
   const side=kind==='crate'?Math.sign(b.x-Math.sign(b.x)*3.48)*1.35:0;
@@ -402,8 +420,9 @@ function breakage(scene,reduced){
    slab.obj.visible=false;crack(blocks,slab);
    if(!animate||reduced?.matches)continue;
    const cap=slab.j===(slab.panel%2===0?2:1),above=slab.j-b.j;
-   const shapes=slabs[slab.material][cap?2:slab.j],chip=chipsByMaterial[slab.material];
-   const swarm=slab.material==='glass'?24:kind==='blast'?13:9;
+   const finish=slab.obj.userData.finish,surface=slabs[finish]?finish:slab.material;
+   const shapes=slabs[surface][cap?2:slab.j],chip=chipsByMaterial[surface];
+   const swarm=surface==='glass'||surface==='ice'?24:surface==='sandbag'?19:kind==='blast'?13:9;
    for(const shape of shapes)fling(slab,shape,shape.cx,shape.cy,1,above,kind);
    for(let i=0;i<(above?3:swarm);i++){
     fling(slab,chip[i%(kind==='crate'?5:4)],Math.random()*.47-.235,Math.random()*.36-.18,.028+Math.random()*.057,above,kind);
@@ -521,7 +540,7 @@ function powerBoxes(scene,reduced){
  }
  function update(g,dt){
   for(const b of boxes){
-   if(g.map===15||(g.map===17&&g.collapse>=4)){
+   if(motoMap(g.map)||g.map===15||(g.map===17&&g.collapse>=4)){
     b.unit.visible=b.base.visible=b.sparks.visible=b.flash.visible=false;continue;
    }
    const absent=(b.far?g.enemyCrates:g.crates)&b.bit;
@@ -607,12 +626,12 @@ export function createArena(target){
   });
   cinema?.load(location.group,map);
   const old=blocks;
-  blocks=barricades(location.group,theme,map);
+  blocks=motoMap(map)?[]:barricades(location.group,theme,map);
   for(const b of blocks)finishSurface(b.obj,b.material);
   // An online reconnect may reapply the damage history before the first render.
-  old.forEach((b,i)=>{blocks[i].obj.visible=b.obj.visible});
+  if(blocks.length)old.forEach((b,i)=>{blocks[i].obj.visible=b.obj.visible});
   debris.tint(theme);
-  for(const b of old)if(!b.obj.visible)debris.crack(blocks,b);
+  if(!motoMap(map))for(const b of old)if(!b.obj.visible)debris.crack(blocks,b);
   meShadow=shade(location.group,theme);foeShadow=shade(location.group,theme);
   fakeShadow=shade(location.group,theme);fakeShadow.visible=false;
   scene.add(location.group);
@@ -693,8 +712,9 @@ export function createArena(target){
    }
   }
   const fly=!!g.showFly&&!g.cine&&!g.victory&&!reduced?.matches;
-  const bikeCrash=g.map===46&&!reduced?.matches&&g.cine?.p>.68&&!g.cine.nonLethal;
-  const bikeHero=g.map===46&&!reduced?.matches&&(fly||g.victory>.25);
+  const mounted=motoMap(g.map);
+  const bikeCrash=mounted&&!reduced?.matches&&g.cine?.p>.53&&!g.cine.nonLethal;
+  const bikeHero=mounted&&!reduced?.matches&&(fly||g.victory>0);
   if(g.showFly&&!fly)g={...g,showFly:false};
   const presentation=g.map>=36&&g.worldTime===0&&g.showIntro&&!g.cine&&!reduced?.matches;
   const windTime=presentation?t:g.worldTime??t;
@@ -712,11 +732,16 @@ export function createArena(target){
   foe.root.rotation.x=.13*flinch;foe.root.rotation.z=.055*flinch;
   const intro=!fly&&!!g.showIntro&&!g.cine&&!reduced?.matches;
   const progress=clamp(g.intro||0,0,1),second=progress>=.5;
-  me.root.visible=zoom<.43||!!g.cine||intro||!!g.victory;
+  me.root.visible=zoom<(mounted?.59:.43)||!!g.cine||intro||!!g.victory||(mounted&&(fly||garage(g)));
+  foe.root.visible=!(mounted&&garage(g));
   const wound=pf?0:clamp((g.injured||0)/.48,0,1);
   me.root.rotation.x=.113*Math.sin(pi*wound);
   me.root.rotation.z=-.062*Math.sin(pi*wound);
   const psign=(hit?.x??px)>px?-1:1, esign=(hit?.x??ex)>ex?1:-1;
+  if(mounted){
+   mountFighter(me,location.group.getObjectByName('first-seat'),false,pf);
+   mountFighter(foe,location.group.getObjectByName('second-seat'),true,ef);
+  }
   // Keep gameplay coordinates authoritative. Only the post-impact skeleton
   // travels beyond a platform, driven by replay time rather than frame count.
   const wind=costumeWind(currentMap,g.turn,windTime,reduced?.matches);
@@ -727,14 +752,15 @@ export function createArena(target){
    const over=lateral||air||currentMap>=26||[5,6,7,13,14,16,19,20,23,24,25].includes(currentMap)||
     (currentMap>=5&&(hit?.kind==='blast'||Math.abs(x)>edge-2.56));
    // Catch on the lip for a beat, then accelerate away from the deck.
-   const edgeHold=over&&!air&&![23,31].includes(currentMap);
+   const edgeHold=!mounted&&over&&!air&&![23,31].includes(currentMap);
    const launch=over?T.MathUtils.smoothstep(f,.068,edgeHold?.59:.75):0;
-   const tumble=over?clamp((f-(air?.14:.54))/(air?.86:.46),0,1):0;
+   const tumble=!mounted&&over?clamp((f-(air?.14:.54))/(air?.86:.46),0,1):0;
    const dir=far?-1:1;
-   if(f>0){
+   const dropStart=over&&f>0&&!mounted&&!air?actor.root.position.clone():null;
+   if(f>0&&!mounted){
     const sea=waterLevel(currentMap,windTime);
     const pace=vehicleSpeed(currentMap);
-    const drop=sea!=null?Math.min(10,-sea+1.02):[13,26,36].includes(currentMap)?3.06:currentMap===45?4.36:currentMap===46?3.67:currentMap===23?-.75:currentMap===31?.81:3.78;
+    const drop=sea!=null?Math.min(10,-sea+1.02):[13,26,36].includes(currentMap)?3.06:[47,51,52].includes(currentMap)?8.1:[49,54,55].includes(currentMap)?3.5:currentMap===50?1.45:currentMap===45?4.36:currentMap===23?-.75:currentMap===31?.81:3.78;
     actor.root.position.x+=lateral?Math.sign(x)*(3.19*launch+.88*tumble):dir*sign*(.29*T.MathUtils.smoothstep(f,.06,.624)+.62*launch);
     actor.root.position.z+=dir*(lateral?.72*launch:(air?1.2:[24,33].includes(currentMap)?3.5:2.51)*launch+.83*tumble);
     // Preserve the horizontal momentum at launch, then let drag pull
@@ -748,9 +774,15 @@ export function createArena(target){
    const region=f?(hit?.region||hit?.kind):far?g.eRegion:g.pRegion;
    const reloadAt=far?g.eLoad:g.pLoad;
    const victory=(far?pf:ef)?g.victory||0:0;
-   const crouch=(far?ec:pc)||0,bank=g.bank||0;
-   return {map:currentMap,blast,rain:rainOn(g),water:[20,29,34].includes(currentMap)?.35+.3*Math.sin(windTime*1.55):0,
+   const crouch=mounted?0:(far?ec:pc)||0,bank=g.bank||0;
+   return {map:currentMap,mounted,saddleYaw:-pi*.5-actor.root.rotation.y,blast,rain:rainOn(g),water:[20,29,34,48,53].includes(currentMap)?.35+.3*Math.sin(windTime*1.55):0,
     intro:intro&&far===second?progress*2-(far?1:0):0,
+    deckTravel:dropStart?.sub(actor.root.position).applyQuaternion(actor.root.quaternion.clone().invert()),
+    variant:((g.variant||0)+(far?1:0))%3, lowAmmo:g.ammo===1&&(far?g.eAim:g.pAim)>.5?1:0,
+    stop:reduced?.matches?0:(far?g.eStop:g.pStop)||0,
+    dodgeSmile:reduced?.matches?0:Math.sin(pi*((far?g.eSmile:g.pSmile)||0)),
+    lastLook:g.cine&&!g.cine.nonLethal&&g.cine.mine===far?T.MathUtils.smoothstep(g.cine.p,.23,.435)*(1-T.MathUtils.smoothstep(g.cine.p,.47,.58)):0,
+    snow:[4,9,27,40,50,53].includes(currentMap)?Math.min(1,.32+t*.04):0,cold:[4,9,27,40,50,53].includes(currentMap),
     hold:far?undefined:clamp(Number(g.hold)||0,0,1),
     gesture:reduced?.matches?0:clamp((far?g.eGesture:g.pGesture)||0,0,1),
     nearMiss:far||reduced?.matches||!g.whiz?0:g.whiz.d*Math.sin(pi*clamp((t-g.whiz.at)/.37,0,1)),
@@ -765,9 +797,9 @@ export function createArena(target){
     victory,celebration:clamp(g.celebration||0,0,9),wind:dir*wind,windTime,reduced:reduced?.matches,tumble,air:air?1:0,roll:reduced?.matches?0:far?g.eRoll:g.pRoll,dir:Math.sign(stride)||1};
   }
   const player=pose(me,false,pf,psign,ps),opponent=pose(foe,true,ef,esign,-es);
-  if(me.root.visible)me.update(t,intro?0:g.shelter?1:pc,ps,g.recoil,pf,g.pAim,wound,hit?.kind,psign,player);
-  foe.update(t+.7,intro?0:ec,-es,g.eRecoil,ef,g.eAim,ef?0:clamp((g.stun||0)/.32,0,1),hit?.kind,esign,opponent);
-  fakeShadow.visible=Number.isFinite(g.decoy)&&!g.cine&&!intro;
+  if(me.root.visible)me.update(t,mounted||intro?0:g.shelter?1:pc,ps,g.recoil,pf,g.pAim,wound,hit?.kind,psign,player);
+  foe.update(t+.7,mounted||intro?0:ec,-es,g.eRecoil,ef,g.eAim,ef?0:clamp((g.stun||0)/.32,0,1),hit?.kind,esign,opponent);
+  fakeShadow.visible=!mounted&&Number.isFinite(g.decoy)&&!g.cine&&!intro;
   if(fakeShadow.visible){
    decoy=dress(decoy,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear,g.enemyLook,g.enemyName);
    decoy.root.position.set(g.decoy,0,-DIST);
@@ -779,7 +811,7 @@ export function createArena(target){
   if(currentMap===15)fakeShadow.visible=false;
   for(const [shadow,who,f,sign] of [[meShadow,me,pf,psign],[foeShadow,foe,ef,esign]]){
    const down=T.MathUtils.smoothstep(f,.122,.657),a=who.root.rotation.y+sign*down*.134;
-   shadow.visible=currentMap!==15&&Math.abs(who.root.position.x)<edge&&Math.abs(who.root.position.z+(who===foe?DIST:0))<1.29;
+   shadow.visible=!mounted&&currentMap!==15&&Math.abs(who.root.position.x)<edge&&Math.abs(who.root.position.z+(who===foe?DIST:0))<1.29;
    shadow.rotation.y=a;
    shadow.position.set(who.root.position.x+.82*down*Math.sin(a),0,who.root.position.z+.82*down*Math.cos(a));
    shadow.scale.set(1-.11*down,1,1+down*1.79);
@@ -803,15 +835,30 @@ export function createArena(target){
    const portrait=w<h;
    const x=mix(portrait?px*1.13+.27:px*.91+.69,px*.27,zoom),y=mix(2.68,1.98,zoom);
    camera.position.set(x,y,mix(portrait?5.17:4.78,-1.61,zoom));
-   const span=g.online?Math.max(6.55,11.85*small/w):Math.max(6.36,8.4*small/w);
+   const span=mounted?Math.max(6.55,12.42*small/w):g.online?Math.max(6.55,11.85*small/w):Math.max(6.36,8.4*small/w);
    const fovScoped=2*Math.atan((span*h/small)/((DIST-1.61)*2))*180/pi;
    camera.fov=mix(portrait?54:48,fovScoped,zoom)-recoil*.16;
    const aim=new V(mix(px*.79,0,zoom)+shake*(Math.random()-.5),mix(1.04,1.1,zoom)+recoil*.24+shake*(Math.random()-.5),mix(-3.18,-DIST,zoom));
+   if(mounted){
+    const pull=1-zoom;
+    const shoulder=px+.83+(portrait?.21*(px-ex):0),back=portrait?6.14:5.27;
+    camera.position.x=mix(shoulder,px*.27,zoom);
+    camera.position.y+=.59*pull;
+    camera.position.z+=(portrait?.97:.49)*pull;
+    aim.y+=.125*pull;
+    aim.z-=1.25*pull;
+    // Interpolate the sight line on the target plane, keeping a rider at
+    // either extreme on screen throughout a portrait scope transition.
+    const centre=px+.67+(ex-px)*(portrait?.19:.12);
+    const distant=shoulder+(centre-shoulder)*(back+DIST)/(back+4.43);
+    const target=mix(distant,aim.x-px*.79*pull,zoom);
+    aim.x=mix(camera.position.x,target,(camera.position.z-aim.z)/(camera.position.z+DIST));
+   }
    camera.lookAt(aim);
    if(!zoom&&g.quake)camera.rotateZ(.005*g.quake*Math.cos(22*t));
   }
   if(g.cine)focus=camera.position.distanceTo(movie.look);
-  if(g.cine&&(pf||ef)){
+  if(g.cine&&!mounted&&(pf||ef)){
    const who=pf?me:foe;
    camera.position.x+=who.root.position.x-(pf?px:ex);
    camera.position.z+=who.root.position.z+(pf?0:DIST);
@@ -856,8 +903,10 @@ export function createArena(target){
     focus=camera.position.distanceTo(new V(x,1,z));
    }
   }
-  if(bikeHero){
-   mountainPass(camera,fly?g.fly||0:(g.victory-.25)/.75,!fly);
+  if(mounted&&garage(g)){
+   showroom(camera,g,me);focus=0;
+  }else if(bikeHero){
+   mountainPass(camera,fly?g.fly||0:g.victory,!fly,pf?foe.root.position:me.root.position);
    focus=0;
   }else if(bikeCrash){
    crashShot(camera,g);focus=0;
@@ -865,12 +914,12 @@ export function createArena(target){
   camera.updateProjectionMatrix();camera.updateMatrixWorld();
   debris.update(dt,currentMap>=5,edge,currentMap);fuses.update(g,dt);
   const level=light?0:Math.max(1,quality-pressure);
-  rig.step(g,reduced?.matches?0:windTime,light,level);
+  rig.step(g,reduced?.matches?0:windTime,light,level,me,foe);
   effects.update(g,dt,!!reduced?.matches,light,me,foe,location.group);
   const draw=()=>{
    contact.update(sunlight,blocks,[meShadow,foeShadow,fakeShadow],fallback||level<2);
    if(!cinema){
-    renderer.field=currentMap===15?null:contact.bytes;
+    renderer.field=mounted||currentMap===15?null:contact.bytes;
     renderer.wet=[1,32,44].includes(currentMap)?2:rainOn(g)?1:0;
     renderer.quality=level;renderer.render(scene,camera);return}
    const quiet=!!reduced?.matches;
@@ -878,13 +927,8 @@ export function createArena(target){
    const heat=hot?(recoil>g.eRecoil?me:foe).muzzle.getWorldPosition(new V()):null;
    cinema.draw(camera,g,quiet?0:windTime,level,quiet?0:focus,heat);
   };
-  if(bikeHero||bikeCrash){
-   const hidden=blocks.map(b=>b.obj).concat(fuses.cutaway(true),fuses.cutaway(false),
-    meShadow,foeShadow,fakeShadow,...(decoy?[decoy.root]:[]),
-    ...(bikeHero?[me.root,foe.root]:[pf?foe.root:me.root])).filter(o=>o.visible);
-   for(const m of hidden)m.visible=false;
-   try{draw()}finally{for(const m of hidden)m.visible=true}
-  }else if(g.victory||intro){
+  if(mounted)draw();
+  else if(g.victory||intro){
    // Both cuts are presentation-only. Restore the exact damage state even
    // if the GPU is lost before the frame completes.
    const far=intro?second:!!pf;

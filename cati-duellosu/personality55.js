@@ -77,3 +77,86 @@ export function entrance(style,u){
  if(style===10)pose.spin=2*Math.PI*(u*u*(3-2*u));
  return pose;
 }
+
+// Alternate gestures use the same wrist contacts as combat. Each row is
+// keyed by agent, with a distinct first and second encore.
+const encores=[
+  ['salute','chest'],['scan','pulse'],['wipe','salute'],['survey','beckon'],
+  ['warm','scan'],['salute','chest'],['twirl','pulse'],['scan','beckon'],
+  ['chest','salute'],['bubble','beckon'],['shades','survey'],['toss','pulse']
+];
+export function arrival(style,u,variant){
+ const pose=entrance(style,u);
+ const a=u*Math.PI,beat=pose.beat,swing=Math.sin(2*a),sweep=Math.cos(a);
+ // Keep the original contact cues for the first entrance.
+ if(!variant){
+   if(style===6)pose.wink=beat**12;
+   if(style===9)pose.gum=beat**3;
+   if(style===7)pose.veil=beat;
+   return pose;
+ }
+ const type=encores[style][variant-1];
+ const flavor=(style-5.5)*.032;
+ for(const key in pose)if(key!=='beat')pose[key]=0;
+ pose.turn=flavor*beat;
+ switch(type){
+   case 'salute':
+     pose.signal=10;pose.nod=.147;pose.turn=.227;pose.look=-.153;pose.raise=-.133;break;
+   case 'chest':
+     pose.signal=11;pose.nod=-.31*swing;pose.lean=.116;pose.raise=-.208;pose.turn=-.36;break;
+   case 'scan':
+     pose.signal=12;pose.nod=.057;pose.look=.76*sweep+.22;pose.turn=.39*sweep;pose.bend=.22;break;
+   case 'pulse':
+     pose.signal=4;pose.nod=.127;pose.wave=.17*Math.sin(5*a);pose.lean=.19;pose.grin=.81;
+     pose.visor=.78;pose.jump=.126*Math.sin(a*3)**2;break;
+   case 'wipe':
+     pose.signal=13;pose.wave=.14*sweep;pose.nod=-.173;pose.look=.41*swing;pose.turn=.34;break;
+   case 'survey':
+     pose.bend=.78;pose.look=.82*swing;pose.turn=-.45;pose.raise=.19;pose.twist=-.231;break;
+   case 'beckon':
+     pose.signal=3;pose.grin=.94;pose.lean=-.19;pose.turn=.31;
+     pose.wave=.111*Math.sin(5*a);pose.wink=beat**11;break;
+   case 'warm':
+     pose.signal=14;pose.nod=-.337;pose.bend=.115;pose.wave=.038*Math.sin(9*a);break;
+   case 'twirl':
+     pose.signal=9;pose.nod=.153;pose.lean=.21;pose.wink=beat**11;pose.grin=.96;break;
+   case 'bubble':
+     pose.gum=beat**2;pose.turn=.27;pose.lean=.16;pose.nod=.204;pose.wink=beat**11;break;
+   case 'shades':
+     pose.signal=2;pose.shades=1;pose.nod=-.19*swing;pose.turn=.37;pose.grin=.72;break;
+   case 'toss':
+     pose.signal=6;pose.look=.557*swing;pose.nod=.324;pose.neck=.41*swing;
+     pose.toss=1;pose.wave=.13*swing;pose.turn=-.345;break;
+ }
+ for(const key in pose)if(key!=='signal'&&key!=='beat')pose[key]*=beat;
+ pose.turn+=flavor*beat;
+ if(type==='twirl')pose.spin=2*Math.PI*u*u*(3-2*u);
+ return pose;
+}
+
+// The chosen celebration determines the base action. The two alternate
+// takes add a character-specific flourish with the support hand.
+const finishes=[
+ [11,10],[2,4],[13,12],[12,3],[14,4],[8,10],
+ [9,3],[7,11],[11,12],[4,3],[2,9],[6,10]
+];
+export function flourish(style,u,variant){
+ const pulse=Math.sin(u*Math.PI);
+ const signal=finishes[style][variant-1];
+ const pose=entrance(style,0);
+ pose.beat=1;pose.signal=signal;
+ pose.grin=.61+.29*pulse;
+ pose.wave=.11*Math.sin(4*Math.PI*u);
+ pose.look=(variant===1?-.32:.39)*Math.cos(u*Math.PI);
+ pose.nod=variant===1?.103-.31*pulse:.096+.075*Math.cos(4*u*Math.PI);
+ pose.lean=(variant===1?-.119:.136)+.061*pulse;
+ pose.turn=(variant===1?-.3:.36)+.171*pulse;
+ if(signal===9)pose.spin=2*Math.PI*u*u*(3-2*u);
+ if(style===7)pose.veil=1;
+ if(style===6||style===9)pose.wink=pulse**12;
+ if(style===9)pose.gum=pulse**2;
+ if(style===10&&signal===2)pose.shades=1;
+ if(style===1)pose.visor=1;
+ if(style===11)pose.toss=pulse;
+ return pose;
+}

@@ -23,6 +23,7 @@ export function preview(el,kit={},options={}){
   clearTimeout(releaseTimer);
   renderer??=createRenderer();
   const canvas=renderer.domElement, software=renderer instanceof SoftwareRenderer;
+  if(software)renderer.quality=2;
   canvas.style.cssText='display:block;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none';
   canvas.tabIndex=0;
   canvas.setAttribute('role','img');
@@ -116,7 +117,7 @@ export function preview(el,kit={},options={}){
     const cycle=elapsed%8.5;
     const reload=sample('reload',elapsed)??(!hero&&!options.victory&&cycle>4&&cycle<5.65?(cycle-4)/1.65:0);
     actor.update(t,0,0,0,0,hero?.58+.17*facing:0,0,'body',1,{
-      wind,windTime:t,reduced:still,intro:sample('intro',elapsed)||0,feedback:sample('feedback',elapsed)||0,victory,reload,celebration:sample('celebration',elapsed),
+      wind,windTime:t,reduced:still,variant:options.variant||0,intro:sample('intro',elapsed)||0,feedback:sample('feedback',elapsed)||0,victory,reload,celebration:sample('celebration',elapsed),
       map:kit.map,rain:rainOn({map:kit.map||0,turn:1}),gaze:hero?Math.sin(actor.root.rotation.y):undefined
     });
     if(inspect){

@@ -1,5 +1,5 @@
 import {t,lang} from './i18n.js';
-import {skillFlags} from './rules.js';
+import {skillFlags,ridesBike} from './rules.js';
 
 const skills=[
  ['focus','Odak','Focus','M3 8V3h5m8 0h5v5m0 8v5h-5M8 21H3v-5M12 8v8m-4-4h8'],
@@ -24,7 +24,7 @@ export function powerBar(use){
   const p=g.powers;
   const delay=now<p.ready||!ready;
   const flags=skills.map(([name])=>p[name]>now&&p.turn===g.turn?1:0).join('');
-  const key=[shown,defense,delay,broken,p.mask,flags,g.role,p.repairs].join('/');
+  const key=[g.map,shown,defense,delay,broken,p.mask,flags,g.role,p.repairs].join('/');
   if(last===key)return;
   last=key;
   bar.hidden=!shown;
@@ -32,7 +32,7 @@ export function powerBar(use){
   document.querySelector('#pierce').hidden=document.querySelector('#blast').hidden=defense;
   controls.forEach(([b,name],i)=>{
    if(name==='repair')b.setAttribute('data-charges',g.role===1?'×'+(2-(p.repairs||0)):'');
-   b.hidden=defense===(name==='focus');
+   b.hidden=(defense===(name==='focus'))||(ridesBike(g.map)&&(name==='repair'||name==='decoy'));
    b.disabled=delay||!!(skillFlags[name]&p.mask)||(name==='repair'&&!broken);
    b.classList.toggle('active',flags[i]==='1');
   });

@@ -10,7 +10,7 @@ import {floodlights,nightScope} from './night.js';
 import {createOps} from './operations.js';
 import {createImpacts} from './impacts.js';
 import {createHub} from './hub.js';
-import {arenas,weapons,kit,skyline,hitResult,skillFlags,nextDash,supplyBox,hazardX,hazardHeight,fracture,detonation,arenaEvent,arenaMissing} from './rules.js';
+import {arenas,weapons,kit,skyline,hitResult,skillFlags,nextDash,supplyBox,hazardX,hazardHeight,fracture,detonation,arenaEvent,arenaMissing,ridesBike,headCenter} from './rules.js';
 import {createArena, DIST,WALL} from './roofs.js';
 import {enableSound,sound} from './audio.js';
 import {Duel, savedSeat} from './duel.js';
@@ -26,7 +26,7 @@ const ease=t=>(t=clamp(t,0,1),t*t*(3-2*t));
 const lerp=(a,b,t)=>a+(b-a)*t, tau=Math.PI*2;
 const stage=$('#stage'),overlay=$('#overlay'),home=$('#home'),tools=$('#tools'),pad=$('#view');
 const fx=$('#events'),ctx=fx.getContext('2d'),bg=$('#bg'),result=$('#result'),callout=$('#callout');
-let stagedMap=null,video=deviceVideo(),hq,workshop,opening=false;
+let sequence75=0,stagedMap=null,video=deviceVideo(),hq,workshop,opening=false;
 const optsBeep=()=>{enableSound(audible);sound('button')};
 async function showWorkshop(back){
  if(opening)return;
@@ -49,7 +49,11 @@ async function showHQ(section,code){
  try{
   if(!hq){
    const {createExpedition}=await import('./expedition.js');
-   hq=createExpedition({hub,beep:optsBeep,workshop:showWorkshop,classic:(map,friend)=>{
+   hq=createExpedition({hub,beep:optsBeep,workshop:showWorkshop,acquire:target=>{
+    if(!arena)arena=createArena(pad);
+    target.replaceChildren(arena.canvas);
+    return {arena,release(){pad.replaceChildren(arena.canvas)}};
+   },classic:(map,friend)=>{
     stagedMap=map;
     if(friend)openOnline();else start();
    }});
@@ -58,7 +62,7 @@ async function showHQ(section,code){
  }catch(e){console.error(e);loadFailed()}finally{opening=false}
 }
 $('#gs65 strong').textContent=tr('TOROSLAR · BMW GS','TAURUS · BMW GS');
-$('#gs65').onclick=()=>{optsBeep();showHQ('tour',46)};
+$('#gs65').onclick=()=>{optsBeep();showHQ('garage',46)};
 $('#expedition').onclick=()=>{optsBeep();showHQ()};
 const keys=new Set(),impacts=createImpacts();
 const lowMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -96,6 +100,7 @@ const showPowers=powerBar(useSkill);
 const mirror=bits=>((bits&1)<<1)|((bits&2)>>1);
 const gameTime=()=>net?net.now():g.t*1000;
 function useSkill(name){
+ if(ridesBike(g?.map)&&(name==='decoy'||name==='repair'))return;
  if(!g||modal||watching()||net?.pending||g.ammo<=0)return;
  const now=gameTime(),p=g.powers;
  if(g.phase!==(name==='focus'?'aim':'incoming')||p.ready>now||(p.mask&skillFlags[name]))return;
@@ -260,7 +265,8 @@ function start(){
  home.hidden=true;stage.hidden=false;tools.hidden=true;overlay.hidden=true;modal='';stage.inert=false;clearControls();
  const layout=s?s.layout:ours.layout,boxes=s?s.boxes:ours.boxes;
  const missing=arenaMissing(map,boxes);
- g={...ours,map,showIntro:false,intro:0,pMood:0,eMood:0,
+ g={...ours,map,bike:ours.bike||0,enemyBike:net?theirs.bike||0:((ours.bike||0)+2)%5,
+   variant:s?Math.floor(s.began/1000)%3:sequence75++%3,showIntro:false,intro:0,pMood:0,eMood:0,
    look:ours.look||0,enemyLook:theirs.look||0,name:ours.tag||faces[ours.skin],enemyName:theirs.tag||faces[theirs.skin],layout,boxes,mounts:(s?s.mounts:ours.mounts)||0,collapse:s?.collapse||0,collapseAge:0,pRoll:0,eRoll:0,pChute:0,eChute:0,enemyGear:theirs.gear||0,role:ours.role||0,night:s?(s.night??s.loadouts?.[0]?.night??0):ours.night,thermal:false,outage:s?.outage||0,powers:{mask:0},enemyPowers:{mask:0},broken:false,crates:s?.crates?.[net?.seat]??missing,
    enemyCrates:mirror(s?.crates?.[1-net?.seat]??missing),decoy:null,turn:0,enemyWeapon:theirs.weapon,enemySkin:theirs.skin,enemyPaint:theirs.paint,used:0,special:0,online:!!net,px:0,ex:1.04,pc:0,ec:0,ps:0,es:0,pAim:0,eAim:0,pFall:0,eFall:0,t:0,zoom:0,
    recoil:0,eRecoil:0,shake:0,me:maxHealth,them:maxHealth,shots:0,hits:0,heads:0,round:1,ammo:3,phase:'intro',age:0,
@@ -324,7 +330,7 @@ function refresh(){
   $(id).setAttribute('aria-pressed',String(g.special===b));
  }
  $('#round').textContent=g.round+'. TUR';
- $('#mode').textContent=d?(g.phase==='hide'?'SİPERE GEÇ':'RAKİP ATIŞTA'):'ATIŞ SIRASI SENDE';
+ $('#mode').textContent=d?(g.phase==='hide'?(ridesBike(g.map)?tr('YÖN DEĞİŞTİR'):'SİPERE GEÇ'):'RAKİP ATIŞTA'):'ATIŞ SIRASI SENDE';
  $('#mode').style.color=d?'#ff9177':'#6ffbe7';
  $('#myhp').textContent=g.me;$('#theirhp').textContent=g.them;
  $('#you .hp i').style.width=100*g.me/maxHealth+'%';$('#rival .hp i').style.width=100*g.them/maxHealth+'%';
@@ -336,7 +342,7 @@ function refresh(){
   pad.style.cursor='default';return;
  }
  pad.style.cursor=d?'ew-resize':'none';
- $('#hint').textContent=d?(touch?'Lazerden kaçmak için yana sürükle':'A / D veya ← → ile siper değiştir'):(touch?'Nişan alıp bırak veya hedefe dokun':'Nişan al ve tıkla');
+ $('#hint').textContent=d&&ridesBike(g.map)?(touch?tr('Yön değiştirmek için yana sürükle','Drag sideways to change lanes'):tr('A / D ile şerit değiştir','Change lanes with A / D')):d?(touch?'Lazerden kaçmak için yana sürükle':'A / D veya ← → ile siper değiştir'):(touch?'Nişan alıp bırak veya hedefe dokun':'Nişan al ve tıkla');
 }
 function setPhase(p){
  const defending=isDefense();g.phase=p;g.age=0;if(!defending||!isDefense())clearControls();callout.textContent='';g.lock=null;
@@ -346,7 +352,7 @@ function setPhase(p){
  if(p==='incoming'){
   g.sweepX=g.px+(Math.random()>.5?-1:1)*1.46;
   g.sweepY=1.48;g.offset=(Math.random()-.5)*.30;
-  g.targetY=g.ammo===2?.66:1.01;
+  g.targetY=headCenter(g.map)-(g.ammo===2?.35:0);
  }
  if(p==='end'){
   intro55(-1);
@@ -402,7 +408,7 @@ function shoot(){
   coverFx(hitCover,coverKind(round),true);
  }
  for(const bit of [1,2])if(blast.mask&bit)blastBox(true,bit);
- g.pMood=damage?1:-1;
+ g.pMood=damage?1:-1;if(kind==='miss')g.eSmile=1;
  if(kind==='blast'){shot.x=g.ex;shot.y=1.05}
  if(damage){
   g.them=Math.max(0,g.them-damage);g.hits++;
@@ -490,13 +496,14 @@ function enemyShot(){
   g.tracePoint={x:bx,y:by,z:-WALL+.17};
   coverFx(g.tracePoint,'block',false);fxText('SİPER KIRILDI','#ffda36');
  }else if(Math.abs(x-g.px)<.375){
-  const head=y>.85&&Math.abs(x-g.px)<.27,damage=head?headDamage:bodyDamage;
+  const head=y>headCenter(g.map)-.16&&Math.abs(x-g.px)<.27,damage=head?headDamage:bodyDamage;
   g.me=Math.max(0,g.me-damage);g.injured=.48;
   g.pRegion=hitRegion(g,g.tracePoint,false,head?'head':'body');
   const hit={region:g.pRegion,x:g.tracePoint.x,y:g.tracePoint.y,z:0,kind:head?'head':'body',damage,mine:false};
   recordHighlight(g,hit);if(!g.me)g.lastImpact=hit;
   spark(g.tracePoint,'hit');fxText('İSABET  −'+damage,'#ff664f');sound('hit');
  }else{
+  g.pSmile=1;
   if(Math.abs(x-g.px)<.96)g.whiz={d:Math.sign(x-g.px)||1,at:g.t};
   g.tracePoint={x,y:.03,z:.44};
   spark(g.tracePoint,'miss');fxText('RAKİP ISKALADI','#66ffde');sound('miss');
@@ -608,6 +615,7 @@ function skipIntro(){
 }
 $('#skipIntro55').onclick=skipIntro;
 function drive(dt){
+ g.pSmile=Math.max(0,(g.pSmile||0)-dt);g.eSmile=Math.max(0,(g.eSmile||0)-dt);
  g.pMood*=Math.exp(-2.36*dt);g.eMood*=Math.exp(-2.36*dt);
  g.t+=dt;g.age+=dt;impacts.step(dt);updateArena();
  for(let k of ['feedback','marker','trace','flash','injured','stun'])g[k]=Math.max(0,(g[k]||0)-dt);
@@ -658,7 +666,7 @@ function drive(dt){
   g.zoom=0;
   g.ec=lerp(g.ec,0,sway);
   const remaining=Math.max(1,3-Math.floor(g.age));
-  if(remaining!==g.lastTick){g.lastTick=remaining;sound('tick');callout.textContent='SİPER AL  ·  '+remaining;}
+  if(remaining!==g.lastTick){g.lastTick=remaining;sound('tick');callout.textContent=(ridesBike(g.map)?tr('YÖN DEĞİŞTİR'):'SİPER AL')+'  ·  '+remaining;}
   if(g.age>=3)setPhase('incoming');
   break}
  case 'incoming':{
@@ -685,8 +693,11 @@ function drive(dt){
   break;
  }
  gestureFrame();powersFrame(dt);
+ const prevP=g.ps,prevE=g.es;
  g.ps=lerp(g.ps,clamp((g.px-oldX)/dt/4,-1,1),sway);
  g.es=lerp(g.es,clamp((g.ex-oldE)/dt/2,-1,1),sway);
+ const stop=(a,b,v)=>clamp((v||0)*Math.exp(-7*dt)+(Math.abs(b)<Math.abs(a)?a-b:0)*1.65,-1,1);
+ g.pStop=stop(prevP,g.ps,g.pStop);g.eStop=stop(-prevE,-g.es,g.eStop);
 }
 function draw(dt){
  const drift=optics.step(g,dt,size,canAim());
@@ -1040,7 +1051,7 @@ function shotEvent(event,animate){
   spark(point,'hit');sound(event.kind==='head'?'head':'hit');
   fxText((mine?(event.kind==='head'?'KAFA VURUŞU':'GÖVDE'):'İSABET')+'  −'+event.damage,mine?'#ffdc3f':'#ff664f');
  }else{
-  sound('miss');fxText(mine?'ISKA':'RAKİP ISKALADI',mine?'#fff':'#66ffde');
+  g[mine?'eSmile':'pSmile']=1;sound('miss');fxText(mine?'ISKA':'RAKİP ISKALADI',mine?'#fff':'#66ffde');
  }
 }
 function receiveRoom(s){
@@ -1141,7 +1152,7 @@ function liveFrame(dt,horizontal,vertical,sway){
   const secs=Math.ceil(until/1000);
   if(secs!==g.lastTick){
    g.lastTick=secs;sound('tick');
-   callout.textContent=(g.aiming?'HAZIRLAN':'SİPER AL')+'  ·  '+secs;
+   callout.textContent=(g.aiming?'HAZIRLAN':ridesBike(g.map)?tr('YÖN DEĞİŞTİR'):'SİPER AL')+'  ·  '+secs;
   }
  }
  if(s.next)callout.textContent='';
@@ -1201,7 +1212,7 @@ if(invited&&/^[A-Za-z0-9]{6}$/.test(invited)){
  if(saved)enterRoom('sync',saved.code,saved.token);
  else if(params35.has('harita'))showHQ('editor',params35.get('harita'));
  else if(params35.has('ghost'))showHQ('ghost',params35.get('ghost'));
- else if(params35.has('gs'))showHQ('tour',46);
+ else if(params35.has('gs'))showHQ('garage',params35.get('gs')==='dolomites'?56:46);
  else if(params35.has('tour'))showHQ('tour',46);
  else if(params35.has('ops'))showHQ('missions');
  else if(params35.has('shop'))hub.open('shop');

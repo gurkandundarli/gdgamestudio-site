@@ -3,7 +3,7 @@ import {batch,unlit} from './scenery.js';
 import {waterLevel} from './cinelight55.js';
 
 const V=T.Vector3,{sin,cos,PI,abs}=Math;
-const fleets=[5,6,7,8,9,11,13,14,19,20,24,25,26,27,29,32,33,36,39,43,44,45];
+const fleets=[5,6,7,8,9,11,13,14,19,20,24,25,26,27,29,32,33,36,39,43,44,45,47,48,49,50,51,52,53,54,55];
 function plate(){
  const b=batch(),n=13;
  for(let j=0;j<n;j++){

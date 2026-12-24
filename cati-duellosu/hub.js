@@ -123,7 +123,7 @@ export function createHub({beep,enter,workshop}){
   const mapTab=k==='map';
   let html=tabs(shop?[['skin',t('Karakterler','Characters')],['paint',t('Kaplamalar','Finishes')]]:[['map',t('Haritalar','Maps')],['weapon',t('Silahlar','Weapons')],['workshop',t('Atölye','Workshop')]],k);
   if(mapTab){
-   html+='<div class="mapgrid">'+arenas.map((label,n)=>[label,n]).sort((a,b)=>(b[1]===46)-(a[1]===46)||(b[1]>=36)-(a[1]>=36)).map(([label,n])=>'<button type="button" class="maptile '+(n===map?'picked':'')+'" data-action="pick-'+n+'" style="background-image:linear-gradient(transparent 15%,#051226eb),url('+(n===46?'toros65.avif':skyline(n))+')"><span>'+t(label)+'<small>'+(n>=36?t('YENİ · ','NEW · '):'')+sky[n]+'</small></span>'+(map===n?'<i>✓</i>':'')+'</button>').join('')+'</div>';
+   html+='<div class="mapgrid">'+arenas.map((label,n)=>[label,n]).sort((a,b)=>(b[1]===46)-(a[1]===46)||(b[1]>=47)-(a[1]>=47)||(b[1]>=36)-(a[1]>=36)).map(([label,n])=>'<button type="button" class="maptile '+(n===map?'picked':'')+'" data-action="pick-'+n+'" style="background-image:linear-gradient(transparent 15%,#051226eb),url('+(n===46?'toros75.avif':skyline(n))+')"><span>'+t(label)+'<small>'+(n>=36?t('YENİ · ','NEW · '):'')+sky[n]+'</small></span>'+(map===n?'<i>✓</i>':'')+'</button>').join('')+'</div>';
   }else{
    html+='<div class="kitgrid"><div class="displaycase"><div id="model"></div><strong>'+names[i]+'</strong></div><div class="itemrows">'+names.map((label,n)=>{
     const available=shop?db.owned.includes(k+n):true;
@@ -309,7 +309,7 @@ export function createHub({beep,enter,workshop}){
    const index=Number(action.slice(5));
    if(section==='skin'){
     tryKit.look=db.outfits[index]||0;
-    Object.assign(studioView,{pose:-1,angle:2.81});
+    Object.assign(studioView,{pose:-1,angle:2.81,variant:0});
    }
    tryKit[section]=index;gear();
    content.querySelector('[data-action="pick-'+index+'"]')?.focus({preventScroll:true});return;
@@ -329,6 +329,7 @@ export function createHub({beep,enter,workshop}){
   }
  }
  return {loadout,earn,open,
+  configureBike(bike){db.kit=kit({...db.kit,bike});save()},
   configureGear(gear){db.kit=kit({...db.kit,gear});save()},
   chooseArena(map,night){db.kit=kit({...db.kit,map,night});save()},
   promote(id,gold){if(!db.ribbons?.includes(id)){db.ribbons=[...(db.ribbons||[]),id];db.coins+=gold;save()}},

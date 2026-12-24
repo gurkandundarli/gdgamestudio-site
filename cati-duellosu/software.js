@@ -85,7 +85,28 @@ export class SoftwareRenderer {
     });
     if(this.quality>0)this.occlusion(camera);
     floorPass(this,camera);
+    if(this.quality>=2)this.edgeResolve();
     this.ctx.putImageData(this.image,0,0);
+  }
+  // A one-pixel diagonal needs coverage on both sides. Horizontal and
+  // vertical edges stay sharp. Resolve against a stable source, never the HUD.
+  edgeResolve(){
+    const {w,h,pixels}=this;
+    if(!littleEndian)return;
+    if(this.edgeSource?.length!==pixels.length)this.edgeSource=new Uint32Array(pixels.length);
+    const src=this.edgeSource;src.set(pixels);
+    for(let i=w+1,n=w*(h-1)-1;i<n;i++){
+      const c=src[i];if(!c)continue;
+      const y=(c>>8)&255;
+      const l=src[i-1],r=src[i+1],t=src[i-w],b=src[i+w];
+      const dx=Math.abs(y-((l>>8)&255))>39?l:Math.abs(y-((r>>8)&255))>39?r:c;
+      if(dx===c||!dx)continue;
+      const dy=Math.abs(y-((t>>8)&255))>39?t:Math.abs(y-((b>>8)&255))>39?b:c;
+      if(dy===c||!dy||Math.abs(((dx>>8)&255)-((dy>>8)&255))>42)continue;
+      const rb=(((c&0xff00ff)*6+(dx&0xff00ff)+(dy&0xff00ff))>>>3)&0xff00ff;
+      const g=(((c&0xff00)*6+(dx&0xff00)+(dy&0xff00))>>>3)&0xff00;
+      pixels[i]=(c&0xff000000)|rb|g;
+    }
   }
   // A depth ridge with a nearer neighbour on both sides marks a crevice.
   // Test opposite samples in pairs to reject planar slopes and sky edges.

@@ -158,7 +158,10 @@ function pane(b,i,j,p){
 export function cover65(material,map,p,i,j){
  const b=batch(),seed=i*39+j*17+map;
  const future=[1,23,31,32,41,42,44].includes(map);
- if(material==='concrete')barrier(b,map,p,i,j,seed);
+ const finish=finish75(material,map);
+ if(finish==='ice')glacier(b,i,j,seed);
+ else if(finish==='sandbag')sandbag(b,i,j,seed);
+ else if(material==='concrete')barrier(b,map,p,i,j,seed);
  if(material==='wood')timber(b,i,j,seed);
  if(material==='metal'){
   const paint=future?0x435474:[0x6c8077,0x805f4b,0x42576a,0x5d646a,0x64715a][map%5];
@@ -173,6 +176,127 @@ export function cover65(material,map,p,i,j){
   const k=(j===0?.69+.29*(y+.235)/.47:.96+.16*y)*(1-.09*Math.abs(x)*3)*(z<0?.9:1);
   c.setXYZ(n,k*c.getX(n),k*c.getY(n),k*c.getZ(n));
  }
+ mesh.userData.finish=finish;
  mesh.name='cover-'+material;mesh.castShadow=true;
+ return mesh;
+}
+// Dressing is independent of the authoritative four material classes.
+export function finish75(material,map){
+ if(material!=='concrete')return material;
+ if([4,9,27,40,50,53].includes(map))return 'ice';
+ if([3,17,25,37,54,55].includes(map))return 'sandbag';
+ return material;
+}
+function sandbag(b,i,j,seed){
+ const linen=[0xb89059,0xdcba82,0xb99e68,0xa48d53];
+ for(let k=0;k<2;k++){
+  const y=k?.111:-.112,s=seed+7*k;
+  const c=linen[Math.abs(i+3*j+k)%4];
+  // Superelliptic sacks bulge in the middle and pucker at the tied ends.
+  const round=x=>Math.sign(x)*Math.pow(Math.abs(x),.646);
+  function point(a,u){
+   const theta=2*Math.PI*a/10,r=.82+.18*cos(u*1.74);
+   return [.294*u,y+.123*r*round(cos(theta))+.009*sin(u*3+s),.186*r*round(sin(theta))+.012*sin(2*u+s)];
+  }
+  for(let a=0;a<10;a++){
+   for(let x=-2;x<2;x++)b.quad(tint(c,.91+.09*cos(a+s)),point(a,x/2),point(a+1,x/2),point(a+1,(x+1)/2),point(a,(x+1)/2));
+   for(const d of [-1,1]){
+    const tip=[d*.298,y,.007];
+    b.tri(tint(c,.71),tip,point(a+(d>0?0:1),d),point(a+(d>0?1:0),d));
+   }
+  }
+  for(let q=-4;q<=4;q++){
+   const x=.062*q,z=.193-.041*(q/4)**2+.012*sin(2*x/.294+s),h=y+.015*cos(q+s);
+   b.box(0x765330,x,h,z,.072,.013,.022,.118*sin(q+s));
+   b.box(0xf9dc99,x,h,z+.012,.012,.043,.013,.44);
+  }
+  for(const d of [-1,1])for(let n=0;n<3;n++){
+   const x=.286*d,h=y+.04*(n-1);
+   b.tri(tint(c,.53),[x,h,.157],[x-.078*d,h-.013,.181],[x-.047*d,h+.012,.172]);
+  }
+ }
+}
+function glacier(b,i,j,seed){
+ const tone=[0x499cbe,0x5eafcb,0x70c6dd,0x74d3e8][Math.abs(seed)%4];
+ cut(b,tone,0,0,.597,.467,.153,.053,.033);
+ const rim=[[-.254,-.198],[.07,-.19],[.261,-.172],[.26,.071],[.218,.198],[-.097,.195],[-.263,.12]];
+ const p=[.116*sin(seed),.085*cos(seed),.187];
+ for(let n=0;n<rim.length;n++){
+  const a=rim[n],q=rim[(n+1)%rim.length];
+  b.tri(tint(tone,.87+.4*sin(n+seed)),[...a,.154],[...q,.154],p);
+  if(n%3===0)b.tri(0xbbeff4,[...a,.158],[a[0]+.017,a[1]+.007,.158],p);
+ }
+ for(let k=0;k<5;k++){
+  const x=.21*sin(seed+k*7.3),y=.147*cos(seed+k*9.17);
+  b.tri(0xeeffff,[x,y,.188],[x+.018,y-.005,.188],[x+.012,y+.025,.188]);
+ }
+ if(j===2){
+  cut(b,0xd5f6fc,0,.183,.594,.101,.186,.023);
+  for(let n=-3;n<=3;n++){
+   const x=n*.077;
+   b.tri(0xb9ecf6,[x-.033,.165,.19],[x,.076+.044*cos(n+seed),.196],[x+.036,.165,.19]);
+  }
+ }
+}
+const scars=new Map();
+export function edgeScar75(cell,index){
+ const finish=cell.obj.userData.finish;
+ if(!finish||finish==='glass'||finish==='concrete')return null;
+ const key=finish+index;
+ if(scars.has(key))return scars.get(key);
+ const b=batch(),d=[-1,1,0][index],metal=finish==='metal',ice=finish==='ice',sack=finish==='sandbag';
+ const V=T.Vector3;
+ const at=(x,y,z=.21)=>d?new V(d*x,y,z):new V(y,.78*x,z);
+ const rail=(c,x,y,z,X,Y,Z,r)=>b.beam(c,at(x,y,z),at(X,Y,Z),r);
+ if(metal){
+  // Several concentric tears around the punched steel, with the outer
+  // edge bent towards the camera. Each missing neighbour adds a new dent.
+  for(let j=0;j<14;j++){
+   const pos=(i,r,z)=>{
+    const a=i*Math.PI/7;
+    return [.156+cos(a)*r,.022+sin(a)*r,z];
+   };
+   const a=pos(j,.109,.189),q=pos(j+1,.11,.192),p=pos(j,.061,.228+.021*sin(j*5)),u=pos(j+1,.061,.228+.021*sin((j+1)*5));
+   const quad=(c,...points)=>b.quad(c,...(d===1?points:points.reverse()).map(x=>at(...x).toArray()));
+   quad(j%3?0x4a5361:0x949fad,a,q,u,p);
+   quad(j%2?0xffe1a1:0xe3f8ff,p,u,pos(j+1,.046,.224),pos(j,.046,.224));
+   const v=at(...pos(j,.047,.222)),w=at(...pos(j+1,.047,.222));
+   b.tri(0x0c1121,at(.156,.022,.205).toArray(),...(d===1?[v,w]:[w,v]).map(m=>m.toArray()));
+  }
+  for(const s of [-1,1]){
+   rail(0x192538,.154,.051*s,.214,.061,.073*s,.214,.024);
+   rail(0x151d2a,.061,.073*s,.214,-.115,.165*s,.209,.016);
+   rail(0xeaf5ff,.061,.08*s,.217,-.093,.162*s,.214,.005);
+   rail(0xab633d,.182,.079*s,.187,.349,.131*s,.144,.018);
+   rail(0xffedaf,.349,.131*s,.144,.39,.148*s,.172,.021);
+  }
+ }else if(ice){
+  for(let k=-2;k<=2;k++){
+   const u=.045*k,v=.075*k+.012*sin(k*4);
+   rail(0xe3fcff,.291,u,.194,.115,v,.204,.019);
+   rail(0x9beaff,.115,v,.204,-.066,u+.046,.2,.009);
+   rail(0xffffff,-.066,u+.046,.2,-.207,u-.019,.194,.005);
+   rail(0x187291,.114,v-.012,.199,.028,u-.04,.199,.008);
+  }
+ }else if(sack){
+  for(const s of [-1,1]){
+   rail(0x573627,.289,s*.13,.183,.133,s*.09,.21,.051);
+   for(let k=0;k<6;k++){
+    const x=.17+.022*k,y=s*.103+.023*sin(k*5);
+    rail(k%2?0xf9d391:0x9b6535,x,y,.222,x+.044,y-.049,.236,.009);
+   }
+  }
+ }else{
+  for(let k=-3;k<=3;k++){
+   const u=k*.051,dx=.118*cos(k*4.62);
+   rail(0x492316,.248,u,.207,-.081+dx,u+.023,.196,.023);
+   rail(0xffcc8c,.104,u+.021,.209,.309+dx,u-.042,.216,.015);
+   rail(0x90512a,.226,u,.133,.396+dx,u-.036,.166,.028);
+   rail(0xe3a961,.373+dx,u-.032,.169,.449+dx,u-.057,.189,.011);
+  }
+ }
+ const mesh=b.mesh();
+ mesh.name=finish+'-fracture';
+ scars.set(key,mesh);
  return mesh;
 }

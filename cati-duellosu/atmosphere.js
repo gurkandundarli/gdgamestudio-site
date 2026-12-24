@@ -38,7 +38,7 @@ export function finishSurface(m,key){
 }
 export const rainOn=g=>['rain','storm'].includes(skyConditions(g.map,g.turn).kind);
 const dawn=new T.Color(0xff9648),skyPink=new T.Color(0xe6b0cc),nightRim=new T.Color(0x43e6ff);
-export const nightSky=g=>!!g.night||[1,20,23,31,32,43,44].includes(g.map);
+export const nightSky=g=>!!g.night||[1,20,23,31,32,43,44,52,53].includes(g.map);
 export function solarTime(map,t){
  const hour=.072*t+map*.77-.95;
  return {west:sin(hour*.5),gold:1-Math.max(0,cos(hour)),altitude:.5+.5*cos(hour)};
@@ -81,7 +81,7 @@ export function lightRig(scene,sun,sky,rim,fallback){
   };
   image.src=skyline(map);
  }
- function step(g,t,light,quality){
+ function step(g,t,light,quality,me,foe){
   const night=nightSky(g),wet=rainOn(g),pulse=.5+.5*sin(.46*t);
   const {west,altitude,gold}=solarTime(current,t),warm=night?0:gold*(wet?.38:.73);
   const flashAge=g.t-(g.detonated?.time??-100),force=flashAge>=0?Math.max(0,1-flashAge*1.95):0;
@@ -100,11 +100,17 @@ export function lightRig(scene,sun,sky,rim,fallback){
   rim.color.setHex(theme.rim).lerp(nightRim,night?.19+.25*pulse:0);
   rim.position.x=4*cos(.4*t);rim.intensity=night?1.84+.38*pulse:.78+glare;
   scene.environmentIntensity=scene.environment===city?1.8:night?.68:1;
-  puddles.visible=!light&&wet&&quality<2;water.opacity=.35+.09*pulse;
+  puddles.visible=!light&&wet&&quality<2&&current!==46&&current!==56;water.opacity=.35+.09*pulse;
   if(puddles.visible)puddles.scale.x=1+.003*sin(t*6);
   fill.position.set((g.zoom>.5?g.ex:g.px)+2.2,2.4,g.zoom>.5?-23.3:1.4);
   fill.color.setHex(current===21||current===41?0xff6527:night?0xfc4b9f:theme.rim);
   fill.intensity=light?0:night||current===21||current===41?9+2*pulse:2;
+  if(g.tunnel){
+   const k=g.tunnel;
+   sun.intensity*=1-.82*k;sky.intensity*=1-.49*k;rim.intensity+=k*.16;
+   fill.color.setHex(0xffaa53);fill.intensity=light?0:5+k*(6+2.7*sin(11*t));
+   scene.environmentIntensity*=1-.54*k;
+  }
   const enemy=g.eRecoil>g.recoil;
   const explosion=g.cine?.kind==='blast'?(g.cine.p-.46)*4:-1;
   if(explosion>=0&&explosion<.47){
@@ -115,7 +121,9 @@ export function lightRig(scene,sun,sky,rim,fallback){
    flash.position.set(x,y+.6,z+.27);flash.intensity=72*force*force;
   }else{
    flash.position.set(enemy?g.ex:g.px,1.43,enemy?-20.88:-1.12);
-   flash.intensity=19*Math.pow(Math.max(g.eRecoil||0,g.recoil||0),2);
+   const kick=Math.max(g.eRecoil||0,g.recoil||0);
+   if(kick>0)(enemy?foe:me)?.muzzle?.getWorldPosition(flash.position);
+   flash.intensity=(night?16:21)*kick**2.35;
   }
  }
  return {load,step};

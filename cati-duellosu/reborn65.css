@@ -1,5 +1,5 @@
 /* Reborn • featured mountain route and cinematic controls. */
-#gs65{position:absolute;bottom:max(4.5dvh,env(safe-area-inset-bottom));right:max(3.6vw,env(safe-area-inset-right));width:clamp(260px,29vw,490px);height:clamp(83px,12dvh,132px);justify-content:space-between;padding:0 1.2em 0 1em;text-align:left;z-index:2;border:2px solid #fff4ccbf;border-radius:17px;overflow:hidden;box-shadow:0 6px 25px #00142875,inset 0 -3px #07132782;background:linear-gradient(92deg,#071725 0%,#081827d9 28%,transparent 78%),url(toros65.avif) 61% 49%/cover}
+#gs65{position:absolute;bottom:max(4.5dvh,env(safe-area-inset-bottom));right:max(3.6vw,env(safe-area-inset-right));width:clamp(260px,29vw,490px);height:clamp(83px,12dvh,132px);justify-content:space-between;padding:0 1.2em 0 1em;text-align:left;z-index:2;border:2px solid #fff4ccbf;border-radius:17px;overflow:hidden;box-shadow:0 6px 25px #00142875,inset 0 -3px #07132782;background:linear-gradient(92deg,#071725 0%,#081827d9 28%,transparent 78%),url(toros75.avif) 61% 49%/cover}
 #gs65:after{content:"";position:absolute;left:0;top:18%;height:64%;width:4px;background:#ffd76c}
 #gs65 span{display:grid;gap:.29em;line-height:1;text-shadow:0 2px 6px #041221}
 #gs65 small{font-size:clamp(12px,1.03vw,16px);letter-spacing:.09em;color:#ffd361}

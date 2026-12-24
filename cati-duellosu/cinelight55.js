@@ -1,13 +1,14 @@
 import * as T from './three.module.js';
 import {nightSky,solarTime,rainOn} from './atmosphere.js';
 import {skyConditions} from './ballistics.js';
+import {roadY,motoMap} from './moto75.js';
 import {floodDepth} from './locations55.js';
 
 const V=T.Vector3, uniform=value=>({value});
 // Online games use absolute server seconds. Wrap whole shader cycles so
 // sub-frame animation survives conversion to a 32-bit GPU uniform.
 const shaderTime=seconds=>seconds%(Math.PI*200);
-export const waterLevel=(map,t)=>map===34?-floodDepth(t):({7:-1.65,12:-7.746,14:-2.95,20:-3.27,29:-2.8,39:-9,40:-1.5}[map]??null);
+export const waterLevel=(map,t)=>map===34?-floodDepth(t):({7:-1.65,12:-7.746,14:-2.95,20:-3.27,29:-2.8,39:-9,40:-1.5,48:-3,53:-1.8}[map]??null);
 
 // Reflect the view across the waterline, then replace its near plane with
 // that waterline. The reflected view cannot see the underside of the deck.
@@ -45,7 +46,7 @@ const mirrorFragment=`
  uniform sampler2D mirrorMap;
  varying vec4 ref;
  varying vec3 at;
- uniform float clock,neon;
+ uniform float clock,neon,motorway;
  uniform vec3 tint;
  #ifdef OCEAN
  varying vec3 paint;
@@ -76,6 +77,11 @@ const mirrorFragment=`
    float film=.5+.5*sin(34.*p.y+sin(p.x*23.+p.y)+.32*clock);
    rgb+=neon*signs*streak*(.72+.5*film)+max(m.rgb-.4,vec3(0.))*.38;
    area+=.1*(film-.5);
+   if(motorway>.5){
+    float pores=sin(5.*p.y+sin(p.x*.7+clock*4.)+.5*sin(p.y*23.));
+    area=.365+.10*pores+.11*sin(p.x*.9+p.y*1.3+clock*6.)+.19*film;
+    rgb*=vec3(.79,.84,.91);
+   }
    gl_FragColor=vec4(rgb,(.056+.44*smoothstep(.35,.76,area))*(.7+edge*.44+neon*.24));
   #endif
   #include <colorspace_fragment>
@@ -86,7 +92,7 @@ const mirrorFragment=`
 function reflections55(renderer,scene){
  const target=new T.WebGLRenderTarget(4,4),view=new T.PerspectiveCamera();
  const plane=new T.Plane(),project=new T.Matrix4();
- const params={mirrorMap:uniform(target.texture),clock:uniform(0),neon:uniform(0),reflectVP:uniform(project),tint:uniform(new T.Color())};
+ const params={mirrorMap:uniform(target.texture),clock:uniform(0),neon:uniform(0),motorway:uniform(0),reflectVP:uniform(project),tint:uniform(new T.Color())};
  const shared={uniforms:params,vertexShader:mirrorVertex,fragmentShader:mirrorFragment};
  const sea=new T.ShaderMaterial({...shared,defines:{OCEAN:1},vertexColors:true});
  const wet=new T.ShaderMaterial({...shared,transparent:true,depthWrite:false});
@@ -106,7 +112,12 @@ function reflections55(renderer,scene){
    if(a.count>0&&Math.abs(a.getX(0))>85&&Math.abs(a.getY(0)+(map===12?7.746:1.65))<.001)ocean=obj;
   });
   original=ocean?.material;
+  params.motorway.value=motoMap(map)?1:0;
   for(const [i,d] of decks.entries()){
+   if(motoMap(map)){
+    d.scale.set(158,34.5,1);d.position.set(0,roadY+.011,-11);continue;
+   }
+   d.position.y=.015;
    d.scale.set(map<5?13.96:12.95,map<5?6.72:4.07,1);
    d.position.z=-22*i+(map<5?(i?-1.54:1.54):0);
   }
@@ -116,10 +127,10 @@ function reflections55(renderer,scene){
   const active=quality>=2&&(g.zoom||0)<.65&&(!g.showIntro||g.showFly)&&!g.victory;
   const reflectSea=active&&level!=null&&ocean&&camera.position.y>level+.15;
   const reflectFloor=active&&level==null&&g.map!==15&&g.map!==17&&(rainOn(g)||[1,18,32,43,44].includes(g.map))&&camera.position.y>.2;
-  for(const panel of decks)panel.visible=!!reflectFloor;
+  for(const d of decks)d.visible=!!reflectFloor&&(!motoMap(g.map)||d===decks[0]);
   if(ocean)ocean.material=reflectSea?sea:original;
   if(!reflectFloor&&!reflectSea){last=-1;return}
-  plane.normal.set(0,1,0);plane.constant=reflectSea?-level:-.015;
+  plane.normal.set(0,1,0);plane.constant=reflectSea?-level:-decks[0].position.y;
   if(reflectSea){world.updateWorldMatrix(true,false);plane.applyMatrix4(world.matrixWorld)}
   if(plane.distanceToPoint(camera.position)<.08){if(ocean)ocean.material=original;return}
   params.clock.value=shaderTime(t);params.neon.value=nightSky(g)||g.map===18?1:0;
@@ -140,7 +151,7 @@ function reflections55(renderer,scene){
   }finally{
    renderer.setRenderTarget(null);renderer.shadowMap.autoUpdate=auto;
    if(ocean)ocean.visible=true;
-   for(const d of decks)d.visible=!!reflectFloor;
+   for(const d of decks)d.visible=!!reflectFloor&&(!motoMap(g.map)||d===decks[0]);
   }
  }
  return {load,step};
@@ -264,7 +275,15 @@ const processFragment=`
    color.a=mix(color.a,1.,glare*.46);
   }
   // Canvas alpha is premultiplied in output space, the target is linear.
-  gl_FragColor=vec4(color.rgb/max(.001,color.a),color.a);
+  vec3 base=max(vec3(0.),color.rgb/max(.001,color.a));
+  float luma=dot(base,vec3(.2126,.7152,.0722));
+  vec3 shadow=vec3(.94,1.003,1.069);
+  vec3 lit=vec3(1.034,1.01,.985);
+  base*=mix(shadow,lit,smoothstep(.018,.32,luma));
+  // Keep pale snow and glints distinct while preserving midtone contrast.
+  vec3 toe=max(vec3(0.),base-.68);
+  base=base-toe+toe/(1.+1.78*toe);
+  gl_FragColor=vec4(base,color.a);
   #include <colorspace_fragment>
   gl_FragColor.rgb*=gl_FragColor.a;
  }`;
@@ -289,13 +308,13 @@ export function cineLight(renderer,scene){
    renderer.render(scene,camera);return;
   }
   renderer.getDrawingBufferSize(display);
-  const scale=Math.min(1,Math.sqrt((quality===3?2260000:1380000)/(display.x*display.y)));
+  const scale=Math.min(1,Math.sqrt((quality===3?3180000:1830000)/(display.x*display.y)));
   const w=Math.round(display.x*scale),h=Math.round(display.y*scale);
   target.setSize(w,h);
   params.invProjection.value=camera.projectionMatrixInverse;params.camWorld.value=camera.matrixWorld;
   params.pitch.value.set(1/w,1/h);params.focus.value=focus;params.clock.value=shaderTime(time);
   params.ultra.value=quality===3?1:0;
-  params.density.value=shafts?(haze?.132:.064):0;
+  params.density.value=shafts?(haze?.132:.064)*(1-.89*(g.tunnel||0)):0;
   params.rain.value=rainOn(g)&&shafts&&time!==0?1:0;
   params.blast.value=0;
   const sun=scene.children.find(m=>m.isDirectionalLight);

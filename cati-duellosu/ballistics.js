@@ -24,7 +24,8 @@ export function tuneGun(base,code){
 }
 // Wind is locked to the turn, so even delayed fire sees the same crosswind.
 // Each side reads direction relative to its own line of sight.
-const gearSkies=['clear','storm','dust','fog','snow','wind','fog','rain','dust','snow','wind','wind','storm','rain','storm','wind','fog','dust','wind','wind','storm','dust','rain','clear','wind','dust','wind','snow','storm','wind','dust','clear','rain','wind','storm','fog','wind','dust','wind','rain','snow','dust','dust','clear','rain','wind','fog'];
+const gearSkies=['clear','storm','dust','fog','snow','wind','fog','rain','dust','snow','wind','wind','storm','rain','storm','wind','fog','dust','wind','wind','storm','dust','rain','clear','wind','dust','wind','snow','storm','wind','dust','clear','rain','wind','storm','fog','wind','dust','wind','rain','snow','dust','dust','clear','rain','wind','rain',
+ 'wind','wind','fog','snow','wind','rain','snow','dust','wind','wind'];
 export function skyConditions(map,turn){
  const id=Number.isInteger(map)&&map>=0?map:0;
  const cycle=Math.max(0,Math.floor(turn||1)-1);

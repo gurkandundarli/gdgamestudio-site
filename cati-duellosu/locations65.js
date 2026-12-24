@@ -1,3 +1,5 @@
+import {water} from './terrain75.js';
+import {motoTunnel} from './moto75.js';
 import * as T from './three.module.js';
 import {sides,pi,mod,smooth,ink,rubber,steel,silver,white,red,blue,cyan,gold,flint,ball,tube,tip,rot,front,along,noise,lost,won,broken,node,put,beam,rod,alloy,paint,leather,visor,screen,masonry,drift,repeat} from './landscape65.js';
 import {adventure,highway} from './toros65.js';
@@ -24,9 +26,9 @@ export function motion65(map,t){
   [.19*sin(1.63*t),.32*cos(.78*t),.017*sin(1.57*t)],[.083*sin(1.6*t),.13*shake,.018*shake],
   [.43*sin(.55*t),.22*cos(.67*t),.016*sin(t)],[2.5*sin(.31*t),2.3*cos(.31*t),.021*sin(.62*t)],
   [4.76*sin(.387*t),0,0],[.081*sin(9*t),.44*sin(.81*t),.011*sin(4*t)],
-  [.035*sin(12*t),.43*sin(1.51*t),.014*sin(1.51*t)]
+  [0,.43*sin(1.51*t),0]
  ][map-36];
- return {rise,sway,bank,quake:shake,tunnel:0};
+ return {rise,sway,bank,quake:shake,tunnel:map===46?motoTunnel(t):0};
 }
 export function location65(ctx){
  const {group,world,map,dist,reduced,batch,unlit,low}=ctx,animate=[],env={...ctx,animate};
@@ -35,10 +37,11 @@ export function location65(ctx){
  for(const far of [false,true]){
   const frame=node(group,far?'far-deck':'near-deck',0,0,far?-dist:0),b=batch(),light=batch();
   base({...env,far,frame,b,light,accent:far?0xe83032:0x139bc7});
+  if(map===46)continue;
   const shell=put(frame,b,'structure',low?undefined:map===36?paint:[37,40,41].includes(map)?masonry:undefined);
   shell.receiveShadow=true;
   const lights=put(frame,light,'running-lights',unlit);
-  if(map!==46)animate.push((t,g)=>{
+  animate.push((t,g)=>{
    const f=lost(g,far),v=won(g,far),d=far?1:-1;
    shell.rotation.z=lights.rotation.z=d*f*([36,45].includes(map)?.039:.016);
    shell.position.y=lights.position.y=-.21*f;
@@ -52,13 +55,7 @@ export function location65(ctx){
  });
 }
 function sea(ctx,y,color){
- const {world,batch,unlit}=ctx,b=batch();
- b.quad(color,[-110,0,-96],[-110,0,30],[110,0,30],[110,0,-96]);
- put(world,b,'sea65',unlit).position.y=y;
- drift(ctx,world,'ripples',[0xafdfe2,0x7ac1d7,0xffe0bc],210,(mark,i,t)=>{
-  const w=.05+.52*(.5+.5*cos(i*2+t*2));
-  mark(79*noise(i)-40,y+.024,-63*noise(i+730),w,.013);
- });
+ water(ctx,y,true,color);
 }
 function coast(ctx){
  const {batch,world,animate}=ctx;

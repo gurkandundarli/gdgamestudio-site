@@ -10,6 +10,8 @@ function language(){
 }
 export const lang=language();
 const catalog={
+ 'Kapadokya · Şafak':'Cappadocia · Dawn','İstanbul Boğazı':'Bosphorus Yachts','Karadeniz Yaylaları':'Black Sea Highlands','İsviçre Alpleri':'Swiss Alps','Rio de Janeiro':'Rio de Janeiro','Şanghay':'Shanghai','Norveç Fiyortları':'Norwegian Fjords','Avustralya':'Australia','Kanada · Yangın Hattı':'Canada · Fireline','Dolomitler · BMW GS':'Dolomites · BMW GS',
+ 'YÖN DEĞİŞTİR':'CHANGE LANES','VİRAJA GİR':'LEAN INTO THE TURN',
  'Boğaz Köprüsü': 'Bosphorus Bridge', 'Formula': 'Formula', 'Süper Tankerler': 'Supertankers', 'Yanardağ': 'Volcano', 'Amazon': 'Amazon', 'Uzay İstasyonu': 'Space Station', 'Kargo Uçakları': 'Cargo Planes', 'Çöl Rallisi': 'Desert Rally',
  'İstanbul Otoyolu': 'Istanbul Highway', 'Alp Kayak Merkezi': 'Alpine Ski Resort', 'Hortum': 'Tornado', 'Korsan Gemileri': 'Pirate Ships', 'Şantiye': 'Construction Site', 'Ay Yüzeyi': 'Moon Surface', 'Siber Şehir': 'Cyber City', 'Savaş Jetleri': 'Fighter Jets', 'Tsunami': 'Tsunami', 'Orta Çağ Kalesi': 'Medieval Castle',
  'Antalya Sahil Yolu': 'Antalya Coast', 'Gize Piramitleri': 'Giza Pyramids', 'Japon Tapınağı': 'Japanese Temple', 'Amazon Şelalesi': 'Amazon Falls', 'Antarktika': 'Antarctica', 'Lav Nehri': 'Lava River', 'Mars Kolonisi': 'Mars Colony', 'Lunapark': 'Funfair', 'Las Vegas': 'Las Vegas', 'Vahşi Batı': 'Wild West', 'Toroslar · BMW GS': 'Taurus Mountains · BMW GS',
