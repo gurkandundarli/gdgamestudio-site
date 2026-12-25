@@ -1,6 +1,6 @@
 import {faces} from './studio55.js';
 import {roadFleet} from './traffic85.js';
-import {rideCamera85,motoMap,garage,mountFighter,showroom} from './moto75.js';
+import {roadY,rideCamera85,motoMap,garage,mountFighter,showroom} from './moto75.js';
 import {contactField} from './contact65.js';
 import {establishingShot,mountainPass,crashShot,vehicleSpeed,governor} from './direction65.js';
 import {cover65,edgeScar75} from './cover65.js';
@@ -678,6 +678,55 @@ function crewTracers(scene){
   if(cursor){geo.setDrawRange(0,cursor/3);attr.needsUpdate=rgb.needsUpdate=true;mesh.visible=true}
  };
 }
+// Two merged meshes share geometry on both roads. Never put a vertical
+// support between the bikes: it would obscure a shot that the server allows.
+export function sectorGates(scene){
+ const parts=[];
+ const ink=0x0b1a30,white=0xf0f8ff;
+ for(const finish of [false,true]){
+  const c=finish?0xffbe35:0x32f3dd;
+  const {box,quad,mesh}=batch();
+  for(const s of [-1,1]){
+   box(ink,0,2.96,4.23*s,.17,.28,1.5);
+   box(c,-.09,2.95,4.23*s,.012,.14,1.35);
+   for(let k=0;k<4;k++)box(ink,-.1,2.95,s*(4.28+k*.16),.018,.2,.058,0,0,s*.46);
+  }
+  box(ink,0,1.71,4.82,.31,3.42,.25);
+  box(c,-.16,1.81,4.82,.018,2.86,.092);
+  box(ink,0,.19,4.82,.8,.38,.56);
+  box(ink,0,2.81,4.33,.14,.13,1.44,0,0,.79);
+  box(ink,0,3.45,0,.16,.62,9.8);
+  box(c,0,3.15,0,.18,.053,9.8);
+  box(white,0,3.76,0,.18,.036,9.8);
+  for(const s of [-1,1]){
+   for(let k=0;k<3;k++)box(c,-.1,3.48,s*(3.3+k*.26),.018,.45,.154,0,0,s*.43);
+   for(let k=0;k<8;k++)box(c,k*-.86-.64,.028,s*3.04,.54,.014,.104);
+  }
+  for(let i=0;i<24;i++)for(let j=0;j<2;j++){
+   const stripe=(i+j)%2===0,z=(i-12)*.25,x=(j-1)*.25,y=.034;
+   quad(finish?(stripe?white:ink):c,[x,y,z],[x,y,z+.25],[x+.25,y,z+.25],[x+.25,y,z]);
+   if(finish&&stripe)quad(white,[-.091,3.22+j*.25,z],[-.091,3.22+j*.25,z+.25],[-.091,3.47+j*.25,z+.25],[-.091,3.47+j*.25,z]);
+  }
+  if(!finish)for(let j=0;j<14;j++)box(j%2?white:c,-.09,3.45,(j-6.5)*.38,.02,.19,.21,0,0,-.48);
+  const obj=mesh(unlit);
+  for(const side of [0,1]){
+   const m=side?obj.clone():obj;
+   m.visible=false;m.name=(finish?'finish-':'split-')+side;
+   m.scale.z=side?-1:1;scene.add(m);parts.push(m);
+  }
+ }
+ return g=>{
+  for(let n=0;n<4;n++){
+   const part=parts[n],i=n%2,b=g.sprint&&g.crew95?.[i];
+   if(!b){part.visible=false;continue}
+   const remain=(n<2?b.distance<265?250:500:750)-b.distance;
+   part.visible=remain<=82&&remain>=-14;
+   if(part.visible){
+    part.position.set(b.x+remain,roadY,-22*i);
+   }
+  }
+ };
+}
 export function createArena(target){
  const can=document.createElement('canvas');
  const gl=can.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:false});
@@ -704,6 +753,7 @@ export function createArena(target){
  }
  const rig=lightRig(scene,sunlight,ambient,rim,fallback),effects=actionEffects(scene,fallback);
  const contact=contactField(scene,fallback),traces105=crewTracers(scene);
+ let gates;
  const cinema=fallback?null:cineLight(renderer,scene);
  let currentMap,location,blocks=[],me,foe,decoy,meShadow,foeShadow,fakeShadow;
  function loadMap(map=0){
@@ -969,7 +1019,7 @@ export function createArena(target){
    const surprise=!close||reduced?.matches?0:close.d*Math.sin(pi*clamp((t-close.at)/.37,0,1));
    return {map:currentMap,mounted,travelX:dir*(far?ex:px),
     rideSpeed:mounted?(g.crew95?.[far?1:0]?.speed??g.rideSpeed??20):0,crew:!!g.crew95,
-    brace:(far?g.eBrace:g.pBrace)||0,radio:(far?g.eRadio:g.pRadio)||0,
+    tuck:(far?g.eTuck:g.pTuck)||0,brace:(far?g.eBrace:g.pBrace)||0,radio:(far?g.eRadio:g.pRadio)||0,
     accel:mounted?(actor.ride85?.accel??(far?g.eAccel:g.pAccel)??0):0,
     bank:mounted?(actor.ride85?.bank||0):bank,dodge:mounted&&!reduced?.matches?clamp(stride,-1,1):0,surprise,
     saddleYaw:-pi*.5-actor.root.rotation.y,blast,rain:rainOn(g),water:[20,29,34,48,53].includes(currentMap)?.35+.3*Math.sin(windTime*1.55):0,
@@ -1145,6 +1195,8 @@ export function createArena(target){
   if(mounted&&g.crew95&&g.crewCamera){g.crewCamera(camera,me,foe);focus=0}
   camera.updateProjectionMatrix();camera.updateMatrixWorld();
   traces105(g,camera,me,foe,reduced?.matches);
+  if(g.sprint&&g.crew95&&!gates)gates=sectorGates(scene);
+  gates?.(g);
   debris.update(dt,currentMap>=5,edge,currentMap);fuses.update(g,dt);
   const level=light?0:Math.max(1,quality-pressure);
   rig.step(g,reduced?.matches?0:windTime,light,level,me,foe);

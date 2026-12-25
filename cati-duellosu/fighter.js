@@ -1,4 +1,4 @@
-import {movement,retort,step,reflex,attention,slip} from './cast95.js';
+import {movement,retort,step,reflex,attention,slip,followThrough,catchStep} from './cast95.js';
 import {tailoring,patina,epaulette} from './tailor85.js';
 import {fieldKit,punctures,deposits} from './detail75.js';
 import {blend} from './sculpt65.js';
@@ -7,6 +7,7 @@ import {character,entrance,arrival,flourish,footing} from './personality55.js';
 import {ragdoll} from './ragdoll45.js';
 import {appearance,portrait} from './costume45.js';
 import * as T from './three.module.js';
+import {weapons} from './rules.js';
 import {gearParts,skyConditions,tuneGun} from './ballistics.js';
 
 // Presentation only. The turn's authoritative wind determines the direction.
@@ -68,7 +69,10 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
   const textileSurface=material.clone();
   textileSurface.name='cloth';
   const parts=gearParts(kit?.gear);
-  const recoilPeak=enemy?1:tuneGun({head:0,body:0,bolt:1000},kit?.gear).recoil;
+  const timing=tuneGun(weapons[weapon]||weapons[0],kit?.gear);
+  const recoilPeak=enemy?1:timing.recoil;
+  const cycleTime=Math.min(.94,timing.bolt*.00094);
+  const follow={},plant={};
   const cache=new Map(), colour=new T.Color();
   function batch(group) {
     if (!cache.has(group)) cache.set(group,{v:[],c:[],indices:[]});
@@ -1099,6 +1103,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const mounted=motion.mounted&&!f;
     const seatWeight=motion.mounted?1-smooth(f,.013,.329):0;
     intercom.visible=!!motion.mounted;
+    const aero=mounted?clamp(motion.tuck||0,0,1):0;
     const saddleAngle=motion.saddleYaw??(-pi*.5-root.rotation.y);
     if(seatWeight){
       saddle.setFromAxisAngle(upAxis,saddleAngle);
@@ -1198,8 +1203,15 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const grip=smooth(reload,.05,.21)-smooth(reload,.73,.91);
     const fetch=smooth(reload,.307,.434)-smooth(reload,.471,.637);
     const remove=smooth(reload,light?.134:.21,heavy?.48:.421)-smooth(reload,light?.48:.52,heavy?.759:.73);
+    // Recover shot age from the same envelope as ejection. Cooldown is
+    // determined by the weapon and its fitted parts, including fast kits.
+    const fireAge=-Math.log(clamp(kick/recoilPeak,1e-5,1))/(enemy?9:10);
+    const freePose=quiet||motion.mounted||f||v||motion.air||motion.roll?0:(1-presenting)*(1-flinch)*(1-hit);
+    const manual=!light&&!tactical;
+    followThrough(follow,fireAge/cycleTime,manual,reload?0:freePose);
+    catchStep(plant,braking,gait,freePose*(1-crouch)*(1-Math.min(1,Math.abs(stride))));
     const rack=hop(reload,.75,.94);
-    const workBolt=smooth(reload,.713,.796)-smooth(reload,.893,.982);
+    const workBolt=Math.max(follow.hand,smooth(reload,.713,.796)-smooth(reload,.893,.982));
     const openGrip=hop(reload,.294,.457)+hop(reload,.69,.841);
     aim=clamp(aim,0,1)*(1-check)*(1-v)*(1-enter.beat);
     const hold=clamp(motion.hold??smooth(aim,.76,1),0,1)*alive*(1-check);
@@ -1228,7 +1240,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const grin=Math.max(relief,.13*flinch,success,v*(.31+.45*cue.sway),enter.grin,
       naturalSmile*(1-strain)*(1-aim)*(1-miss)*(1-wince)*alive);
     const sigh=Math.sin(t*(cue.rate+1.74))*strain;
-    const scowl=clamp(.12*wake.air+.15*tension+.28*aim+.43*hit+.22*miss+.21*strain+.091*hold,0,.87);
+    const scowl=clamp(.22*aero+.22*follow.compress+.12*wake.air+.15*tension+.28*aim+.43*hit+.22*miss+.21*strain+.091*hold,0,.87);
     eyes.scale.y=Math.max(.048,(1-scowl)*(1-shut)*(1-smooth(f,.08,.37))*(1-wince));
     eyes.scale.y=mix(eyes.scale.y,1.24,astonished*(1-smooth(f,0,.09)));
     eyes.scale.y=Math.max(.042,eyes.scale.y*(1-.79*(enter.pop||0)));
@@ -1261,7 +1273,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       lips.needsUpdate=true;
       previousCurve=curve;previousGrin=grin;
     }
-    const speech=Math.max(enter.speech||0,wake.speech);
+    const speech=Math.max(enter.speech||0,wake.speech,.45*follow.breathe);
     mouth.position.y=-.117-.008*speech-.005*astonished;
     mouth.rotation.z=.052*calm.brow+.078*counter;
     mouth.position.x=.004*counter;
@@ -1294,11 +1306,11 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       // A fresh magazine comes from the belt while the old one falls.
       magazine.visible=discard>.17;
     }else magazine.visible=true;
-    const action=Math.max(rack,Math.sin(pi*clamp(kick,0,1)));
+    const action=Math.max(rack,follow.slide,manual&&freePose&&!reload?0:Math.sin(pi*clamp(kick,0,1)));
     const seat=hop(reload,heavy?.725:.69,heavy?.805:.773);
     bolt.position.z=(heavy?.158:precision?.146:light?.104:.114)*action;
-    bolt.position.y=.016*rack;
-    bolt.rotation.z=(precision?.72:light?.22:.46)*rack;
+    bolt.position.y=.016*(rack+follow.latch);
+    bolt.rotation.z=(precision?.72:light?.22:.46)*(rack+follow.latch);
     trigger.rotation.x=-.49*Math.min(1,kick*2);
     const injury=quiet?0:Math.sin(pi*hit)*alive;
     const limp=region==='leg'?injury:0;
@@ -1326,7 +1338,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const stagger=Math.sin(pi*hit)*hit;
     // Invert the recoil envelope used by the live match. At 190 ms the
     // world-space particle takes over and can bounce independently.
-    const age=-Math.log(clamp(kick/recoilPeak,1e-5,1))/(enemy?9:10);
+    const age=f?-Math.log(clamp(kick/recoilPeak,1e-5,1))/(enemy?9:10):fireAge;
     const flight=Math.min(.19,age);
     casing.visible=!quiet&&age<=.19;
     casing.position.set(.071+1.84*flight,.033+1.31*flight-.5*gravity*flight*flight,-.341+.38*flight);
@@ -1383,6 +1395,16 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     torso.rotation.z+=.36*calm.tilt+.038*liftArc-.092*counter;
     torso.position.x+=.018*calm.ribs;
     torso.position.y-=.22*calm.low;
+    const drive=follow.compress*mass;
+    const lag=plant.roll-.47*plant.return;
+    // The weapon pushes the shoulder first. Absorb it at the hips and
+    // counter-rotate the rib cage before the sight returns to the eye.
+    torso.position.y-=plant.drop+.027*drive*(1-crouch);
+    torso.position.x+=.036*plant.load-.016*plant.return;
+    torso.position.z+=.019*drive-.017*follow.recover;
+    torso.rotation.z+=-.067*lag+.046*follow.set;
+    torso.rotation.y+=.178*follow.set-.069*follow.recover-.165*plant.load;
+    torso.rotation.x+=.069*drive-.058*follow.recover-1.26*plant.drop;
     if(seatWeight){
       torso.position.lerp(wrist.set(0,.91,0),seatWeight);
       const twist=seatWeight*along*(.48-.23*aim+.066*accel-.093*flinch);
@@ -1394,12 +1416,33 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       torso.rotation.z=mix(torso.rotation.z,roll,seatWeight);
     }
     head.position.set(.054*aim*(1-slack),.805-.052*aim,-.044-.021*aim);
+    torso.scale.y=1;
+    head.scale.y=.954;
     if(mounted){
       vtx.copy(head.position).applyQuaternion(torso.quaternion);
       vtx.y=clamp(vtx.y+.006*ripple-.028*flinch,.743,.789);
       vtx.x=.128*Math.tanh((vtx.x-.081*evade-.056*dodgeShot)/.128);
       vtx.z=.142*Math.tanh((vtx.z+.108*surprise)/.142);
+      if(aero){
+        vtx.applyQuaternion(resting.copy(torso.quaternion).invert()).multiply(torso.scale).applyQuaternion(torso.quaternion);
+        // The rider looks across the road. Fold in motorcycle axes, then
+        // solve the neck to match the server's head travel at any heading.
+        // The hips slide towards the tail of the seat as the rider folds.
+        // Compress the jacket vertically and keep the head full-sized.
+        torso.position.x+=.102*along*aero;
+        torso.position.z+=.102*across*aero;
+        torso.position.y-=.043*aero;
+        torso.scale.y=1-.184*aero;
+        head.scale.y=.954/torso.scale.y;
+        vtx.x-=(.16+.102)*along*aero;
+        vtx.y-=(.27-.043)*aero;
+        vtx.z-=(.16+.102)*across*aero;
+        const rel=saddleAngle-torso.rotation.y;
+        torso.rotation.x-=.45*Math.cos(rel)*aero;
+        torso.rotation.z+=.45*Math.sin(rel)*aero;
+      }
       head.position.copy(vtx).applyQuaternion(resting.copy(torso.quaternion).invert());
+      if(aero)head.position.divide(torso.scale);
     }
     // The online referee uses a fixed crouching silhouette. Blend out
     // excess spine tilt before solving arms and legs so a sprint on a
@@ -1436,6 +1479,9 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       head.rotation.z+=.55*inertiaX;
       head.rotation.x-=.6*inertiaZ;
     }
+    head.rotation.x+=.11*drive-.126*follow.slide-.087*follow.set+.061*follow.recover-.193*aero;
+    head.rotation.y+=.154*plant.load-.113*follow.set-.285*along*aero;
+    head.rotation.z+=.057*lag+.136*follow.set-.24*Math.sin(saddleAngle-torso.rotation.y)*aero;
     if(bones){
       const pelvis=bones[0],chest=bones[1],skull=bones[2];
       torso.position.lerp(pelvis,.34*physical);
@@ -1456,6 +1502,8 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     pelvis.rotation.set(-.39*seatWeight*torso.rotation.x,
       mix((.147*stride*Math.cos(phase)-.45*enter.turn-.096*side*staggerStep)*(1-slack),waistTwist,seatWeight),
       -.58*seatWeight*torso.rotation.z-1.38*transfer);
+    pelvis.rotation.y+=.149*plant.load-.163*follow.set;
+    pelvis.rotation.z+=.075*plant.roll-.033*follow.set;
     if(f>0){
       // Hips land first. The pack then takes the weight, followed by the
       // shoulder and the back of the head, with a smaller trailing recoil.
@@ -1516,6 +1564,14 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     gun.rotation.y+=.28*calm.ribs-.081*liftArc;
     gun.rotation.z-=.14*guard+side*.091*tenderArm+.132*liftArc+.144*counter+.094*calm.ribs;
     gun.rotation.x-=.147*duck+.084*guardChest;
+    // The receiver rolls in towards the support hand. Avoid pointing the
+    // barrel at the floor during a low crouch or passing through the cheek.
+    gun.rotation.x-=.136*follow.set*(1-crouch)+.088*follow.slide*(1-crouch)-.026*follow.recover;
+    gun.rotation.y+=.168*follow.set+.13*lag*(1-aim);
+    gun.rotation.z-=.34*follow.set+.121*follow.slide+.16*lag;
+    gun.position.x+=.066*follow.set+.054*plant.load;
+    gun.position.y-=.113*follow.set*(1-.73*crouch)+.031*follow.slide+.58*plant.drop;
+    gun.position.z+=.059*follow.set;
     const sling=warm||scanGlass;
     if(sling){
       // Both hands are busy. Hang the rifle behind the right shoulder.
@@ -1533,6 +1589,13 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       gun.rotation.z+=.31*inertiaX-.16*bank;
       gun.rotation.x+=.232*inertiaZ+.022*wake.buffet*(1-.83*wake.clamp);
       gun.position.y+=.009*wake.ripple*(1-.79*wake.clamp);
+      if(aero){
+        // Fold the stock across the chest and off the line of the visor.
+        gun.position.lerp(wrist.set(.157-.025*along,1.135,-.15-.025*across),aero);
+        gun.rotation.x=mix(gun.rotation.x,-.244,aero);
+        gun.rotation.y=mix(gun.rotation.y,.46,aero);
+        gun.rotation.z=mix(gun.rotation.z,-.56,aero);
+      }
     }
     if(twirl){
       // Spin about the grip, not the butt. The wrist stays in place.
@@ -1636,7 +1699,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       const reach=(s<0?.091:.062)*aim+.031*crouch;
       const shrug=(enter.shrug||0)*s;
       const brace=Math.max(0,guard*s);
-      const shrugY=liftChest+.024*liftArc+.018*wake.clamp+.015*calm.brow*s
+      const shrugY=.039*follow.slide*s-.026*aero+.018*plant.roll*s+liftChest+.024*liftArc+.018*wake.clamp+.015*calm.brow*s
         +.013*wake.buffet*(1-.71*wake.clamp)-.025*strike*(s===side)+.047*brace+.023*duck+.019*kick*(s>0?1:.34)
         -(s===side?.049*tenderArm:0)+.068*shrug+.04*wince+.027*flinch+.02*surprise-.045*shoulder*(s===side);
       const rollIn=.032*brace+.016*(s<0?grip:workBolt)+.042*shrug+.04*seatWeight*(s<0?1:-.42)+.028*flinch;
@@ -1655,12 +1718,12 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       const tightening=enter.signal===1?presenting:0;
       tab.rotation.z=-s*.53*tightening;
       tab.scale.z=.74+tightening*(1.07+5*enter.wave);
-      const palm=Math.max(s<0?.81*openGrip:.66*workBolt,openPalm,warm*.89,.77*letGo,.51*reachEdge);
+      const palm=Math.max(s<0?.81*openGrip:Math.max(.66*workBolt,.84*follow.fingers),openPalm,warm*.89,.77*letGo,.51*reachEdge);
       thumb.rotation.set(.135+.59*palm,s*(.05-.76*palm+.19*kick),s*(.32-.39*palm));
       thumbTip.rotation.y=s*(-.46+.52*palm-.18*grip);
       for(let n=0;n<digits.length;n++){
         const gestureFinger=s<0?(n<2?peace+lift:0)+(n===0?point:0):0;
-        const relax=s<0?openGrip*(.38+.085*n)+(n===0?(enter.beckon||0)*.54:0):workBolt*(n===0?.23:.57);
+        const relax=s<0?openGrip*(.38+.085*n)+(n===0?(enter.beckon||0)*.54:0):Math.max(follow.fingers*(.88-.09*n),workBolt*(n===0?.23:.57)*(1-.81*follow.latch));
         const stretch=Math.min(1,relax+(s<0&&enter.signal===3&&n===0?presenting*(.67+enter.wave*3):0)+openPalm+gestureFinger+.89*reachEdge+
           .83*warm+letGo*(.91-.075*n)-.18*open);
         const curl=(s>0&&!n?.69+.49*kick+.14*tension:1.29+.069*n+.081*tension)*s*(1-stretch);
@@ -1671,7 +1734,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
         digits[n].scale.z=1+.29*stretch;
       }
       if(s>0&&workBolt){
-        resting.setFromEuler(rest.set(.16,-.08,-.67)).premultiply(gun.quaternion);
+        resting.setFromEuler(rest.set(.16,-.08,-.67+.42*follow.latch)).premultiply(gun.quaternion);
         hand.quaternion.slerp(resting,workBolt);
       }
       if(s<0){
@@ -1783,7 +1846,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       hand.position.copy(end);
       // Draw the elbows in near cover. Open the support elbow for the
       // magazine and let the firing elbow rise while working the bolt.
-      const flare=gait.elbow-.23*wake.clamp-.12*wake.air-.18*liftArc+.27*strike*(s===side)+.55*(s<0?grip:workBolt)+.21*brace+.12*kick-.18*crouch-.12*aim;
+      const flare=gait.elbow-.57*aero+.34*follow.slide*(s>0)-.12*lag*s-.23*wake.clamp-.12*wake.air-.18*liftArc+.27*strike*(s===side)+.55*(s<0?grip:workBolt)+.21*brace+.12*kick-.18*crouch-.12*aim;
       pole.set(s*mix(Math.max(.13,(s>0?1.11:.33+1.47*freeHand)+flare),.231,loose),
         -1+.24*brace+.27*workBolt,.44+.551*loose+.17*shoulder+.09*s*peek);
       if(bones)pole.lerp(direction.subVectors(bones[base+1],bones[base]).normalize(),physical*.58);
@@ -1813,10 +1876,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
         end.z-=.09*enter.step;
         end.x-=.04*enter.step;
       }
-      if(s*braking>0){
-        end.x+=braking*.157;
-        end.y+=.083*Math.sin(Math.abs(braking)*pi);
-      }
+
       if(s===side&&(strain||tenderLeg)){
         const drag=Math.max(strain,tenderLeg);
         end.x-=.078*drag*cycle*stride*arch;
@@ -1840,6 +1900,15 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       boot.position.copy(end);
       boot.rotation.set(-.312*speed*foot.roll+.682*sweep+.12*ankle,
         -s*(gait.splay+planted*.128+.388*sweep+.084*arch*speed),-.125*stride*arch+s*.65*sweep,'YXZ');
+      if(s*plant.roll<0){
+        // Peel just the trailing heel. Cancel the ankle's orbit around
+        // the front of the sole so the toe stays on its planted spot.
+        const z=-.235*boot.scale.z;
+        wrist.set(0,-.105,z).applyQuaternion(boot.quaternion);
+        boot.rotation.x-=plant.heel;
+        boot.position.add(wrist.sub(direction.set(0,-.105,z).applyQuaternion(boot.quaternion)));
+        end.copy(boot.position);
+      }
       if(walking&&!f&&speed&&arch){
         // Roll over the toe at lift-off, then the heel as the shoe lands.
         // Cancel the orbit about the ankle in sole space before solving IK,
@@ -1945,7 +2014,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const settle=motion.tumble||air?0:clothFall;
     const lateral=stride-.52*braking+tuck*(motion.dir||1)*.49+1.56*whirl+.64*evade;
     const gust=wind+2.2*whirl*Math.sin(pivotTurn);
-    const turnWake=.34*calm.turn+.21*counter+.22*liftArc+.116*wake.ripple+.79*braking+.55*guard-.47*glance+.49*whirl+.73*side*recoilPain-.46*peek-.51*side*whip;
+    const turnWake=.64*follow.slide-.35*follow.recover-.62*lag+.34*calm.turn+.21*counter+.22*liftArc+.116*wake.ripple+.79*braking+.55*guard-.47*glance+.49*whirl+.73*side*recoilPain-.46*peek-.51*side*whip;
     const stepBeat=.29*wake.ripple+.87*speed*Math.cos(phase*2-.5)+.68*duck-.48*bodyImpact+.61*bounce;
     drape(clock,gust,lateral,kick+hitPulse+(enter.toss||0)*1.56+1.43*whirl,crouch,tuck,air,settle,motion.tumble,quiet,wet,shock,rotor,rush,Math.max(Math.abs(shock),blast&&f?.88:0,smooth(damage,.23,.94)),mounted,turnWake,stepBeat);
     for(let j=0;j<2;j++) {

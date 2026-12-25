@@ -24,7 +24,7 @@ export function openGarage75(body,hub,acquire,map,night){
  const cam=opts('view',t('Kamera','Camera'),['360°',...[1,2,3].map(m=>cameraLabel(m,t))],prefs.camera);
  const mode=opts('style',t('Mod','Mode'),[t('Düello','Duel'),t('Kovalamaca','Pursuit')],prefs.chase);
  body.innerHTML='<div class="garage75"><div class="route75"><div>'+link(46,t('Toroslar','Taurus'))+link(56,t('Dolomitler','Dolomites'))+'</div><button type="button" data-x="tour">'+t('Tüm arenalar','All arenas')+'</button></div>'+
- '<div class="track75"><button type="button" class="crewGate95" data-x="crew95"><b>2v2</b><span>'+t('Sürücü + Artçı','Driver + Gunner')+'</span><i>›</i></button><div class="rideCanvas75" role="img" aria-label="'+t('Motosiklet önizlemesi. Döndürmek için sürükle.','Motorcycle preview. Drag to rotate.')+'" tabindex="0"></div>'+
+ '<div class="track75"><button type="button" class="crewGate95" data-x="crew95"><b>2v2</b><span>'+t('Düello / Sprint','Duel / Sprint')+'</span><i>›</i></button><div class="rideCanvas75" role="img" aria-label="'+t('Motosiklet önizlemesi. Döndürmek için sürükle.','Motorcycle preview. Drag to rotate.')+'" tabindex="0"></div>'+
  '<div class="name75">'+svg+'<span><small></small><strong></strong></span></div><div class="drag75">360°　'+t('Sürükle','Drag')+'</div></div>'+
  '<div class="setup85">'+mode+cam+accessory+'</div>'+
  '<div class="bikes75">'+bikes75.map((b,n)=>choose(n,selected)).join('')+'</div>'+

@@ -120,3 +120,34 @@ export function slip(out,t,speed,active,brace,radio){
  out.speech=contact*(.15+.85*syllable*syllable);
  return out;
 }
+
+// One shot has several distinct timings. The wrist leaves the grip before
+// the bolt lifts, locks for its travel, and wraps the grip as the sight settles.
+// A self-loading rifle stays in the hand. No frame history or new tweens.
+export function followThrough(out,u,manual,weight){
+ const tension=weight*(ease(u,.012,.19)-ease(u,.54,.89));
+ const job=manual?weight:0;
+ out.hand=job*(ease(u,.077,.234)-ease(u,.72,.909));
+ out.latch=job*(ease(u,.239,.323)-ease(u,.631,.717));
+ out.slide=job*(ease(u,.321,.468)-ease(u,.501,.631));
+ out.fingers=job*((ease(u,.064,.136)-ease(u,.182,.251))+
+                      (ease(u,.687,.76)-ease(u,.813,.942)));
+ out.set=tension*(manual?1:.28);
+ out.compress=weight*(ease(u,0,.108)-ease(u,.124,.42));
+ out.breathe=weight*(ease(u,.273,.52)-ease(u,.559,.938));
+ out.recover=weight*(ease(u,.522,.723)-ease(u,.754,1));
+ return out;
+}
+
+// Load the lead leg, peel the opposite heel, then unwind from the waist.
+// Brake strength decays towards zero. The delay between hip and shoulder
+// peaks also drives the scarf and gear, like a weight transfer on a landing.
+export function catchStep(out,brake,gait,weight){
+ const u=1-Math.abs(brake),dir=Math.sign(brake)*weight;
+ out.load=dir*(ease(u,0,.34)-ease(u,.41,.912));
+ out.roll=dir*(ease(u,0,.45)-ease(u,.563,.985));
+ out.return=dir*(ease(u,.48,.81)-ease(u,.81,1));
+ out.drop=Math.abs(out.load)*(.032+gait.compress*.52);
+ out.heel=Math.abs(out.roll)*(.235+gait.lift*1.4);
+ return out;
+}

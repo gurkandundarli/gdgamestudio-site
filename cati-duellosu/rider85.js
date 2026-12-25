@@ -177,6 +177,8 @@ export function rider85(ctx,body){
  suit.solid(ball,ink,.184,.448,0,.384,.654,.453,rot(0,0,-.379));
  suit.solid(ball,c,.292,.691,0,.382,.446,.539,rot(0,0,-.386));
  suit.solid(ball,rubber,.486,.993,0,.227,.246,.251);
+ suit.solid(ball,graphite,.486,1.071,0,.197,.291,.224);
+ suit.solid(tube,rubber,.488,1.024,0,.261,.061,.294,rot(0,0,-.261));
  suit.solid(ball,graphite,-.129,.597,0,.241,.501,.367,rot(0,0,-.391));
  for(let i=0;i<5;i++)suit.box(i===2?silver:ink,-.373+.067*i,.381+.141*i,0,.101,.114,.481,-.394);
  suit.box(silver,.567,.629,0,.028,.588,.027,-.358);
@@ -245,6 +247,27 @@ export function rider85(ctx,body){
   beam(helmet,c,[.357,.312,.345*s],[.638,.262,.28*s],.046);
  }
  helmet.box(c,.356,.312,0,.616,.053,.725,-.142);
+ // Directional intercom, perforated chin guard and visor tear-off
+ // tabs on each shell. Matte surfaces contrast the specular visor.
+ helmet.box(rubber,-.191,-.084,-.444,.258,.135,.072,-.166);
+ helmet.box(graphite,-.21,-.073,-.482,.183,.092,.024,-.166);
+ helmet.box(cyan,-.249,-.065,-.495,.052,.024,.009,-.166);
+ for(const d of sides){
+  helmet.box(white,.032,.106,.453*d,.159,.035,.025,-.121);
+  for(let i=0;i<3;i++)helmet.box(ink,.234+.051*i,-.256+.011*i,.332*d,.028,.071,.043,-.29);
+  // Wrap a contrasting diagonal patch over each shoulder and upper arm.
+  suit.box(ink,.17,.81,d*.579,.128,.174,.071,-.33);
+  suit.box(white,.148,.846,d*.62,.111,.044,.013,-.33);
+  suit.box(c,.161,.791,d*.62,.111,.033,.014,-.33);
+  suit.box(silver,-.202,.753,d*.263,.087,.268,.177,-.395);
+  suit.box(rubber,-.211,.731,d*.254,.11,.203,.144,-.395);
+ }
+ // A padded panel and chevrons across the back give the chase camera a
+ // distinct silhouette as the rider folds behind the screen.
+ for(let j=0;j<3;j++)for(const d of sides){
+  const y=.416+.119*j,x=-.423+.057*j;
+  beam(suit,j===1?c:pearl,[x,y,0],[x+.045,y+.098,d*.223],.039);
+ }
  const sky=visorGlass(neck);
  light.box(0xc9efff,0,0,0,.011,.021,.187,-.21);
  put(jacket,suit,'riding-suit',leather).castShadow=true;
@@ -259,7 +282,7 @@ export function rider85(ctx,body){
  return (t,steer,bank,accel,rough,speed,f,win,cue=0,jolt=0,night=false)=>{
   // A shoulder check and a brief left-hand signal accompany the passenger.
   // Use the same replicated gesture clock. Never release the throttle.
-  const signal=smooth(cue,.025,.26)*(1-smooth(cue,.57,.89));
+  const signal=smooth(cue,.025,.26)*(1-smooth(cue,.57,.89))*(1-smooth(road.tuck,0,.19));
   const brace=sin(pi*jolt/.45);
   turnBars(steer,t,rough);dash(speed,accel);
   sky(t,road.tunnel,night);
@@ -271,11 +294,17 @@ export function rider85(ctx,body){
   // shoulder. In a reload the driver looks across to the pillion once.
   const load=1-release,assist=load*road.assist,check=load*road.check;
   const recoil=load*sin(pi*(1-road.kick))*road.kick,side=far?-1:1;
-  const damping=1-.73*assist,weight=load*(.218*bank*damping+.041*side*recoil);
+  const tuck=load*road.tuck,burden=load*road.chatter;
+  const wind=load*road.gustLoad;
+  const damping=1-.73*assist,weight=load*(.218*bank*damping+.041*side*recoil)*(1-.54*tuck);
+  // At speed the pilot grips the tank with the legs and lets the pegs
+  // take the worst of a strike. The head stays quieter than the chassis.
+  const unload=burden*(.076+.043*sin(road.dist*4.12))*(1-tuck);
+  const buffeting=wind*(.69*sin(t*22.7)+.31*sin(t*31.23+side))*(1-.83*tuck);
   road.pilotCheck=check;road.pilotRecoil=recoil;
 
-  const hipX=load*(-.051*accel+.009*sin(t*2.4)*damping+.044*assist);
-  const rise=load*(.027*road.brake+max(0,road.rearTravel)*.31+.033*Math.abs(bank));
+  const hipX=load*(-.051*accel+.009*sin(t*2.4)*damping+.044*assist)-.092*tuck+.023*burden;
+  const rise=load*(.027*road.brake+max(0,road.rearTravel)*.31+.033*Math.abs(bank))+unload;
   rider.position.set(-.612+hipX,2.009+rise,weight);rider.quaternion.identity();
   if(f){
    relative.copy(bike.quaternion).multiply(body.quaternion).invert();
@@ -299,6 +328,26 @@ export function rider85(ctx,body){
   neck.rotation.y+=side*(.619*check+.157*recoil)-.095*steer*load;
   neck.rotation.z+=.157*assist-.137*check-.067*recoil;
 
+  const tandem=road.crew?load:0;
+  // The crew sight uses a rider centre 1.04 m ahead of the pillion.
+  // The pilot bends at the hip first, then extends the chin to keep
+  // looking through the turn as the chest folds onto the tank.
+  jacket.rotation.z+=tandem*(-.235+.116*road.drive+.082*road.brake+.119*assist)-.406*tuck-.068*wind-.081*burden;
+  jacket.rotation.y+=.128*tuck*steer-.079*burden*side;
+  jacket.rotation.x+=.117*tuck*bank-.016*buffeting-.49*bank*tandem;
+  neck.rotation.z+=tandem*.147+.365*tuck+.061*wind+.036*burden+.017*buffeting;
+  neck.rotation.y+=.151*steer*tandem-.093*tuck*bank+.011*buffeting;
+  neck.rotation.x+=.327*bank*tandem;
+  neck.position.set(.591,1.351,0);
+  if(tandem){
+   // Reconstruct in chassis space, keeping a little bob and lateral
+   // movement. Do not shift the seat socket or the hands on the grips.
+   p.copy(neck.position).applyQuaternion(jacket.quaternion).add(rider.position);
+   p.x=T.MathUtils.lerp(p.x,-1.72+(1.04+.16*tuck)/.51,.89*tandem);
+   p.y=T.MathUtils.lerp(p.y,3.355-.428*tuck+unload*.55-.044*brace+.31*bank*bank,.86*tandem);
+   p.z-=.236*tandem*bank;
+   neck.position.copy(p).sub(rider.position).applyQuaternion(pose.copy(jacket.quaternion).invert());
+  }
   const shine=sin(t*3.2+bank)*.327;
   glint.rotation.y=-shine;
   const height=.031+.021*sin(t*3.7),arc=sqrt(1-(height/.217)**2);
@@ -311,19 +360,27 @@ export function rider85(ctx,body){
    end.x+=.923+.612-hipX;end.y+=2.36-2.009-rise;end.z-=weight;
    if(d===-1&&signal>0)end.lerp(finish.set(.59+.074*sin(17*cue),1.28+.052*sin(22*cue),-1.04),signal);
    if(release)end.lerp(finish.set(.62+.44*d-.52*roll,1.67-.93*roll,.886*d+.21*sin(f*8)),release);
-   reach(start,end,joint,dir,pole.set(-.16-.115*assist,-1,(.48+.58*road.brake+.414*assist)*d+.26*bank),.681,.779);
+   reach(start,end,joint,dir,pole.set(-.16-.115*assist-.48*tuck,-1,(.48+.58*road.brake+.414*assist-.23*tuck+.13*burden)*d+.26*bank),.681,.779);
    link(a,start,joint);link(b,joint,end);
    hand.position.copy(end);hand.rotation.set(.036*d+release*d-.093*d*assist,steer-.201*d,-.086-.861*release+(d===-1?1.22*signal-.097*check:-.32*road.drive+.187*road.brake),'YXZ');
   }
   for(const {a,b,d,foot,knee} of legs){
    start.set(.02,.057,.317*d);
    end.set(.106-hipX,-1.063-rise,.664*d-weight);
-   if(release)end.lerp(finish.set(.35+.52*d*roll,-1.544+.334*d*drop,.581*d-.28*roll),release);
-   reach(start,end,joint,dir,pole.set(1,0,d*(.217+.879*max(0,bank*d)*load+.094*road.brake)),.911,.922);
-   link(a,start,joint);link(b,joint,end);
-   knee.position.copy(joint);knee.rotation.x=load*bank*.284;foot.position.copy(end);
    foot.rotation.z=-.8*release+.3*roll-(d>0?.216:.035)*road.brake*load;
    foot.rotation.x=-.168*corner;
+   // The shifter lies under the left boot, the foot brake under the
+   // right. Pivot at the sole, not the ankle, so the peg stays loaded.
+   if(tandem){
+    const shift=max(0,1-Math.abs(speed-Math.round(speed/7)*7)/.78);
+    foot.rotation.z+=.171*tandem*(d<0?shift*accel:0)-.105*tuck-.087*unload;
+    p.set(0,-.116,0).applyQuaternion(foot.quaternion);
+    end.set(.092-hipX,-1.179-rise,.664*d-weight).sub(p);
+   }
+   if(release)end.lerp(finish.set(.35+.52*d*roll,-1.544+.334*d*drop,.581*d-.28*roll),release);
+   reach(start,end,joint,dir,pole.set(1,0,d*(.217+.879*max(0,bank*d)*load+.094*road.brake-.117*tuck+.14*burden)),.911,.922);
+   link(a,start,joint);link(b,joint,end);
+   knee.position.copy(joint);knee.rotation.x=load*bank*.284;foot.position.copy(end);
   }
   if(f>.09){
    // The rolling shoulder, boot and head touch in turn. Evaluate the posed

@@ -88,6 +88,13 @@ function coverFx(point,kind,far){
 const boxPoint=(far,sign)=>({x:far?-hazardX(-sign,g.mounts):hazardX(sign,g.mounts),y:hazardHeight(g.map),z:(far?-DIST+WALL:-WALL)+.17});
 let net=null, mag=1;
 const clock=$('#clock'),connection=$('#connection'), note=$('#onlineNote'), panorama=$('#panorama');
+const runback=document.createElement('button');
+runback.type='button';runback.id='runback107';runback.hidden=true;
+$('#resume').insertAdjacentElement?.('beforebegin',runback);
+runback.onclick=()=>{
+ if(runback.hidden||runback.disabled||!net||net.state.status!=='finished')return;
+ optsBeep();net.again();onlineResult();
+};
 const lobby=makeLobby({create:createRoom,join:joinRoom,cancel:closeLobby,back:closeLobby,begin:()=>{enableSound(audible);sound('button')}});
 const hub=createHub({workshop:showWorkshop,
  enter:({code,token,found})=>enterRoom('sync',code,token,!!found),
@@ -259,7 +266,7 @@ function dialog(kind){
  replay.offer(finished?g:null,arena,panorama,won);
  tools.hidden=!!g&&!paused||help;$('#how').hidden=!!g;
  home.inert=!!kind;stage.inert=!!kind;
- note.hidden=true;$('#resume').disabled=false;$('#resume').hidden=false;
+ runback.hidden=true;note.hidden=true;$('#resume').disabled=false;$('#resume').hidden=false;
  if(!kind){if(g)run();return}
  cancelAnimationFrame(raf);
  $('#exit span').textContent='ANA MENÜ';$('#help').hidden=!help;$('#stats').hidden=!finished;
@@ -329,7 +336,7 @@ window.addEventListener('resize',()=>{
 });
 document.addEventListener('visibilitychange',()=>{
  if(!net){if(document.hidden)pause();return}
- clearControls();if(!document.hidden){net.wake();enableSound(audible)}
+ clearControls();if(!document.hidden)enableSound(audible);
 });
 window.addEventListener('blur',()=>{clearControls();if(!net)pause()});
 function start(){
@@ -384,14 +391,14 @@ function cycleBolt(ms){
  g.readyAt=Math.max(g.readyAt,performance.now()+ms);
  recovery();
 }
-const canShoot=()=>canAim()&&recovery()===0&&(!net||(!net.pending&&Date.now()-net.ack<3300));
+const canShoot=()=>canAim()&&recovery()===0&&(!net||(!net.pending&&!net.stale));
 const lateWindow=120;
 function releaseAim(isTouch){
  if(canShoot()){shoot();return}
  // Keep one deliberate release just before ready. Never replay a tap from
  // the recoil or from an old turn, even when a late reply unblocks input.
  if(!isTouch||!canAim()||recovery()*1000>lateWindow)return;
- if(net&&(net.pending?.op==='fire'&&g.ammo===1||Date.now()-net.ack>=3300))return;
+ if(net&&(net.pending?.op==='fire'&&g.ammo===1||net.stale))return;
  buffered={x:mx,y:my,turn:g.turn,until:performance.now()+lateWindow+40};
 }
 function flushInput(){
@@ -1144,10 +1151,26 @@ function onlineResult(){
   note.textContent=cup?'Sonuç turnuva tablosuna işlendi.':s.practice?tr('Bot maçı lig puanını etkilemedi.','Bot match · Rating unchanged.'):'Lig puanın güncellendi.';
   return;
  }
+ const score=s.series?tr('Seri','Series')+' '+s.series[net.seat]+' – '+s.series[1-net.seat]+' · ':'';
  if(s.quick){
   $('#resume').hidden=false;$('#resume').disabled=false;
   $('#resume span').textContent=s.party?tr('EKİPLE DEVAM','STAY TOGETHER'):tr('YENİ RAKİP','NEW OPPONENT');
-  note.textContent=s.reason==='left'?tr('Rakibin maçtan ayrıldı.','Opponent left the match.'):'';
+  const present=s.status==='finished'&&s.reason==='hp';
+  runback.hidden=s.mode!=='classic'||!present;
+  if(!runback.hidden){
+   const waiting=s.again[net.seat]||net.pending?.op==='again',offered=s.again[1-net.seat];
+   const time=s.offerUntil?' · '+Math.max(0,Math.ceil((s.offerUntil-net.now())/1000))+tr(' sn',' s'):'';
+   runback.disabled=!!waiting;
+   runback.textContent=(waiting?tr('RAKİP BEKLENİYOR','WAITING FOR RIVAL'):offered?
+    tr('RÖVANŞI KABUL ET','ACCEPT REMATCH'):tr('RÖVANŞ','REMATCH'))+time;
+   const next=(s.shooter^((s.turn-1)&1))!==net.seat;
+   const hint=offered?tr('Rakibin rövanş istiyor.','Your rival wants a rematch.'):next?
+    tr('Rövanşta ilk atış senin.','You open the rematch.'):tr('Rövanşta ilk atış rakibin.','Your rival opens the rematch.');
+   if(note.textContent!==score+hint)note.textContent=score+hint;
+  }else{
+   note.textContent=score+(s.reason==='timeout'?tr('Bağlantı süresi doldu.','Connection timed out.'):
+    s.reason==='left'||s.status==='closed'?tr('Rakibin maçtan ayrıldı.','Opponent left the match.'):'');
+  }
   return;
  }
  const closed=s.status==='closed'||s.reason==='left'||s.reason==='timeout';
@@ -1159,8 +1182,8 @@ function onlineResult(){
   note.textContent=tr('Rövanş için oylar','Rematch votes')+' · '+s.votes.filter(Boolean).length+' / 4';
   return;
  }
- note.textContent=closed?(s.reason==='timeout'?'Bağlantı süresi doldu.':'Rakibin odadan ayrıldı.'):
-  s.again[1-net.seat]?'Rakibin rövanş istiyor.':asked?'Rakibinin de rövanşı kabul etmesi gerekiyor.':'İkiniz de rövanş isterseniz yeni maç başlar.';
+ note.textContent=score+tr(closed?(s.reason==='timeout'?'Bağlantı süresi doldu.':'Rakibin odadan ayrıldı.'):
+  s.again[1-net.seat]?'Rakibin rövanş istiyor.':asked?'Rakibinin de rövanşı kabul etmesi gerekiyor.':'İkiniz de rövanş isterseniz yeni maç başlar.');
 }
 function restoreBlock(seat,block,animate,kind='block'){
  const far=seat!==net.seat,sign=far?-1:1;
@@ -1229,7 +1252,7 @@ function shotEvent(event,animate){
   g[mine?'eSmile':'pSmile']=1;sound('miss');fxText(mine?'ISKA':'RAKİP ISKALADI',mine?'#fff':'#66ffde');
  }
 }
-function receiveRoom(s){
+function receiveRoom(s,restored=false){
  if(s.status==='waiting'){
   if(!net.warming&&s.loadouts?.[net.seat]){
    const waiting=net;waiting.warming=true;
@@ -1245,6 +1268,12 @@ function receiveRoom(s){
   g.match=s.match;g.lastShot=0;g.turn=-1;g.seenVersion=net.version;
   g.px=g.targetX=s.pos[seat];g.ex=(g.chase?1:-1)*s.pos[other];
   g.won=false;
+ }
+ if(restored&&!first&&s.status==='playing'){
+  clearControls();g.signalUntil=g.waveRequest=g.manual85=0;
+  g.px=g.targetX=s.pos[seat];g.ex=(g.chase?1:-1)*s.pos[other];
+  g.frame=g.snap=g.blend=null;g.seenVersion=net.version;g.aimTurn=-1;
+  g.nextPing=0;g.backOnline=net.now()+1600;
  }
  g.outage=s.outage||0;
  if(s.waves){
@@ -1346,9 +1375,9 @@ function liveFrame(dt,horizontal,vertical,sway){
  const label=tr((prep?25:s.next?0:left)+' sn');
  if(clock.textContent!==label)clock.textContent=label;
  clock.classList.toggle('low',!prep&&left<=5);
- const lost=Date.now()-net.ack>3000,away=now-s.seenAt[other]>7500;
+ const lost=net.stale,away=now-s.seenAt[other]>7500;
  const assisted=s.relief?.some(Boolean);
- const message=lost?tr('Yeniden bağlanılıyor…'):assisted?tr('Bağlantı kesildi · Geçici bot','Disconnected · Bot covering'):away?tr('Rakibin bağlantısı bekleniyor…'):'';
+ const message=lost?tr('Yeniden bağlanılıyor…'):g.backOnline>now?tr('Bağlantı geri geldi','Back online'):assisted?tr('Bağlantı kesildi · Geçici bot','Disconnected · Bot covering'):away?tr('Rakibin bağlantısı bekleniyor…'):'';
  if(connection.textContent!==message)connection.textContent=message;
  if(connection.hidden===!!message)connection.hidden=!message;
  // Draw a bounded interpolation between two recorded defender positions.

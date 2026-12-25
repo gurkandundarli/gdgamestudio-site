@@ -134,9 +134,9 @@ function fairing(ctx,suspension,model){
    rod(hardware,frameColor,[x,y,z*d],[X,Y,Z*d],.049);
   }
   // Anodised fork tubes, lower wishbones, front calipers.
-  rod(hardware,brass,[1.58,.85,.245*d],[1.077,2.35,.245*d],.077);
+  hardware.solid(tube,brace,1.077,2.35,.246*d,.097,.092,.097,front);
   rod(hardware,brace,[.21,1.19,.32*d],[1.389,1.455,.27*d],.062);
-  rod(hardware,brace,[-1.606,.712,.292*d],[-.46,.975,.28*d],.112);
+  hardware.solid(tube,brace,-.46,.975,.28*d,.129,.153,.129,front);
   rod(hardware,ink,[1.266,1.403,.294*d],[1.034,2.168,.296*d],.016);
   if(!boxer){
     hardware.solid(tube,steel,.08,1.04,d*.485,.31,.15,.31,front);
@@ -214,6 +214,47 @@ function fairing(ctx,suspension,model){
  put(suspension,lamps,'adaptive-projectors',unlit);
  return high;
 }
+// Articulate the final drive and upper fork separately. Both assemblies
+// connect a point on the sprung chassis to the unsprung wheel carrier.
+// Their anchors are evaluated in lean space, so steering, pitch and bank
+// do not drag the crown away from the sliders during a heavy stop.
+function linkages115({batch,low},bike,body){
+ const arm=batch(),tubes=batch();
+ for(const d of sides){
+  const z=d*.284;
+  arm.box(brace,.496,0,z,.91,.182,.162);
+  arm.box(steel,.531,.094,z,.724,.028,.148);
+  arm.box(ink,.477,.01,z+.084*d,.594,.065,.016);
+  arm.box(titanium,.344,.02,z+.096*d,.233,.019,.013);
+  for(const j of [0,1])arm.solid(tube,steel,j,0,z,.106,.166,.106,front);
+  if(!low){
+   beam(arm,silver,[.058,.136,z],[.926,.17,z],.037);
+   for(let i=0;i<4;i++)arm.box(ink,.76+.04*i,.004,z,.022,.214,.188);
+  }
+  const u=d*.25;
+  tubes.solid(tube,brass,0,.641,u,.073,.739,.073);
+  tubes.solid(tube,ink,0,.324,u,.086,.044,.086);
+  tubes.solid(tube,titanium,0,.355,u,.086,.017,.086);
+  if(!low)for(let j=0;j<3;j++)tubes.solid(tube,brace,0,.812+.034*j,u,.079,.016,.079);
+ }
+ const rear=put(bike,arm,'swingarm-link',alloy),fork=put(bike,tubes,'fork-stanchions',alloy);
+ // Both arm halves have the same vertex count. The two GS trims
+ // carry the wheel from the shaft-drive side only.
+ const tip=new T.Vector3(),count=rear.geometry.attributes.position.count;
+ return (s,f,model)=>{
+  rear.geometry.setDrawRange(0,model<2?count/2:count);
+  rear.position.set(-1.61,.745*.96+s.rearRoad,0);
+  tip.set(-.46,.975,0).applyQuaternion(body.quaternion).add(body.position).sub(rear.position);
+  rear.rotation.z=Math.atan2(tip.y,tip.x);
+  rear.scale.x=tip.length();
+  fork.position.set(1.61,.745+s.frontRoad,0);
+  tip.set(1.077,2.35,0).applyQuaternion(body.quaternion).add(body.position).sub(fork.position);
+  const yaw=s.steer+.42*f;
+  // Rotate about the kingpin rather than the world vertical.
+  fork.rotation.set(0,yaw,Math.atan2(-tip.x,tip.y),'ZYX');
+  fork.scale.y=tip.length();
+ };
+}
 export function adventure(ctx){
  const {frame,far,batch,animate,unlit,reduced,low}=ctx;
  const mount=node(frame,'adventure-bike'),bike=node(mount,'lean'),body=node(bike,'suspension');
@@ -221,6 +262,7 @@ export function adventure(ctx){
  const brake=batch();
  const rear=runningGear(ctx,bike,-1.61,true),frontWheel=runningGear(ctx,bike,1.61,false);
  const driver=rider85(ctx,body),cargo=cargo85(ctx,body);
+ const articulate=linkages115(ctx,bike,body);
  seat.userData=body.userData;
  // Coil-over between the swingarm pivot and the sprung subframe.
  const spring=batch();
@@ -254,6 +296,19 @@ export function adventure(ctx){
   streak.quad(0x222530,[-7,.036,z-.05],[-7,.036,z+.05],[.07,.036,z+.041],[.07,.036,z-.041]);
  }
  const tyreMark=put(mount,streak,'slide-trail');
+ // Short, tapered streamlines peel off the panniers and lower guards.
+ // Reconstruct turbulence from distance so rewinding a sprint never
+ // leaves long ribbon segments between the current and previous poses.
+ const wakeSteps=[];
+ const wake=drift({...ctx,animate:wakeSteps},mount,'aero-wake',[0xabc2cc,0xdcecf3,0xaacbe7],18,(mark,i)=>{
+  const phase=mod(noise(i+48)+road.dist*(.103+.039*noise(i+9)),1);
+  const side=i%2?1:-1,strength=road.gustLoad*(.4+.6*road.tuck)*sin(pi*phase);
+  const x=-1.32-phase*(3.91+noise(i+8)*3.42);
+  mark(x,.53+1.34*noise(i+68)+.146*sin(phase*4+i),side*(1.09+.461*phase)-road.yaw*x,
+   strength*(.29+.64*noise(i+7)),strength*.016,-strength*.14);
+ });
+ wake.material=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.27,depthWrite:false,side:T.DoubleSide,forceSinglePass:true});
+ wake.geometry.addEventListener('dispose',()=>wake.material.dispose());
  const spray=drift(ctx,mount,'tyre-water',[0xb9ddee,0xe5f3fb,0x7594aa],98,(mark,i,t)=>{
   const a=mod(noise(i+4)+t*(3.1+noise(i)),1),side=i%2?1:-1;
   const x=(i%5? -1.6:1.61)-a*(3.8+4*noise(i+31));
@@ -280,6 +335,11 @@ export function adventure(ctx){
   const x=hero?(far?-1.54:1.03):(far?g.ex:g.px)??0;
   suspension(road,g,ctx.map,far,t,x,f,hero,still);
   const {wet,tunnel,dist,speed,accel,steer,bank,yaw,brake,drive,slide,bounce,fork,rearDrop,frontRoad,rearRoad,rolling}=road;
+  wake.visible=road.gustLoad>.15&&!still&&!f;
+  if(wake.visible){
+   wake.material.opacity=.1+.18*road.tuck;
+   wakeSteps[0](t,g);
+  }
   const dark=g.night?1:tunnel;
   const assist=road.assist;
   const braking=brake>.235||f>.04;
@@ -293,6 +353,7 @@ export function adventure(ctx){
   body.position.y=.5*(fork+rearDrop);
   body.rotation.z=Math.atan2(fork-rearDrop,3.22);
   body.position.x=-.071*brake+.032*drive;
+  articulate(road,f,model);
   shock.scale.y=1-road.rearTravel/.71;
   shock.position.y=.897+rearRoad;
   frontWheel(model,f,steer,frontRoad,dist,rolling);
@@ -311,7 +372,7 @@ export function adventure(ctx){
   local.copy(seat.position).applyQuaternion(body.quaternion).add(body.position).applyQuaternion(bike.quaternion);
   const z=hero?-9.6*d:road.lane;
   mount.position.set(x-.51*local.x*(1-f)-.42*f,roadY,z-.51*local.z*(1-f)-d*.58*f);
-  spray.scale.set(.68+speed*.016,.55+speed*.025+brake*.32,1+abs(bank)+.64*slide);
+  spray.scale.set(.68+speed*.016+.32*road.tuck,.55+speed*.025+brake*.32+.31*road.chatter,1+abs(bank)+.64*slide+.42*road.gustLoad);
   spray.rotation.y=.58*yaw;
   spray.position.x=-1.61*(1-spray.scale.x);
   if(mist){mist.scale.copy(spray.scale);mist.position.x=spray.position.x;mist.rotation.y=spray.rotation.y}

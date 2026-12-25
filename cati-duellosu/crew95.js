@@ -1,3 +1,4 @@
+import {cue115,sectorSummary,splitRecord,seconds115} from './sprint115.js';
 import {clipRecorder,tweenBike,crewPose,phrases,dolly105,driveLabel,driveRecord} from './tandem105.js';
 import {framePacer,frameStats} from './pacing87.js';
 import {apiURL} from './endpoint.js';
@@ -50,6 +51,8 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
  let state,role=0,token,code,seq=0,epoch=0,seenAt=0,timer,view=0,frame=0,release,observer,arena,stage,session=0,
   pending=null,queuedShot=null,active=true,busy=false,playing=false,aim={x:0,y:1},drag,lastFrame=-1,display,failed=false,revision=[0,0];
  let tape,review=false,rematching=false,point=0,cut=0,paused=false,reviewClock=0,measured=0,dirty=false;
+ let sprint=new URL(location.href).searchParams.get('race')==='750',record=null;
+ const mode=()=>sprint?'Sprint 750 m':t('Düello','Duel');
  const calls=()=>role?['hold','reload','duck']:['attack','pass'];
  const keys=new Set(),press=new Map();
  const clock=()=>epoch+now()-seenAt;
@@ -58,16 +61,36 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
  const save=value=>{try{if(value)sessionStorage.setItem(storeKey,JSON.stringify(value));else sessionStorage.removeItem(storeKey)}catch{}};
  function clearInput(){keys.clear();press.clear();drag=null;for(const b of ui.querySelectorAll('.held95'))b.classList.remove('held95')}
  function cleanup(leave){
-  session++;review=rematching=dirty=false;tape=null;clearTimeout(timer);cancelAnimationFrame(frame);
+  session++;review=rematching=dirty=false;tape=record=null;clearTimeout(timer);cancelAnimationFrame(frame);
   if(leave&&token&&code){save(null);post({op:'leave',token,code},true).catch(()=>{})}
   observer?.disconnect();release?.();clearInput();release=observer=arena=stage=state=code=token=display=pending=queuedShot=null;
   busy=playing=failed=false;lastFrame=-1;seq=0;view=0;aim={x:0,y:1};
  }
- function exit(){if(!active)return;active=false;cleanup(true);ui.close();ui.remove();window.removeEventListener('blur',clearInput);back?.()}
+ function recover115(){
+  if(!active||!playing)return;
+  clearInput();
+  // A stale fire/boost must not execute on return to the foreground.
+  pending=queuedShot=null;
+  if(document.hidden)return;
+  if(now()-seenAt>1200){
+   session++;busy=dirty=false;lastFrame=-1;display.frame=undefined;
+   display.previous=display.g.crew95=null;
+  }
+  poll();
+ }
+ function exit(){
+  if(!active)return;
+  active=false;cleanup(true);ui.close();ui.remove();
+  window.removeEventListener('blur',clearInput);
+  window.removeEventListener('online',recover115);
+  document.removeEventListener('visibilitychange',recover115);
+  back?.();
+ }
  function menu(error=''){
   const resume=stored(),draft=q('input')?.value??invite;
   ui.style.setProperty('--road','url('+(map===46?'toros75.avif':skyline(map))+')');
-  ui.innerHTML='<div class="c95-card">'+closeBtn()+'<small>BMW GS　 /　 2 v 2</small><h2>'+t('İki motor, dört oyuncu','Two bikes, four riders')+'</h2>'+
+  ui.innerHTML='<div class="c95-card garage115">'+closeBtn()+'<div class="headline115"><small>BMW GS　 /　 2 V 2</small><h2>'+route(map)+'</h2></div>'+
+   '<div class="c95-pair choose115">'+btn('classic',t('Düello','Duel'))+btn('sprint','Sprint 750 m')+'</div>'+
    '<div class="c95-pair">'+[46,56].map(id=>btn(id,route(id))).join('')+'</div>'+
    '<div class="c95-pair">'+btn('driver',job(0))+btn('gunner',job(1))+'</div>'+
    '<p class="c95-help"></p>'+
@@ -79,9 +102,12 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
    '<p class="c95-note" role="status"></p></div>';
   q('input').value=draft;
   if(invite)button('join').classList.add('primary95');
+  for(const id of ['classic','sprint'])button(id).setAttribute('aria-pressed',sprint===(id==='sprint'));
   for(const id of [46,56])button(id).setAttribute('aria-pressed',id===map);
   for(const [i,id] of ['driver','gunner'].entries())button(id).setAttribute('aria-pressed',i===role);
-  text('.c95-help',role?t('Hedefe dokun. İşaretle ve ateş et. Telsizle sürücüden çizgiyi tutmasını iste.','Tap to aim. Mark and fire. Call your driver to hold the line.'):
+  text('.c95-help',sprint?(role?
+   t('Rakibi vurarak yavaşlat. Atak için sürücüyle birlikte onay ver. İki saniye hızlanırken ateş edemezsin.','Hit to slow your rival. Both riders tap Boost for two seconds of speed without firing.'):
+   t('750 metreyi ilk bitiren kazanır. Gaz ver ve çizgiyi tut. İkiniz de Atak’a basınca motor iki saniye hızlanır.','First to 750 m wins. Hold the gas and follow the line. Both riders tap Boost for two seconds of speed.')):role?t('Hedefe dokun. İşaretle ve ateş et. Telsizle sürücüden çizgiyi tutmasını iste.','Tap to aim. Mark and fire. Call your driver to hold the line.'):
    t('Sarı çizgiyi yeşil alanda tut. Denge dolunca dokun ve artçının nişanını 2,5 saniye dengele.','Keep yellow inside green. Tap a full stability meter for 2.5 seconds of steady aim.'));
   text('.c95-note',error||t('5 sn sonra boş koltuklara botlar geçer.','Bots take empty seats after 5 seconds.'));
  }
@@ -111,7 +137,7 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
  function waitRoom(){
   if(!q('.c95-roster')){
    prepare95();
-   ui.innerHTML='<div class="c95-card">'+closeBtn()+'<small>BMW GS　·　'+route(state.map)+'</small><h2></h2>'+
+   ui.innerHTML='<div class="c95-card">'+closeBtn()+'<small>'+mode()+'　·　'+route(state.map)+'</small><h2></h2>'+
     (state.private?btn('copy',code+'　⧉','code95'):'')+
     '<div class="c95-roster">'+[0,1,2,3].map(i=>'<div><b>'+('AB'[i>>1])+'　'+job(i)+'</b><span></span></div>').join('')+'</div>'+
     (state.private?btn('share',t('Davet bağlantısını kopyala','Copy invite link'))+btn('pair',t('Rakip ekip bul · 5 sn','Find opponents · 5 s'),'primary95'):'')+
@@ -145,7 +171,7 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
   if(op==='resume')seq=resume.seq||0;
   busy=true;text('.c95-note',t('Bağlanıyor…','Connecting…'));
   try{
-   const response=await post(op==='resume'?{op:'sync',token,code,seq:++seq}:{op,role,code,token,map,night,name:player,loadout:hub.loadout()});
+   const response=await post(op==='resume'?{op:'sync',token,code,seq:++seq}:{op,role,code,token,map,night,sprint,name:player,loadout:hub.loadout()});
    if(key!==session){if(op!=='resume')post({op:'leave',code:response.code,token:issued},true).catch(()=>{});return}
    busy=false;receive(response);
   }catch(e){
@@ -184,12 +210,13 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
    if(['expired','unauthorized','role','invalid'].includes(e.message)){
     save(null);cleanup(false);menu(errorMsg(e));return;
    }
+   if(playing&&pending===cmd){pending=queuedShot=null}
    failed=true;text('.c95-note',t('Yeniden bağlanıyor…','Reconnecting…'));
    timer=setTimeout(poll,600);
   }
  }
  function receive(data){
-  state=data;seenAt=now();epoch=data.now;seq=Math.max(seq,data.seq);code=data.code;role=data.seat%2;map=data.map;night=data.night;
+  state=data;seenAt=now();epoch=data.now;seq=Math.max(seq,data.seq);code=data.code;role=data.seat%2;map=data.map;night=data.night;sprint=!!data.sprint;
   if(data.phase==='end'){
    queuedShot=pending=null;
    if(rematching){votes();timer=setTimeout(poll,850);return}
@@ -202,7 +229,9 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
    tape.push(data);
    // Smooth the bike sockets between network snapshots. Keep the recoil,
    // shot sample and sight offset attached to the displayed simulation tick.
-   display.previous=display.g.crew95;
+   // After a stalled frame do not interpolate from a pose too old to
+   // be accepted by the 600 ms server rewind buffer.
+   display.previous=data.at-(display.frame??data.at)>280?null:display.g.crew95;
    display.from=display.frame??data.at;
    display.target=data.at;
    for(const [i,b] of data.bikes.entries()){
@@ -229,15 +258,17 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
   const result=state.winner<0?t('Berabere','Tie'):win?t('Zafer','Victory'):t('Yenilgi','Defeat');
   const stats=driveRecord(state,my),wins=state.wins||[0,0];
   const cell=(value,label)=>'<div><b>'+value+'</b><span>'+label+'</span></div>';
+  if(sprint&&!record)record=splitRecord(state,my);
   if(!quiet)sound(win?'win':'lose');
-  ui.innerHTML='<div class="c95-card result105">'+closeBtn()+'<small>'+route(state.map)+'　/　'+job(role)+'</small>'+
+  ui.innerHTML='<div class="c95-card result105">'+closeBtn()+'<small>'+route(state.map)+'　/　'+job(role)+'　/　'+mode()+'</small>'+
    '<div class="podium105"><h2>'+result+'</h2><strong>'+wins[my]+' <i>:</i> '+wins[my^1]+'</strong></div>'+
-   '<p>'+t('Seri','Series')+' · '+(state.round||1)+t('. maç',state.round===1?' match':' matches')+'　　'+b.hp+' / '+enemy.hp+' HP　　'+Math.round(b.distance)+' / '+Math.round(enemy.distance)+' m</p>'+
+   '<p>'+t('Seri','Series')+' · '+(state.round||1)+t('. maç',state.round===1?' match':' matches')+'　　'+(sprint?'':b.hp+' / '+enemy.hp+' HP　　')+Math.round(b.distance)+' / '+Math.round(enemy.distance)+' m</p>'+
+   (sprint?sectorSummary(state,my,record):'')+
    '<div class="figures105">'+cell(stats.speed+' km/h',t('En yüksek hız','Top speed'))+
    cell(stats.line+'%',t('İdeal çizgi','On line'))+cell(b.passes,t('Sollama','Passes'))+
    cell(b.hits+' / '+b.shots,t('İsabet','Hits'))+cell(b.heads||0,t('Kafa vuruşu','Headshots'))+cell(b.links||0,t('Dengeli isabet','Steady hits'))+'</div>'+
-   '<p class="best105">'+t('Bu cihazda parkur rekorları','Route bests on this device')+' · '+stats.record.speed+' km/h · '+stats.record.passes+' '+t('sollama','passes')+'</p>'+
-   (tape?.duration>250?btn('review',t('Son anları izle','View replay')+'　·　'+(tape.duration/1000).toFixed(1)+' s','film105'):'')+
+   '<p class="best105">'+t('Ortak atak','Team boosts')+' '+(b.attacks||0)+'　·　'+t('Rekorlar','Bests')+' '+stats.record.speed+' km/h · '+stats.record.passes+' '+t('sollama','passes')+'</p>'+
+   (tape?.duration>250?btn('review',t('Maçı izle','Watch replay')+'　·　'+(tape.duration/1000).toFixed(1)+' s','film105'):'')+
    '<div class="c95-pair">'+btn('same',t('Rövanş','Rematch'),'primary95')+btn('swap',t('Rolleri değiştir','Swap roles'))+'</div>'+
    '<p class="vote105" role="status">'+t('Rövanş için herkes onay verir. Rol değişimini iki takım arkadaşı da seçmeli.','All players must agree to a rematch. Both teammates must choose to swap roles.')+'</p>'+
    btn('again',t('Yeni eşleşme','New match'))+'</div>';
@@ -247,14 +278,29 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
  function viewReplay(){
   if(rematching||!tape?.duration||!display)return;
   review=true;point=0;cut=0;paused=false;reviewClock=now();
+  const moments=tape.events(state.seat>>1);let selected=-1;
   ui.innerHTML='<div class="c95-stage"></div><div class="review105"><div><strong>GS　/　'+t('TEKRAR','REPLAY')+'</strong>'+
    btn('angle','')+btn('closefilm',t('Skora dön','Results'))+'</div>'+
+   '<div class="moments115"'+(moments.length?'':' hidden')+'>'+btn('previous',t('Önceki','Previous'))+'<span></span>'+btn('next',t('Sonraki','Next'))+'</div>'+
    '<div>'+btn('pausefilm',t('Duraklat','Pause'))+'<input type="range" min="0" step="1" max="'+tape.duration+'" aria-label="'+t('Tekrar süresi','Replay time')+'"><b></b></div></div>';
   stage=q('.c95-stage');stage.style.backgroundImage='url('+skyline(map)+')';
   ({arena,release}=acquire(stage));const g={...display.g};
   const resize=()=>{if(stage.clientWidth&&stage.clientHeight)arena.resize(stage.clientWidth,stage.clientHeight)};
   observer=new ResizeObserver(resize);observer.observe(stage);resize();
-  const seek=q('input'),label=q('.review105 b');
+  const seek=q('input'),label=q('.review105 b'),caption=q('.moments115 span');
+
+  const updateCaption=()=>{
+   const m=moments[selected];
+   caption.textContent=m?(m.side?t('Rakip','Rival'):t('Takım','Team'))+' · '+m.word+' · '+(m.at/1000).toFixed(1)+' s':t('Önemli anlar','Highlights');
+   caption.classList.toggle('opposition',!!m?.side);
+  };
+  const jump=step=>{
+   if(!moments.length)return;
+   selected=(selected<0?(step>0?0:moments.length-1):(selected+step+moments.length)%moments.length);
+   const m=moments[selected];cut=m.side;point=Math.max(0,m.at-850);paused=false;reviewClock=now();
+   updateCaption();update();render(0);
+  };
+  button('previous').onclick=()=>jump(-1);button('next').onclick=()=>jump(1);updateCaption();
   const cuts=[t('Takım','Team'),t('Rakip','Rival'),t('Takip','Chase'),t('İki motor','Both bikes')];
   const update=()=>{text('[data-act=angle]',cuts[cut]);text('[data-act=pausefilm]',paused?t('Oynat','Play'):t('Duraklat','Pause'))};
   function render(dt){
@@ -263,7 +309,7 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
    const p=point/tape.duration;
    g.crewCamera=camera=>cut<2?dolly105(camera,cut?b:a,!!cut,p):crew95Camera(camera,a,b,v);
    arena.render(g,dt);
-   label.textContent=(point/1000).toFixed(1)+' s · '+a.hp+' / '+b.hp+' HP';
+   label.textContent=(point/1000).toFixed(1)+' s · '+(sprint?Math.round(a.distance)+' / '+Math.round(b.distance)+' m':a.hp+' / '+b.hp+' HP');
    seek.value=point;
   }
   const due=framePacer(arena.fallback?18:Math.min(60,deviceVideo().fps));
@@ -273,17 +319,17 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
    if(!due(ts))return;
    const dt=Math.max(0,Math.min(.38,(ts-reviewClock)/1000));reviewClock=ts;
    if(paused||document.hidden)return;
-   point=Math.min(tape.duration,point+dt*(point>tape.duration-1050?460:920));
+   point=Math.min(tape.duration,point+dt*(point>tape.duration-1050||selected>=0&&Math.abs(moments[selected].at-point)<430?380:1000));
    if(point===tape.duration){paused=true;update()}
    render(dt);
   }
-  seek.oninput=()=>{paused=true;point=Number(seek.value);update();render(0)};
-  button('pausefilm').onclick=()=>{if(point>=tape.duration)point=0;paused=!paused;update()};
+  seek.oninput=()=>{paused=true;selected=-1;updateCaption();point=Number(seek.value);update();render(0)};
+  button('pausefilm').onclick=()=>{if(point>=tape.duration)point=0;paused=!paused;reviewClock=now();update()};
   button('angle').onclick=()=>{cut=(cut+1)%cuts.length;update();render(0)};
   update();render(0);frame=requestAnimationFrame(animate);
  }
  function begin(){
-  playing=true;rematching=review=false;lastFrame=-1;aim={x:0,y:1};tape=clipRecorder();
+  playing=true;rematching=review=false;lastFrame=-1;aim={x:0,y:1};record=null;tape=clipRecorder(76000);
   revision=[0,0];view=role?2:1;
   ui.innerHTML='<div class="c95-stage"></div><div class="c95-hud"><div class="c95-top">'+closeBtn()+
    '<div class="c95-team"><span></span><div><i></i></div><b></b></div><strong></strong>'+
@@ -291,6 +337,8 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
    '<div class="intercom105"><div class="air105" role="status"></div><div class="say105" hidden>'+calls().map(word=>btn('call-'+word,phrases[word])).join('')+'</div>'+
    btn('radio',t('Telsiz','Radio'))+'</div>'+
    '<div class="stead105">'+btn('brace','')+'</div>'+
+   '<div class="attack115">'+btn('attack',t('Atak','Boost'))+'</div>'+
+   '<div class="split115" role="status"></div>'+
    '<div class="c95-fps"></div><div class="c95-note"></div><div class="c95-tip"></div><div class="c95-badge"></div><div class="c95-mark"></div><div class="c95-aim"></div>'+
    '<div class="track105" aria-hidden="true"><i></i><b></b></div>'+
    '<div class="c95-base"><div class="c95-line"><b></b><i></i></div><div class="c95-info"></div></div>'+
@@ -302,7 +350,7 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
   const resize=()=>{if(stage?.clientWidth&&stage.clientHeight)arena.resize(stage.clientWidth,stage.clientHeight)};
   observer=new ResizeObserver(resize);observer.observe(stage);resize();
   const my=state.seat&2,p=state.roster[my+1],e=state.roster[3-my];
-  const g={map,night,phase:'crew',online:true,bike:my?1:0,enemyBike:my?0:1,weapon:0,enemyWeapon:0,paint:0,enemyPaint:0,
+  const g={map,night,sprint,phase:'crew',online:true,bike:my?1:0,enemyBike:my?0:1,weapon:0,enemyWeapon:0,paint:0,enemyPaint:0,
    skin:p.skin,enemySkin:e.skin,name:p.name,enemyName:e.name,turn:1,crates:3,enemyCrates:3,pc:0,ec:0,pFall:0,eFall:0,pAim:1,eAim:1,
    crewCamera(camera){crew95Camera(camera,g.crew95[0],g.crew95[1],view)}};
   const fps=arena.fallback?18:prefs.fps;
@@ -326,7 +374,8 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
   }
   const dt=lastFrame<0?0:clip((ms-lastFrame)*.001,0,.12);lastFrame=ms;
   const at=clock(),team=state.seat>>1,{g,previous,from,target}=display;
-  const f=previous?clip((at-epoch)/Math.max(40,Math.min(175,target-from)),0,1):1;
+  const span=Math.max(40,Math.min(125,target-from));
+  const f=previous?clip((at-epoch)/span,0,1):1;
   display.frame=Math.round((from+(target-from)*f-state.begin)/50)*50+state.begin;
   const sample=i=>{
    const v=state.bikes[team^i];
@@ -345,7 +394,15 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
   const radio=state.call&&at-state.call.at<1800?state.call:null;
   text('.air105',radio?job(radio.from)+' · '+phrases[radio.word]:'');
   const support=button('brace'),on=a.assist>at;
-  support.disabled=!!role||on||a.focus<100||at<state.begin;
+  const activeAttack=a.tuck>at;
+  const [label,blocked,fx]=cue115(a,state.seat,at),attack=button('attack');
+  attack.disabled=blocked||at<state.begin;
+  if(attack.dataset.fx!==fx)attack.dataset.fx=fx;
+  if(attack.textContent!==label)attack.textContent=label;
+  support.disabled=!!role||on||activeAttack||a.offer>at||a.focus<100||at<state.begin;
+  const gate=a.splits?.length,split=gate?a.splits[gate-1]:0,other=gate?b.splits?.[gate-1]:0;
+  const splitText=split&&at-state.begin-split<2200?(gate*250)+' m  ·  '+seconds115(split)+' s'+(other?'  '+(split>other?'+':'')+seconds115(split-other)+' s':''):'';
+  text('.split115',splitText);
   support.parentNode.classList.toggle('lit',on||a.focus>=100);
   support.style.setProperty('--charge',(on?clip((a.assist-at)/25,0,100):a.focus||0)+'%');
   text('[data-act=brace]',driveLabel(a,at));
@@ -362,21 +419,24 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
   q('.c95-mark').hidden=view===1||a.mark<=at;
   if(a.mark>at&&view!==1)place('.c95-mark',b.x+.52,2.12);
   for(const [sel,v] of [['.c95-team',a],['.c95-foe',b]]){
-   text(sel+' b',v.hp+' HP');q(sel+' i').style.width=v.hp/1.6+'%';
+   text(sel+' b',sprint?Math.floor(v.distance)+' / 750 m':v.hp+' HP');
+   q(sel+' i').style.width=(sprint?v.distance/7.5:v.hp/1.6)+'%';
   }
-  text('.c95-top strong',time(state.end-Math.max(at,state.begin))+' s');
+  text('.c95-top strong',sprint?elapsed.toFixed(1)+' s':time(state.end-Math.max(at,state.begin))+' s');
   const prep=time(state.begin-at);
-  text('.c95-tip',prep?job(role)+'　·　'+prep:age(a)<.7?(a.last.damage?'−'+a.last.damage+' HP':t('Iska','Miss')):age(b)<.7&&b.last.damage?'−'+b.last.damage+' HP':'');
+  const impact=offense=>sprint?(offense?t('Rakip yavaşladı','Rival slowed'):t('Yavaşladın','Slowed')):'−'+(offense?a:b).last.damage+' HP';
+  text('.c95-tip',prep?job(role)+'　·　'+prep:age(a)<.7?(a.last.damage?impact(true):t('Iska','Miss')):age(b)<.7&&b.last.damage?impact(false):'');
   q('.c95-tip').classList.toggle('warn95',!prep&&age(a)>=.7);
   const tip=role?t('İşaretle · Doldur · Ateş','Mark · Reload · Fire')+'　M / R / '+t('Boşluk','Space'):t('Sarı çizgiyi yeşil alanda tut','Keep the yellow line inside the green zone');
-  text('.c95-note',failed?t('Yeniden bağlanıyor…','Reconnecting…'):prep?t('75 sn · Önce can, eşitlikte mesafe','75 s · Most HP wins, then distance'):
-   a.mark>at?t('İşaretli · +6 hasar','Marked · +6 damage'):b.mark>at?t('Hedef sensin','You are marked'):elapsed<4&&(!role||matchMedia('(pointer:fine)').matches)?tip:'');
+  text('.c95-note',failed||now()-seenAt>1200?t('Yeniden bağlanıyor…','Reconnecting…'):prep?(sprint?t('750 m · İsabetler rakibi yavaşlatır','750 m · Hits slow the rival'):t('75 sn · Önce can, eşitlikte mesafe','75 s · Most HP wins, then distance')):
+   activeAttack?t('Atak · Ateş kapalı','Boost · Fire locked'):a.offer>at?(a.ask===state.seat?t('Ekip arkadaşın bekleniyor','Waiting for teammate'):t('Atak için onayla','Accept the boost')):
+   a.mark>at?(sprint?t('İşaretli · Daha uzun yavaşlama','Marked · Longer slowdown'):t('İşaretli · +6 hasar','Marked · +6 damage')):b.mark>at?t('Hedef sensin','You are marked'):elapsed<4&&(!role||matchMedia('(pointer:fine)').matches)?tip:'');
   const speed=Math.round(a.speed*3.6)+' km/h',ammo=a.reload>at?t('Doluyor ','Loading ')+time(a.reload-at):a.ammo+' / 4';
   text('.c95-info',job(role)+'　·　'+(role?ammo:speed));
-  const diff=Math.round(a.distance-b.distance-2*(team?-1:1));
+  const diff=Math.round(a.distance-b.distance-(sprint?0:2)*(team?-1:1));
   text('.c95-badge',role?speed:(diff>0?'+':'')+diff+' m　·　'+t('Sollama ','Passes ')+a.passes);
   if(role){
-   button('fire').disabled=!!prep||!a.ammo||a.ready>at||!!a.reload;
+   button('fire').disabled=activeAttack||!!prep||!a.ammo||a.ready>at||!!a.reload;
    button('reload').disabled=!!prep||!!a.reload||a.ammo===4;
    button('mark').disabled=!!prep||a.scan>at;
    text('[data-act=mark]',a.scan>at?time(a.scan-at)+' s':t('İşaretle','Mark'));
@@ -388,7 +448,7 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
   }
  }
  function relay(cmd){
-  if(!playing||pending)return;
+  if(!playing||pending||failed||now()-seenAt>1200)return;
   pending=cmd;poll();
  }
  function target(e){
@@ -398,7 +458,7 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
   aim={x:clip(pt.x,-4.9,5.9),y:clip(pt.y,-.5,2.4)};
  }
  function command(action){
-  if(!action||!playing||!role||button(action)?.disabled)return;
+  if(!action||!playing||!role||button(action)?.disabled||failed||now()-seenAt>1200)return;
   const command={action,...aim,frame:display.frame??state.at};
   if(pending){
    // Capture the release pose even if the mark or radio ACK is in flight.
@@ -427,10 +487,11 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
  ui.onkeydown=e=>{
   e.stopPropagation();
   if(!playing){if(e.code==='Enter'&&e.target.matches('input'))button('join').click();return}
-  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowRight','ArrowLeft','Space','KeyR','KeyM','KeyC','KeyE','KeyQ'].includes(e.code)){
+  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowRight','ArrowLeft','Space','KeyR','KeyM','KeyC','KeyE','KeyQ','KeyF'].includes(e.code)){
    e.preventDefault();keys.add(e.code);
    if(!e.repeat){
     if(e.code==='KeyC')button('view').click();
+    if(e.code==='KeyF')button('attack').click();
     if(e.code==='KeyQ')button('radio').click();
     if(e.code==='KeyE'&&!role)button('brace').click();
     if(role)command(({KeyR:'reload',KeyM:'mark',Space:'fire'})[e.code]||'');
@@ -453,10 +514,11 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
   }
   if(id==='radio'){const bar=q('.say105');bar.hidden=!bar.hidden;return}
   if(id.startsWith('call-')){q('.say105').hidden=true;relay({call:id.slice(5)});return}
+  if(id==='attack'){relay({attack:true});return}
   if(id==='brace'){if(!role)relay({brace:true});return}
   if(id==='share'){
    const url=new URL(location.href);url.search='';url.hash='';
-   url.searchParams.set('crew',code);if(state.map===56)url.searchParams.set('gs','dolomites');
+   url.searchParams.set('crew',code);if(sprint)url.searchParams.set('race','750');if(state.map===56)url.searchParams.set('gs','dolomites');
    const ok=()=>text('[data-act=share]',t('Bağlantı kopyalandı','Link copied'));
    const fallback=()=>{text('.c95-note',url.href);q('.c95-note').style.userSelect='text'};
    if(navigator.clipboard)navigator.clipboard.writeText(url.href).then(ok,fallback);else fallback();
@@ -469,11 +531,14 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
   if(id==='start'||id==='pair'){if(!pending){pending={op:id};poll()}return}
   if(busy)return;
   beep();
-  if(id==='driver'||id==='gunner'){role=id==='driver'?0:1;menu()}
+  if(id==='classic'||id==='sprint'){sprint=id==='sprint';menu()}
+  else if(id==='driver'||id==='gunner'){role=id==='driver'?0:1;menu()}
   else if(id==='46'||id==='56'){map=Number(id);menu()}
   else if(['resume','quick','host','join'].includes(id))enter(id);
  };
  ui.oncancel=e=>{e.preventDefault();if(review)finish(true);else exit()};
  window.addEventListener('blur',clearInput);
+ window.addEventListener('online',recover115);
+ document.addEventListener('visibilitychange',recover115);
  menu();ui.showModal();return exit;
 }

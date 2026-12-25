@@ -1,3 +1,4 @@
+import {tuck115} from './sprint115.js';
 import {t} from './i18n.js';
 const clamp=(v,hi=1)=>Math.max(0,Math.min(hi,v));
 const fields=['x','lane','lean','steer','accel','speed','line','dx','dy','distance','jolt'];
@@ -9,22 +10,43 @@ export function tweenBike(before,after,f,live=false){
  for(const key of fields)out[key]=before[key]+(after[key]-before[key])*f;
  return out;
 }
-export function clipRecorder(){
+export function clipRecorder(windowMs=6500){
  const frames=[];
  return {
   push(state){
-   if(state.phase==='wait'||state.now<state.begin)return;
+   if(state.phase==='wait')return;
+   // A single countdown snapshot anchors every camera at the same 0 m mark.
+   if(state.now<state.begin&&frames.length)return;
    const frame={at:state.at,bikes:state.bikes,call:state.call};
    if(frames.at(-1)?.at===frame.at)frames.pop();
    frames.push(frame);
-   while(frames.length>90||frames[0].at<frame.at-6500)frames.shift();
+   while(frames.length>Math.ceil(windowMs/50)+2||frames[0].at<frame.at-windowMs)frames.shift();
   },
   get length(){return frames.length},
   get duration(){return frames.length?frames.at(-1).at-frames[0].at:0},
+  events(team){
+   const events=[],seen=[0,0],boost=[0,0],passes=[0,0],gates=[0,0];
+   for(const frame of frames)for(const side of [0,1]){
+    const b=frame.bikes[team^side],at=frame.at-frames[0].at;
+    if(b.last?.damage&&b.last.at>seen[side]){
+     seen[side]=b.last.at;
+     events.push({side,at,word:b.last.head?t('Kafa vuruşu','Headshot'):t('İsabet','Hit')});
+    }
+    if(b.tuck>boost[side]){boost[side]=b.tuck;events.push({side,at,word:t('Atak','Boost')})}
+    if(b.passes>passes[side]){passes[side]=b.passes;events.push({side,at,word:t('Sollama','Pass')})}
+    if(b.splits?.length>gates[side]){gates[side]=b.splits.length;events.push({side,at,word:250*b.splits.length+' m'})}
+   }
+   return events;
+  },
   get hits(){return frames.flatMap(f=>f.bikes.filter(b=>b.last?.damage&&b.last.at===f.at).map(()=>f.at-frames[0].at))},
   sample(ms,team){
    const at=frames[0].at+clamp(ms,this.duration);
-   const i=frames.findIndex(s=>s.at>=at),right=frames[i],left=frames[Math.max(0,i-1)];
+   let lo=0,hi=frames.length-1;
+   while(lo<hi){
+    const mid=(lo+hi)>>>1;
+    if(frames[mid].at<at)lo=mid+1;else hi=mid;
+   }
+   const right=frames[lo],left=frames[Math.max(0,lo-1)];
    const f=right===left?1:(at-left.at)/(right.at-left.at);
    const bike=n=>tweenBike(left.bikes[n],right.bikes[n],f);
    return {a:bike(team),b:bike(team^1),at,call:(f>=1?right:left).call};
@@ -38,7 +60,7 @@ export function crewPose(g,a,b,at,begin,view,call){
  const vocal=call&&at>=call.at?clamp((call.at+1400-at)/250):0;
  return Object.assign(g,{crewAt:at,crew95:[a,b],px:a.x,ex:b.x,ps:a.steer,es:b.steer,me:a.hp,them:b.hp,ammo:a.ammo,
   pAccel:a.accel,eAccel:b.accel,pStop:Math.max(0,-a.accel),eStop:Math.max(0,-b.accel),
-  pBrace:brace(a),eBrace:brace(b),pRadio:vocal,eRadio:0,
+  pTuck:tuck115(a,at),eTuck:tuck115(b,at),pBrace:brace(a),eBrace:brace(b),pRadio:vocal,eRadio:0,
   pGesture:a.mark>at?clamp(1-(a.mark-2600-at)/1000):0,eGesture:b.mark>at?clamp(1-(b.mark-2600-at)/1000):0,
   injured:b.last?.damage? .45*recoil(b):0,stun:a.last?.damage? .32*recoil(a):0,
   pLoad:a.reload?elapsed+(a.reload-at)/1000-1.9:-10,eLoad:b.reload?elapsed+(b.reload-at)/1000-1.9:-10,
@@ -53,9 +75,11 @@ export const phrases={
 // along the outer lane keeps the passenger, helmet and front wheel in frame.
 export function dolly105(camera,bike,far,p){
  const aspect=camera.aspect,d=far?-1:1,arc=(-.86+1.54*p),z=bike.lane-(far?22:0);
- const range=aspect<1?3.45/aspect:4.4,mid=bike.x+.43;
+ // Keep wheels and helmet above the time slider; widen before the finish.
+ const gate=Math.min(1,Math.max(0,(bike.distance-695)/48))*(bike.splits?.length>=2?1:0);
+ const range=aspect<1?3.7/aspect:5.3+1.05*gate,mid=bike.x+.43;
  camera.position.set(mid+Math.sin(arc)*range,1.08+.83*Math.sin(Math.PI*p),z+d*range*Math.cos(arc));
- camera.lookAt(mid,1,z);camera.fov=aspect<1?50:37;
+ camera.lookAt(mid,.81+.14*gate,z);camera.fov=aspect<1?50:40+3*gate;
 }
 export function driveLabel(b,at){
  if(b.assist>at)return phrases.steady+' · '+((b.assist-at)/1000).toFixed(1)+' s';
@@ -64,7 +88,7 @@ export function driveLabel(b,at){
 }
 // Track personal records on this device. Only finished matches count.
 export function driveRecord(state,team){
- const b=state.bikes[team],key='sr.gs105.'+state.map;
+ const b=state.bikes[team],key=(state.sprint?'sr.speed115.':'sr.gs105.')+state.map;
  let best={};
  try{best=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
  const speed=Math.round((b.top||b.speed)*3.6),hits=b.shots?Math.round(100*b.hits/b.shots):0;

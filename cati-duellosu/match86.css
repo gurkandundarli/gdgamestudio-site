@@ -33,3 +33,8 @@
 .mm97-party .mm86-players i:nth-child(n+3).ready{background:#ffd261;border-color:#ffeaac}
 .mm97-party .mm89-share{font-variant-numeric:tabular-nums}
 @media(max-height:470px){.mm97-party .mm86-dial b{font-size:25px}}
+
+#runback107:not([hidden]){display:flex;width:82%;min-height:45px;margin:12px auto 0;padding:8px 10px;align-items:center;justify-content:center;background:linear-gradient(#9bfff1,#3cd6c0);border:2px solid #031327;box-shadow:inset 0 -3px #109c97,0 2px #020d1a;border-radius:12px;color:#061e31;font:900 clamp(18px,5vw,22px)/1.1 var(--head);font-variant-numeric:tabular-nums}
+#runback107:disabled{background:#153a50;box-shadow:none;color:#aff8f0;cursor:default}
+#runback107:not([hidden])~#exit{margin-top:12px}
+@media(max-height:480px){#runback107:not([hidden]){min-height:39px;margin-top:6px}}

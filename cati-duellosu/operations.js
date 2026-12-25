@@ -24,7 +24,7 @@ export function createOps({hub,bot,online,beep,quick}){
  function open(index){
   if(!ui){
    ui=document.createElement('dialog');ui.id='ops';ui.setAttribute('aria-labelledby','ops-title');
-   ui.innerHTML=`<div class="opsHead"><h2 id="ops-title">${t('CANLI MODLAR','LIVE MODES')} <small>V105</small></h2>
+   ui.innerHTML=`<div class="opsHead"><h2 id="ops-title">${t('CANLI MODLAR','LIVE MODES')} <small>V115</small></h2>
     <button data-do="exit" aria-label="${t('Kapat','Close')}"><svg><use href="#ico-close"/></svg></button></div>
     <div class="opsNav">${tabs.map((title,i)=>btn('tab'+i,title)).join('')}</div>
     <div class="opsBody"></div><div class="opsMsg" role="status"></div>`;
