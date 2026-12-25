@@ -1,3 +1,4 @@
+import {faces} from './studio55.js';
 import {roadFleet} from './traffic85.js';
 import {rideCamera85,motoMap,garage,mountFighter,showroom} from './moto75.js';
 import {contactField} from './contact65.js';
@@ -663,7 +664,13 @@ export function createArena(target){
   ambient.color.setHex(theme.sky);sunlight.color.setHex(theme.sun);
   rim.color.setHex(theme.rim);rim.intensity=map===1?1.65:.71;
   rig.load(map,theme);location=buildSet(map,DIST,fallback||light);
-  if(motoMap(map))location.traffic=roadFleet(location.group,batch,unlit,fallback||light);
+  if(motoMap(map)){
+   location.traffic=roadFleet(location.group,batch,unlit,fallback||light);
+   // Only bike panels change on a model swap. The seat sockets are permanent.
+   location.frontSeat=location.group.getObjectByName('first-seat');
+   location.rearSeat=location.group.getObjectByName('second-seat');
+  }
+  contact.setDeck(!motoMap(map)&&map!==15);
   // Legacy roof and chassis batches already carry their material colours.
   // Preserve emissive signs and bespoke materials on the newer scenery.
   if(!fallback&&quality>0)location.group.traverse(o=>{
@@ -680,22 +687,72 @@ export function createArena(target){
   for(const b of blocks)finishSurface(b.obj,b.material);
   // An online reconnect may reapply the damage history before the first render.
   if(blocks.length)old.forEach((b,i)=>{blocks[i].obj.visible=b.obj.visible});
-  debris.tint(theme);
+  if(!motoMap(map)&&map!==15)debris.tint(theme);
   if(!motoMap(map))for(const b of old)if(!b.obj.visible)debris.crack(blocks,b);
   meShadow=shade(location.group,theme);foeShadow=shade(location.group,theme);
   fakeShadow=shade(location.group,theme);fakeShadow.visible=false;
   scene.add(location.group);
  }
- function dress(actor,enemy,skin=0,weapon=0,paint=0,gear=0,look=0,name=""){
-  if(actor&&actor.skin===skin&&actor.weapon===weapon&&actor.paint===paint&&actor.gear===gear&&actor.look===look&&actor.name===name)return actor;
-  if(actor){scene.remove(actor.root);actor.dispose()}
+ // Only a team rotation changes actors during a live duel. Keep the other
+ // pair detached for the next turn, and free both when the match resets.
+ const reserve=[null,null];
+ let priming=0;
+ function fits(a,skin,weapon,paint,gear,look,name){
+  return a&&a.skin===skin&&a.weapon===weapon&&a.paint===paint&&a.gear===gear&&a.look===look&&a.name===name;
+ }
+ function buildActor(enemy,skin,weapon,paint,gear,look,name){
   const next=makeFighter(enemy,skin,weapon,paint,{gear,look,name});
   if(!fallback)weaveActor(next.root);
-  scene.add(next.root);
   return Object.assign(next,{skin,weapon,paint,gear,look,name});
  }
+ function dress(actor,enemy,skin=0,weapon=0,paint=0,gear=0,look=0,name="",rotate=false){
+  if(fits(actor,skin,weapon,paint,gear,look,name))return actor;
+  if(actor){
+   scene.remove(actor.root);
+   if(rotate){
+    const side=enemy?1:0,other=reserve[side];
+    reserve[side]=actor;
+    if(fits(other,skin,weapon,paint,gear,look,name)){scene.add(other.root);return other}
+    other?.dispose();
+   }else actor.dispose();
+  }
+  const next=buildActor(enemy,skin,weapon,paint,gear,look,name);
+  scene.add(next.root);
+  return next;
+ }
+ function prepareMap(map){priming++;loadMap(map)}
+ function preparePlayer(k){
+  priming++;
+  me=dress(me,false,k.skin,k.weapon,k.paint,k.gear,k.look,k.name);
+ }
+ // The team roster arrives at the start of the countdown. Build one reserve
+ // per idle slot, never replacing a player or submitting an extra frame.
+ function primeTeam(state,seat,now=Date.now()){
+  const token=++priming;
+  if(state?.mode!=='team'||state.status!=='playing'||state.turn!==1||
+    state.roster?.length!==4||state.active?.length!==2||!me||!foe)return;
+  const end=performance.now()+Math.min(3000,state.start-now-300);
+  const active=[me,foe];
+  function schedule(side){
+   const run=()=>{
+    if(token!==priming||performance.now()>=end||me!==active[0]||foe!==active[1])return;
+    const p=state.roster[state.active[side?1-seat:seat]^2];
+    if(p&&!reserve[side]){
+     const args=[p.skin,p.weapon,p.paint,p.gear||0,p.look||0,p.tag||faces[p.skin]];
+     if(!fits(active[side],...args))reserve[side]=buildActor(!!side,...args);
+    }
+    if(!side)schedule(1);
+   };
+   setTimeout(()=>{
+    if(token!==priming||performance.now()>=end)return;
+    if(typeof requestIdleCallback==='function')requestIdleCallback(run,{timeout:600});
+    else run();
+   },150);
+  }
+  schedule(0);
+ }
  let w,h,small,light=false,adapt=governor(),pressure=0,cinematic=false,quality=2,edge=7,layout;
- loadMap();me=dress(null,false);foe=dress(null,true);
+ // Build the requested map and kits on reset, after the quality is known.
  function setQuality(level,fps=60){
   cinematic=level===4;
   quality=Number.isInteger(level)?clamp(level,0,3):2;
@@ -720,7 +777,9 @@ export function createArena(target){
   // switching off shadows under load. Protect the scope's minimum detail.
   const minScale=Math.min(ratio,Math.sqrt((quality===0?300000:quality===1?395000:510000)/(w*h)));
   const resolution=portraitCapture?1:Math.max(minScale,ratio*[1,.91,.82,.74][pressure]);
-  renderer.setSize(Math.round(w*resolution),Math.round(h*resolution),false);
+  const widthPx=Math.round(w*resolution),heightPx=Math.round(h*resolution);
+  if(renderer.domElement.width!==widthPx||renderer.domElement.height!==heightPx)
+   renderer.setSize(widthPx,heightPx,false);
   renderer.domElement.style.cssText='display:block;width:100%;height:100%';
   camera.aspect=w/h;camera.updateProjectionMatrix();
  }
@@ -729,6 +788,8 @@ export function createArena(target){
   layout=g.layout?.length===15?g.layout:null;
  }
  function reset(g){
+  for(const actor of reserve)actor?.dispose();
+  reserve.fill(null);
   if(g){
    loadMap(g.map);setBounds(g);
    me=dress(me,false,g.skin,g.weapon,g.paint,g.gear,g.look,g.name);
@@ -736,7 +797,7 @@ export function createArena(target){
   }
   rebuild();fuses.reset(g);effects.reset();
   if(decoy)decoy.root.visible=false;
-  fakeShadow.visible=false;
+  if(fakeShadow)fakeShadow.visible=false;
  }
  function rebuild(far){
   for(const b of blocks){
@@ -779,8 +840,8 @@ export function createArena(target){
   setBounds(g);
   if(currentMap===17||currentMap===15)for(const b of blocks)if(currentMap===15||Math.abs(b.x)>edge)b.obj.visible=false;
   if(currentMap>=5&&dt>0&&g.phase!=='end')motorSound(currentMap,zoom);
-  me=dress(me,false,g.skin,g.weapon,g.paint,g.gear,g.look,g.name);
-  foe=dress(foe,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear,g.enemyLook,g.enemyName);
+  me=dress(me,false,g.skin,g.weapon,g.paint,g.gear,g.look,g.name,g.online);
+  foe=dress(foe,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear,g.enemyLook,g.enemyName,g.online);
   me.root.position.set(px,0,0);foe.root.position.set(ex,0,-DIST);
   me.root.rotation.y=Math.atan2(px-ex,DIST);
   foe.root.rotation.y=pi+Math.atan2(px-ex,DIST);
@@ -796,8 +857,8 @@ export function createArena(target){
   me.root.rotation.z=-.062*Math.sin(pi*wound);
   const psign=(hit?.x??px)>px?-1:1, esign=(hit?.x??ex)>ex?1:-1;
   if(mounted){
-   mountFighter(me,location.group.getObjectByName('first-seat'),false,pf);
-   mountFighter(foe,location.group.getObjectByName('second-seat'),true,ef);
+   mountFighter(me,location.frontSeat,false,pf);
+   mountFighter(foe,location.rearSeat,true,ef);
   }
   // Keep gameplay coordinates authoritative. Only the post-impact skeleton
   // travels beyond a platform, driven by replay time rather than frame count.
@@ -860,7 +921,7 @@ export function createArena(target){
   }
   const player=pose(me,false,pf,psign,ps),opponent=pose(foe,true,ef,esign,-es);
   if(me.root.visible)me.update(t,mounted||intro?0:g.shelter?1:pc,ps,g.recoil,pf,g.pAim,wound,hit?.kind,psign,player);
-  foe.update(t+.7,mounted||intro?0:ec,-es,g.eRecoil,ef,g.eAim,ef?0:clamp((g.stun||0)/.32,0,1),hit?.kind,esign,opponent);
+  if(foe.root.visible)foe.update(t+.7,mounted||intro?0:ec,-es,g.eRecoil,ef,g.eAim,ef?0:clamp((g.stun||0)/.32,0,1),hit?.kind,esign,opponent);
   fakeShadow.visible=!mounted&&Number.isFinite(g.decoy)&&!g.cine&&!intro;
   if(fakeShadow.visible){
    decoy=dress(decoy,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear,g.enemyLook,g.enemyName);
@@ -1016,5 +1077,5 @@ export function createArena(target){
  function blockAt(far,x,y){
   return blocks.find(b=>b.far===far&&b.obj.visible&&Math.abs(x-b.x)<=PITCH*.5&&Math.abs(y-b.y)<=STEP*.5);
  }
- return {resize,setQuality,setPortrait,render,reset,rebuild,impact,screen,toPlane,blockAt,get cinematic(){return cinematic},get me(){return me},get foe(){return foe},camera,fallback,canvas:renderer.domElement};
+ return {resize,setQuality,setPortrait,prepareMap,preparePlayer,primeTeam,render,reset,rebuild,impact,screen,toPlane,blockAt,get cinematic(){return cinematic},get me(){return me},get foe(){return foe},camera,fallback,canvas:renderer.domElement};
 }

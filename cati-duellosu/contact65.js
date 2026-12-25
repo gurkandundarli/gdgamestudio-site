@@ -3,7 +3,8 @@ import * as T from './three.module.js';
 // columns only. Works without a GPU shadow map and follows moving fighters.
 const W=256,H=112,S=16;
 export function contactField(scene,fallback){
- const bytes=new Uint8Array(W*H*2);
+ const bytes=new Uint8Array(W*H*2),sheets=[];
+ let deck=true;
  const texture=new T.DataTexture(bytes,W,H*2,T.RedFormat);
  texture.minFilter=texture.magFilter=T.LinearFilter;
  if(!fallback){
@@ -19,8 +20,14 @@ export function contactField(scene,fallback){
   for(const z of [0,-22]){
    const sheet=new T.Mesh(new T.PlaneGeometry(13.3,4),ink);
    sheet.name='contact-field';sheet.position.set(0,.022,z);sheet.rotation.x=-Math.PI*.5;
-   sheet.renderOrder=1;scene.add(sheet);
+   sheet.renderOrder=1;scene.add(sheet);sheets.push(sheet);
   }
+ }
+ // Free fall and motorbikes have no deck. Their empty contact map used to
+ // upload 57,344 zeroes and draw two transparent planes every frame.
+ function setDeck(enabled){
+  deck=enabled;
+  for(const sheet of sheets)sheet.visible=deck;
  }
  function stamp(x,z,rx,rz,alpha){
   const far=z< -11;
@@ -37,6 +44,7 @@ export function contactField(scene,fallback){
   }
  }
  function update(sun,blocks,actors,directional){
+  if(!deck)return;
   bytes.fill(0);
   const dx=-sun.position.x/sun.position.y,dz=-(sun.position.z+11)/sun.position.y;
   for(const b of blocks){
@@ -52,7 +60,7 @@ export function contactField(scene,fallback){
   }
   if(!fallback)texture.needsUpdate=true;
  }
- return {bytes,update};
+ return {bytes,update,setDeck};
 }
 // Reconstruct only the floor scanlines, then reject pixels that don't lie
 // on the plane. World-anchored film and stone grain remain stable on pans.

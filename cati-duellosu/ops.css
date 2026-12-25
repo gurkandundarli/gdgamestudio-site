@@ -1,4 +1,4 @@
-.menu .live-options #ranked,.menu #operations{flex:1 1 0;width:auto;min-width:0;padding:0;margin:0;height:min(5.1vw,7.5vh,71px);font-size:min(1.64vw,2.9vh,30px)}
+.menu .live-options #online,.menu #operations{flex:1 1 0;width:auto;min-width:0;padding:0;margin:0;height:min(5.1vw,7.5vh,71px);font-size:min(1.64vw,2.9vh,30px)}
 .menu #operations{background:linear-gradient(168deg,#20ffdc,#09d9c7 48%,#06caba 49%,#14afbc);color:#071c30;box-shadow:0 3px 0 #08182b,inset 0 2px #9cffed}
 #operations i,.opsModes small:before{display:inline-block;width:.42em;height:.42em;border-radius:50%;background:currentColor;box-shadow:0 0 0 .1em #04aaae70}
 #operations span{gap:.33em}
@@ -53,7 +53,7 @@
 .opsTable .mine{background:#19d8c125}
 .opsMsg:not(:empty){padding:12px 18px;color:#ffda56}
 @media(max-aspect-ratio:1/1){
- .menu .live-options #ranked,.menu #operations{font-size:min(4.36vw,2.27dvh);height:6dvh}
+ .menu .live-options #online,.menu #operations{font-size:min(4.36vw,2.27dvh);height:6dvh}
 }
 @media(max-width:530px){
  #ops{font-size:14px;border-radius:16px}
@@ -72,7 +72,7 @@
  #ops .opsKit img{width:32px}
 }
 @media(max-height:520px) and (orientation:landscape){
- .menu .live-options #ranked,.menu #operations{font-size:min(2.0vw,3.4vh);height:9.6vh}
+ .menu .live-options #online,.menu #operations{font-size:min(2.0vw,3.4vh);height:9.6vh}
  #ops .opsHead{padding:6px 14px}#ops .opsNav button{min-height:35px}
  #ops .opsBody{padding:10px 14px}.opsModes button{min-height:103px}
 }

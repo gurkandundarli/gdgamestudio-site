@@ -1,5 +1,6 @@
 import {tuneGun} from './ballistics.js';
 import {apiURL} from './endpoint.js';
+import {findMatch} from './match86.js';
 import {t} from './i18n.js';
 import {weapons} from './rules.js';
 import {sound} from './audio.js';
@@ -28,7 +29,8 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
  ui.className='rush';document.body.append(ui);
  const $=sel=>ui.querySelector(sel),aim={x:0,y:0};
  let closed=false,epoch=0,info=null,view=null,offset=0,accuracy=Infinity,delay=0,version=-1;
- let poll,frame,drag,buffered,moveKey=null,moveTouch=null,shotAt=0,moveAt=0,nextFire=0,pending=false;
+ let preparing=false,bolt=0,lastX,lastWidth;
+ let poll,frame,drag,buffered,cancelMatch,moveKey=null,moveTouch=null,shotAt=0,moveAt=0,nextFire=0,pending=false;
  let event=0,finish=0,countdown=0,queueing=false,first=true,menuMode=mode,connected=0;
  const now=()=>Date.now()+offset;
  const mine=()=>info.state.players[info.seat];
@@ -55,10 +57,14 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
  <div class="ru-tabs">${Object.entries(modes).map(([k,v])=>`<button data-ru-mode="${k}" title="${v[1]}">${k==='last'?t('SON MERMİ','LAST BULLET'):k==='survival'?t('SON KALAN','SURVIVAL'):v[0]}</button>`).join('')}</div>
  <h2></h2><p class="ru-description"></p>
  <div class="ru-loadout"></div>
+ <div class="ru-actions">
  <button class="ru-home ru-resume" hidden></button>
- <button class="ru-primary ru-create">${t('ODA KUR','CREATE ROOM')}</button>
+ <button class="ru-primary ru-quick">${t('HIZLI EŞLEŞME','QUICK MATCH')}</button>
+ <p class="ru-auto">${t('5 saniye sonra boş yerlere botlar katılır.','Bots fill open seats after 5 seconds.')}</p>
+ <div class="ru-secondary"><button class="ru-home ru-solo">${t('BOTA KARŞI','VS BOT')}</button>
+ <button class="ru-home ru-create">${t('ÖZEL ODA KUR','CREATE PRIVATE ROOM')}</button></div>
  <div class="ru-joinrow"><input maxlength="6" type="text" placeholder="${t('ODA KODU','ROOM CODE')}" aria-label="${t('Oda kodu','Room code')}" autocomplete="off" spellcheck="false" autocapitalize="characters">
- <button class="ru-join">${t('KATIL','JOIN')}</button></div>
+ <button class="ru-join">${t('KATIL','JOIN')}</button></div></div>
  </div>
  <div class="ru-wait" hidden>
  <h2></h2>
@@ -89,6 +95,7 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
  const body=$('.ru-body'),game=$('.ru-game'),status=$('.ru-status'),score=$('.ru-score'),canvas=$('canvas');
  const end=$('.ru-finish'),repair=$('.ru-repair'),buddy=$('.ru-buddy'),tracker=$('.ru-tracker');
  const partial=$('.ru-partial'),resumeButton=$('.ru-resume');
+ const zone=tracker.querySelector('span'),position=tracker.querySelector('i'),countLabel=$('.ru-count'),infoLabel=$('.ru-info');
  if(resume){
   resumeButton.hidden=false;
   resumeButton.textContent=t('ODAYA DÖN · ','REJOIN · ')+resume.code;
@@ -105,6 +112,7 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
  ui.querySelectorAll('[data-ru-mode]').forEach(el=>el.onclick=()=>select(el.dataset.ruMode));
  function reset(){
   epoch++;clearTimeout(poll);cancelAnimationFrame(frame);
+  cancelMatch?.();cancelMatch=null;
   if(info&&info.state.status!=='finished'){
    post({op:'leave',...self()},true).catch(()=>{});
   }
@@ -112,7 +120,7 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
    try{sessionStorage.removeItem(savedSeat)}catch{}
    resume=null;resumeButton.hidden=true;
   }
-  view?.dispose();info=view=null;version=-1;first=true;
+  view?.dispose();info=view=null;version=-1;first=true;preparing=false;lastWidth=lastX=undefined;
   queueing=pending=false;drag=moveKey=moveTouch=buffered=null;shotAt=moveAt=nextFire=finish=countdown=event=0;
   game.hidden=end.hidden=wait.hidden=true;body.hidden=setup.hidden=false;
   message.textContent='';connected=0;offset=0;accuracy=Infinity;setBusy(false);
@@ -121,10 +129,14 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
   if(closed)return;closed=true;reset();ui.close();ui.remove();onClose?.();
  }
  ui.oncancel=e=>{e.preventDefault();close()};
- $('.ru-exit').onclick=$('.ru-home').onclick=close;
- $('.ru-again').onclick=()=>{select(info.state.mode);reset()};
+ $('.ru-exit').onclick=$('.ru-finish .ru-home').onclick=close;
+ $('.ru-again').onclick=()=>{
+  const {mode,quick}=info.state;
+  select(mode);reset();
+  if(quick)search();
+ };
  function setBusy(busy){
-  for(const b of [$('.ru-join'),$('.ru-create'),fill,partial,resumeButton])b.disabled=busy;
+  for(const b of [...setup.querySelectorAll('button,input'),fill,partial])b.disabled=busy||preparing;
  }
  async function post(payload,keepalive=false){
   const start=Date.now();
@@ -175,22 +187,26 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
  }
  function apply(data){
   if(closed||data.version<version)return;
-  connected=Date.now();delay=data.rtt;
+  connected=Date.now();delay=data.rtt??0;
   if(delay<=accuracy*1.18){
    const skew=data.now+delay/2-Date.now();
    offset=first?skew:.72*offset+.28*skew;
-   accuracy=delay+1;
+   if(data.rtt!=null)accuracy=delay+1;
   }
   first=false;
   if(data.version===version)return;
   version=data.version;
   const phase=info?.state.start;
-  info={...data,token:data.token||info?.token||resume?.token};remember();message.textContent='';
+  info={...data,token:data.token||info?.token||resume?.token};remember();if(!preparing&&message.textContent)message.textContent='';
   const {state:s,seat}=info;
   if(s.status==='waiting'){lobby();return}
   if(!view){
-   game.hidden=false;body.hidden=true;
-   view=rushView(canvas,s,seat);frame=requestAnimationFrame(draw);
+   const {kit}=s.players[seat];
+   bolt=tuneGun(weapons[kit.weapon],kit.gear).bolt;
+   view=rushView(canvas,s,seat);
+   preparing=true;setBusy(true);
+   message.textContent=t('Arena hazırlanıyor…','Preparing arena…');
+   frame=requestAnimationFrame(draw);
   }
   if(s.start!==phase){nextFire=moveAt=countdown=shotAt=0;buffered=null;drag=null}
   for(const e of s.events)if(e.id>event){
@@ -204,6 +220,26 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
   }
   if(s.status==='finished'&&!finish)finish=now()+1710;
  }
+ function search(){
+  if(queueing||info||closed)return;
+  const stamp=epoch;
+  queueing=true;setBusy(true);message.textContent='';sound('button');
+  function done(){
+   if(stamp!==epoch)return false;
+   cancelMatch=null;queueing=false;setBusy(false);
+   return true;
+  }
+  cancelMatch=findMatch({mode:'rush:'+menuMode,loadout,name,title:modes[menuMode][1],
+   onCancel(){if(done())$('.ru-quick').focus({preventScroll:true})},
+   onMatch(data){
+    if(!done()){
+     post({op:'leave',code:data.code,token:data.token},true).catch(()=>{});
+     return;
+    }
+    apply(data);schedule();
+   }
+  });
+ }
  async function enter(op,bots=true){
   if(queueing)return;
   const code=textbox.value.toUpperCase().trim();
@@ -211,7 +247,8 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
   queueing=true;setBusy(true);message.textContent='';
   sound('button');const stamp=epoch;
   try{
-   const payload=op==='start'?{op,...self(),fill:bots}:op==='sync'?{op,code:resume.code,token:resume.token}:{op,mode:menuMode,loadout,name,code};
+   const payload=op==='start'?{op,...self(),fill:bots}:op==='sync'?{op,code:resume.code,token:resume.token}:
+    op==='solo'?{op:'create',mode:menuMode,loadout,name,solo:true}:{op,mode:menuMode,loadout,name,code};
    const data=await post(payload);
    if(stamp!==epoch){
     if(data.token)post({op:'leave',code:data.code,token:data.token},true).catch(()=>{});
@@ -222,6 +259,7 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
   }catch(e){if(stamp===epoch)problem(e)}
   finally{if(stamp===epoch){queueing=false;setBusy(false)}}
  }
+ $('.ru-quick').onclick=search;$('.ru-solo').onclick=()=>enter('solo');
  $('.ru-create').onclick=()=>enter('create');$('.ru-join').onclick=()=>enter('join');fill.onclick=()=>enter('start');partial.onclick=()=>enter('start',false);
  textbox.oninput=()=>{textbox.value=textbox.value.toUpperCase().replace(/[^A-Z0-9]/g,'')};
  async function command(op,params){
@@ -246,11 +284,11 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
   const wait=Math.max(nextFire,mine().ready)-now();
   if(pending||wait>0){if(wait<230)buffered=shot;return}
   buffered=null;pending=true;sound('shot');
-  shotAt=now();nextFire=shotAt+tuneGun(weapons[mine().kit.weapon],mine().kit.gear).bolt+14;
+  shotAt=now();nextFire=shotAt+bolt+14;
   command('fire',{aim:shot.aim,at:shot.at});
  }
  function release(){
-  if(!view)return;
+  if(!view||preparing)return;
   attemptShot({aim:view.coordinate(aim),at:view.rendered||now(),expires:now()+235});
  }
  function move(d,ev){
@@ -312,12 +350,13 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
   const {state:s,code}=info,p=mine(),won=s.winner===p.team;
   sound(won?'win':'lose');
   $('.ru-finish .ru-brand span').textContent=modes[s.mode][1];
+  $('.ru-again').textContent=s.quick?t('YENİ EŞLEŞME','FIND NEW MATCH'):t('YENİ ODA','NEW ROOM');
   $('.ru-finish h2').textContent=s.winner===null?t('Berabere','Draw'):won?t('Zafer','Victory'):t('Yenilgi','Defeat');
   const stats=$('.ru-stats');stats.replaceChildren();
   const ranked=s.players.map((p,i)=>({...p,i})).sort((a,b)=>Number(b.team===s.winner)-Number(a.team===s.winner)||b.kills-a.kills||b.hp-a.hp);
   for(const person of ranked){
    const row=document.createElement('div'),name=document.createElement('b'),details=document.createElement('span');
-   name.textContent=(person.team===s.winner?'★ ':'')+person.name+(person.i===info.seat?t(' (sen)',' (you)'):'');
+   name.textContent=(person.team===s.winner?'★ ':'')+(person.bot?'BOT · ':'')+person.name+(person.i===info.seat?t(' (sen)',' (you)'):'');
    details.textContent=person.kills+' '+t('eleme','KO')+'  ·  '+person.hits+'/'+person.shots+' '+t('isabet','hits');
    row.append(name,details);stats.append(row);
   }
@@ -328,14 +367,26 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
  function draw(){
   if(!info||!view||closed)return;
   const time=now(),{state:s,seat}=info,p=mine(),live=s.status==='playing',prep=live&&time<s.start;
+  if(preparing){
+   // A throttled tab or a reconnect may have less than a frame to spare.
+   // Never delay the start clock or spend a playable turn staging the scene.
+   if(!view.prepare(!prep||s.start-time<600)){frame=requestAnimationFrame(draw);return}
+   preparing=false;message.textContent='';game.hidden=false;body.hidden=true;
+  }
   if(finish&&time>=finish){finishMatch();return}
   if(buffered){
    if(time>buffered.expires||!live)buffered=null;
    else attemptShot(buffered);
   }
   dodge();
-  const other=s.players.find((q,i)=>q.team===p.team&&i!==seat),alive=s.players.filter(q=>q.hp).length;
-  const bolt=tuneGun(weapons[p.kit.weapon],p.kit.gear).bolt,charge=p.ammo?clamp(1-(Math.max(p.ready,nextFire)-time)/bolt,0,1):0;
+  let other,alive=0,bots=0;
+  for(let i=0;i<s.players.length;i++){
+   const q=s.players[i];
+   if(q.hp)alive++;
+   if(q.bot)bots++;
+   if(q.team===p.team&&i!==seat)other=q;
+  }
+  const charge=p.ammo?clamp(1-(Math.max(p.ready,nextFire)-time)/bolt,0,1):0;
   view.draw(s,time,aim,charge,clamp(1-(time-shotAt)/110,0,1));
   const x=rushPosition(p,time),width=safeWidth(s,time),danger=Math.abs(x)>width;
   text(status.firstElementChild,'♥ '+p.hp+'   ◈ '+p.wall+'/2');
@@ -345,20 +396,25 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
   text(score.lastElementChild,(s.status==='finished'?t('BİTTİ','FINAL'):remaining+' s')+'  ·  '+delay+' ms');
   const count=prep?Math.ceil((s.start-time)/1000):0;
   if(count&&count!==countdown){sound('tick');countdown=count}
-  text($('.ru-count'),count?String(count):'');
+  text(countLabel,count?String(count):'');
   const roundWin=s.winner===null?t('BERABERE','DRAW'):s.winner===p.team?t('TUR SENİN','ROUND WON'):t('TURU KAYBETTİN','ROUND LOST');
-  text($('.ru-info'),live&&Date.now()-connected>2700?t('YENİDEN BAĞLANIYOR','RECONNECTING'):!live?roundWin:!p.hp?t('ELENDİN · İZLİYORSUN','OUT · SPECTATING'):
+  text(infoLabel,live&&Date.now()-connected>2700?t('YENİDEN BAĞLANIYOR','RECONNECTING'):!live?roundWin:!p.hp?t('ELENDİN · İZLİYORSUN','OUT · SPECTATING'):
+   prep&&s.quick&&s.round===1&&bots?(s.players.length-bots)+t(' OYUNCU · ',s.players.length-bots===1?' HUMAN · ':' HUMANS · ')+bots+t(' BOT',bots===1?' BOT':' BOTS'):
    prep?(s.last?t('TEK MERMİ · TEK ŞANS','ONE BULLET · ONE CHANCE'):t('SÜRÜKLE VE BIRAK','DRAG & RELEASE')):
    danger?t('MERKEZE DÖN','RETURN TO CENTER'):!p.ammo?t('MERMİ BİTTİ','OUT OF AMMO'):'');
-  const pct=width/10.6*100;
-  tracker.querySelector('span').style.cssText='left:'+(50-pct)+'%;width:'+(pct*2)+'%';
-  tracker.querySelector('i').style.left=(50+x/10.6*100)+'%';
+  if(width!==lastWidth){
+   const pct=width/10.6*100;
+   zone.style.left=(50-pct)+'%';zone.style.width=(pct*2)+'%';lastWidth=width;
+  }
+  if(x!==lastX){position.style.left=(50+x/10.6*100)+'%';lastX=x}
   text(tracker.firstElementChild,charge===1?t('HAZIR','READY'):!p.ammo?'—':t('DOLDUR','RELOAD'));
-  repair.disabled=!p.repairs||p.wall===2||!p.hp||!live||prep;
+  const cannotRepair=!p.repairs||p.wall===2||!p.hp||!live||prep;
+  if(repair.disabled!==cannotRepair)repair.disabled=cannotRepair;
   text(repair,'◈ '+t('ONAR ','FIX ')+p.repairs);
-  buddy.hidden=!other;
+  if(buddy.hidden!==!other)buddy.hidden=!other;
   if(other){
-   buddy.disabled=!p.repairs||!other.hp||!p.hp||other.wall===2||!live||prep;
+   const cannotAssist=!p.repairs||!other.hp||!p.hp||other.wall===2||!live||prep;
+   if(buddy.disabled!==cannotAssist)buddy.disabled=cannotAssist;
    text(buddy,'+ '+other.name+' ♥'+other.hp+' ◈'+other.wall);
   }
   frame=requestAnimationFrame(draw);

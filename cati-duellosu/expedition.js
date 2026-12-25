@@ -80,7 +80,7 @@ const basic=()=>Array.from({length:15},(_,i)=>arenaCap(i));
 export function createExpedition({hub,beep,workshop,classic,acquire}){
  const ui=document.createElement('dialog');
  ui.className='xp';ui.setAttribute('aria-label',t('Operasyonlar','Operations'));
- ui.innerHTML='<header><h2>'+t('OPERASYONLAR','OPERATIONS')+' <sup>V85</sup></h2>'+
+ ui.innerHTML='<header><h2>'+t('OPERASYONLAR','OPERATIONS')+' <sup>V86</sup></h2>'+
   btn('workshop',icon('gear')+t('Atölye','Workshop'),'xp-chip')+btn('video',zoomIcon,'xp-chip','aria-label="'+t('Grafik ayarları','Graphics settings')+'"')+
   btn('exit',icon('close'),'xp-chip','aria-label="'+t('Kapat')+'"')+'</header><nav>'+
   tabs.map(([key,label])=>btn(key,label)).join('')+'</nav><div class="xp-main"></div>';
@@ -92,8 +92,8 @@ export function createExpedition({hub,beep,workshop,classic,acquire}){
  const clear=()=>{cleanup?.();cleanup=null};
  const close=()=>{clear();ui.close()};
  ui.oncancel=e=>{e.preventDefault();close()};
- function open(tab='missions',code){
-  const preserveLight=ui.open&&["tour","garage"].includes(page);
+ function open(tab='missions',code,restore=false){
+  const preserveLight=restore||ui.open&&["tour","garage"].includes(page);
   if(!preserveLight&&["tour","garage"].includes(tab))atNight=hub.loadout().night||0;
   page=tab;clear();
   for(const b of ui.querySelectorAll('nav button,button[data-x="video"]'))b.setAttribute('aria-pressed',b.dataset.x===page);
@@ -127,7 +127,7 @@ export function createExpedition({hub,beep,workshop,classic,acquire}){
   body.innerHTML='<div class="tour65"><div class="spot65"><div><small></small><h3></h3><p></p></div>'+btn('garage',t('Motosiklet seç','Choose a bike'),'openBay75')+'</div>'+
    '<div class="tourList65"><h4>'+t('Öne çıkanlar','Featured')+'　<span>10</span></h4><div class="xp-arenas">'+cards(current)+'</div>'+
    '<h4>'+t('Diğer arenalar','More arenas')+'　<span>47</span></h4><div class="xp-arenas">'+cards(rest)+'</div></div>'+
-   '<div class="tourActions65">'+btn('night65','','xp-cta')+btn('train',t('Bota karşı','Vs bot'),'xp-cta')+btn('friend',t('Arkadaşınla oyna','Play with a friend'),'xp-cta gold')+'</div></div>';
+   '<div class="tourActions65">'+btn('night65','','xp-cta')+btn('train',t('Bota karşı','Vs bot'),'xp-cta')+btn('friend',t('Arkadaşınla oyna','Play with a friend'),'xp-cta')+btn('quick',t('Hızlı eşleşme','Quick match'),'xp-cta gold')+'</div></div>';
   route();
  }
  let atNight=0;
@@ -142,7 +142,7 @@ export function createExpedition({hub,beep,workshop,classic,acquire}){
    '<div class="xp-pilot"></div>'+btn('wind','','xp-wind','title="'+t('Önizlemede rüzgârın yönünü çevir','Reverse wind in preview')+'"')+'</div>'+
    '<div class="xp-grid xp-modes">'+Object.entries(missions).map(([mode,[map,title,desc]],i)=>btn('go-'+mode,
     '<small>'+icon(i<2?'target':'pair')+(i<2?'1 VS 1':t('2 KİŞİ · TAKIM','2P · CO-OP'))+'</small><strong>'+title+'</strong><span>'+desc+'</span>','xp-mission','style="--scene:url(op-'+mode+'.webp);--tint:'+['#fc91bf','#ffdc8f','#76ffe3','#ffb465','#a1faff','#ffdb96'][i]+';"')).join('')+'</div>'+
-    '<h3>'+t('Düello arenaları','Duel arenas')+' · V85</h3><div class="xp-fleet55"><div class="xp-arenas">'+[46,56,47,48,49,50,51,52,53,54,55,36,37,38,39,40,41,42,43,44,45,26,27,28,29,30,31,32,33,34,35,18,19,20,21,22,23,24,25,13,14,15,16,17].map(i=>btn('pick-'+i,t(arenas[i]),'xp-map',art(i)+active(choice===i))).join('')+'</div><div class="xp-route"></div></div>';
+    '<h3>'+t('Düello arenaları','Duel arenas')+' · V86</h3><div class="xp-fleet55"><div class="xp-arenas">'+[46,56,47,48,49,50,51,52,53,54,55,36,37,38,39,40,41,42,43,44,45,26,27,28,29,30,31,32,33,34,35,18,19,20,21,22,23,24,25,13,14,15,16,17].map(i=>btn('pick-'+i,t(arenas[i]),'xp-map',art(i)+active(choice===i))).join('')+'</div><div class="xp-route"></div></div>';
   route();windLabel();
   cleanup=preview(q('.xp-pilot'),pilot,{hero:true,wind:()=>windDir*8});
  }
@@ -155,7 +155,7 @@ export function createExpedition({hub,beep,workshop,classic,acquire}){
   for(const e of body.querySelectorAll('.xp-map'))e.setAttribute('aria-pressed',e.dataset.x==='pick-'+choice);
   if(page==='tour'){
    q('.spot65').style.setProperty('--scene','url('+(choice===46?'toros75.avif':skyline(choice))+')');
-   q('.spot65 small').textContent=(choice>=46?'V85  /  APEX':'SCOPE RIVALS')+'   ·   '+String(choice+1).padStart(2,'0')+' / '+arenas.length;
+   q('.spot65 small').textContent=(choice>=46?'V86  /  APEX':'SCOPE RIVALS')+'   ·   '+String(choice+1).padStart(2,'0')+' / '+arenas.length;
    q('.spot65 h3').textContent=t(arenas[choice]);
    q('.openBay75').hidden=!ridesBike(choice);
    q('.spot65 p').textContent=ridesBike(choice)?bikes75[hub.loadout().bike||0].slice(0,2).join(' '):extras[choice-13]||t('Nişan al, ateş et ve siper değiştir.','Aim, shoot and move between cover.');
@@ -165,7 +165,7 @@ export function createExpedition({hub,beep,workshop,classic,acquire}){
    q('.spot65').classList.toggle('night',!!atNight);
    return;
   }
-  q('.xp-route').innerHTML='<p><b>'+t(arenas[choice])+'</b> · '+extras[choice-13]+'</p><div class="xp-flex">'+btn('train',t('Bota karşı','Vs bot'),'xp-cta')+btn('friend',t('Arkadaşınla oyna','Play with a friend'),'xp-cta gold')+'</div>';
+  q('.xp-route').innerHTML='<p><b>'+t(arenas[choice])+'</b> · '+extras[choice-13]+'</p><div class="xp-flex">'+btn('train',t('Bota karşı','Vs bot'),'xp-cta')+btn('friend',t('Arkadaşınla oyna','Play with a friend'),'xp-cta')+btn('quick',t('Hızlı eşleşme','Quick match'),'xp-cta gold')+'</div>';
  }
  function campaign(){
   const n=completed(),tier=rank(n);
@@ -219,7 +219,7 @@ export function createExpedition({hub,beep,workshop,classic,acquire}){
    '<p class="xp-help">'+t('Yüksekliği değiştirmek için sütunlara dokun. İki taraf aynı siperlerle başlar.','Tap a column to change its height. Both players start with matching cover.')+'</p>'+
    '<div class="xp-plan '+(night?'night':'')+'" '+art(map)+'>'+grid+dots+'</div>'+
    '<div class="xp-flex"><small>'+t('Patlayıcılar','Explosives')+'</small>'+crate(1)+crate(2)+'</div>'+
-   '<div class="xp-flex">'+btn('test',t('Bota karşı dene','Test vs bot'),'xp-cta')+btn('host',t('Özel oda kur','Host private game'),'xp-cta gold')+'</div>'+
+   '<div class="xp-flex">'+btn('test',t('Bota karşı dene','Test vs bot'),'xp-cta')+btn('host',t('Özel oda kur','Host private game'),'xp-cta')+btn('quick',t('Hızlı eşleşme','Quick match'),'xp-cta gold')+'</div>'+
    '<div class="xp-flex"><code>'+code+'</code>'+btn('save',t('Kaydet','Save'),'xp-cta')+btn('copy',t('Linki kopyala','Copy link'),'xp-cta')+'</div>'+
    '<div class="xp-flex"><input aria-label="'+t('Harita kodu','Map code')+'" placeholder="'+t('Harita kodu','Map code')+'" autocapitalize="characters" autocomplete="off" maxlength="10">'+btn('load',t('Yükle','Load'),'xp-cta')+'</div><div class="xp-notice" role="status"></div>'+
    (saved.length?'<h3>'+t('Son kayıtlar','Saved maps')+'</h3><div class="xp-grid">'+saved.map(c=>btn('saved-'+c,t(arenas[readMap(c).map])+' · '+c,'xp-cta')).join('')+'</div>':'');
@@ -244,9 +244,9 @@ export function createExpedition({hub,beep,workshop,classic,acquire}){
   if(['quality','fps','show','intro'].includes(type)){
    storeVideo({...deviceVideo(),[type]:type==='show'||type==='intro'?!!i:i});return settings();
   }
-  if(['test','host','train','friend'].includes(a)){
+  if(['test','host','train','friend','quick'].includes(a)){
    const data=page==='editor'?{...design,layout:[...design.layout]}:{map:choice,...(page==='garage'?{chase:rideOptions().chase}:{}),night:page==='tour'||page==='garage'?atNight:hub.loadout().night||0};
-   close();return classic(data,a==='host'||a==='friend');
+   const back=page;close();return classic(data,a==='host'||a==='friend',a==='quick'?()=>open(back,back==='editor'?undefined:choice,true):null);
   }
   if(page!=='editor')return;
   if(type==='cell')design.layout[i]=(design.layout[i]+1)%(arenaCap(i)+1);

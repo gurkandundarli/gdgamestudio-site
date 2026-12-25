@@ -1,7 +1,18 @@
 import {t} from './i18n.js';
 import {apiURL} from './endpoint.js';
+import {findMatch} from './match86.js';
 import {trialBeat,trialMax,trialTotal,trialTarget,trialScore} from './trial.js';
 
+// A bot takes one plausible shot per target, with variable reaction time and aim.
+function botRun(seed){
+ const trace=Array.from({length:trialTotal},(_,i)=>{
+  const at=i*trialBeat+Math.floor(315+Math.random()*620);
+  const {x,y}=trialTarget(seed,at),angle=Math.random()*Math.PI*2;
+  const radius=9+Math.random()*83;
+  return [at,x+Math.round(radius*Math.cos(angle)),y+Math.round(radius*Math.sin(angle))];
+ });
+ return {name:'BOT · Echo',trace,points:trialScore(seed,trace).score};
+}
 const historyKey='catiduello.ghost.1';
 const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const valid=code=>typeof code==='string'&&/^[A-Z2-9]{8}$/.test(code);
@@ -20,16 +31,16 @@ const invite=t('Bağlantıyı kopyala','Copy link');
 export function openGhost({container,hub,beep=()=>{},code}){
  const root=document.createElement('div');root.className='gh-range';container.replaceChildren(root);
  const q=s=>root.querySelector(s);
- let frame=0,closed=false,busy=false,controller,retry,observer;
- function stop(){cancelAnimationFrame(frame);observer?.disconnect();observer=null}
+ let frame=0,closed=false,busy=false,controller,retry,observer,cancelSearch,raceTimer;
+ function stop(){clearTimeout(raceTimer);cancelAnimationFrame(frame);observer?.disconnect();observer=null}
  function page(html){
   stop();root.innerHTML=html+'<div class="gh-status" role="status"></div>';container.scrollTop=0;
  }
  function notice(text){if(!closed)q('.gh-status').textContent=text}
- async function post(data){
+ async function post(data,limit=10000){
   if(closed)throw Error('cancelled');
   const abort=new AbortController();controller=abort;
-  const timeout=setTimeout(()=>abort.abort(),10000);
+  const timeout=setTimeout(()=>abort.abort(),limit);
   try{
    const response=await fetch(apiURL('/api/challenge'),{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify(data),cache:'no-store',signal:abort.signal});
@@ -57,8 +68,9 @@ export function openGhost({container,hub,beep=()=>{},code}){
   page(`<div class="gh-banner">
     <div class="gh-tag">${emblem}${t('HAYALET DÜELLOSU','GHOST DUEL')}</div>
     <h3>${t('10 hedef · 14,5 saniye','10 targets · 14.5 seconds')}</h3>
-    <p>${intro} ${t('Atışlarını paylaş, arkadaşların kendi zamanlarında yarışsın.','Share your shots so friends can compete in their own time.')}</p>
-    ${btn('start',t('SERİYİ BAŞLAT','START RUN'),'gh-go')}
+    <p>${intro} ${t('5 saniyede rakip bulunamazsa botla oynarsın.','If no opponent joins in 5 seconds, you play a bot.')}</p>
+    <div class="gh-actions">${btn('quick',t('HIZLI EŞLEŞME','QUICK MATCH'),'gh-go')}${btn('start',t('SERİYİ BAŞLAT','START RUN'))}</div>
+    <p class="gh-help">${t('Seriyi başlatıp atışlarını paylaşırsan arkadaşların daha sonra da yarışabilir.','Start a run and share your shots so friends can race you later.')}</p>
    </div>
    <form class="gh-entry">
     <label for="ghostJoin">${t('Düello kodu','Duel code')}</label>
@@ -99,6 +111,21 @@ export function openGhost({container,hub,beep=()=>{},code}){
    notice(t('Bu bağlantıyı kopyala','Copy this link'));q('.gh-status').append(field);field.focus();field.select();
   }
  }
+ function search(){
+  if(cancelSearch||closed||busy)return;
+  notice('');
+  cancelSearch=findMatch({
+   mode:'ghost',title:t('Hayalet düellosu','Ghost duel'),name:hub.player(),
+   onMatch(data){
+    cancelSearch=null;
+    if(closed)return;
+    const {seed,rival,start}=data.ghost;
+    play({seed,quick:true,lead:start-data.now-Math.min(200,(data.rtt??0)/2),ticket:rival==null?null:data.ticket,
+     rival:rival==null?botRun(seed):{name:rival,points:0,trace:[]}});
+   },
+   onCancel(){cancelSearch=null}
+  });
+ }
  function start(id){
   retry=null;
   request(async()=>{
@@ -107,15 +134,16 @@ export function openGhost({container,hub,beep=()=>{},code}){
    play(run,key,id);
   });
  }
- function finish(run,key,id,trace){
-  const {score,hits}=trialScore(run.seed,trace),rival=run.rival;
+ function finish(run,key,id,trace,verified){
+  const {score,hits}=verified??trialScore(run.seed,trace),rival=run.rival;
   const result=!rival?t('SERİ TAMAMLANDI','RUN COMPLETE'):score===rival.points?t('BERABERE','DRAW'):score>rival.points?t('KAZANDIN','YOU WON'):t('RAKİP ÖNDE','RIVAL WINS');
   const card=`<div class="gh-banner">
    <div class="gh-tag">${emblem}${result}</div>
    <h3>${score} ${t('puan','points')} · ${hits}/${trialTotal} ${t('isabet','hits')}</h3>
    ${rival?'<p>'+esc(rival.name)+' · '+esc(rival.points)+' '+t('puan','points')+'</p>':''}
-   <div class="gh-actions">${btn('start',id?t('RÖVANŞ','REMATCH'):t('YENİ SERİ','NEW RUN'),'gh-go',id)}${btn('home',t('Geri','Back'))}</div>
+   <div class="gh-actions">${run.quick?btn('quick',t('TEKRAR OYNA','PLAY AGAIN'),'gh-go'):btn('start',id?t('RÖVANŞ','REMATCH'):t('YENİ SERİ','NEW RUN'),'gh-go',id)}${btn('home',t('Geri','Back'))}</div>
   </div>`;
+  if(run.quick)return page(card);
   retry=()=>request(async()=>{
    const saved=await post({op:'finish',key,code:run.code,trace});
    remember(saved);retry=null;
@@ -125,7 +153,7 @@ export function openGhost({container,hub,beep=()=>{},code}){
   retry();
  }
  function play(run,key,id){
-  const {seed,rival}=run;
+  const {seed,rival,ticket}=run;
   page(`<div class="gh-game">
    <div class="gh-hud"><b>${t('SEN','YOU')} <span data-me>0</span></b>
    <strong data-count>0 / 10</strong>
@@ -139,10 +167,35 @@ export function openGhost({container,hub,beep=()=>{},code}){
    canvas.style.width=Math.max(145,Math.min(root.clientWidth,h,590))+'px';
   };
   resize();observer=new ResizeObserver(resize);observer.observe(container);
-  const trace=[],ghost=rival?.trace||[],marks=trialScore(seed,ghost).marks;
-  const begins=performance.now()+2100;
+  const trace=[],lead=run.lead??2100,begins=performance.now()+lead;
+  let ghost=rival?.trace||[],marks=trialScore(seed,ghost).marks,shown=0,syncing=false,settled=false;
   let last=-1,points=0,hits=0,ghostPoints=0,next=0,cursor=null,latest;
   const elapsed=()=>Math.floor(performance.now()-begins);
+  async function sync(){
+   if(!ticket||closed||syncing||settled)return;
+   clearTimeout(raceTimer);syncing=true;
+   const done=elapsed()>=trialMax,shots=trace.length;
+   try{
+    const data=await post({op:'race',ticket,trace,done},1800);
+    if(closed)return;
+    ghost=data.rival.trace;marks=trialScore(seed,ghost).marks;
+    if(done&&data.done&&data.rival.done){
+     settled=true;rival.points=data.rival.points;
+     return finish(run,key,id,trace,{score:data.points,hits:data.hits});
+    }
+   }catch(e){
+    if(closed)return;
+    if(e.message==='expired'||elapsed()>=trialMax+7500){
+     settled=true;
+     page(`<div class="gh-banner"><div class="gh-tag">${emblem}${t('SONUÇ ALINAMADI','RESULT UNAVAILABLE')}</div>
+      <h3>${points} ${t('puan','points')} · ${hits}/${trialTotal}</h3><p>${t('Bağlantı kesildi. Maç sonucu doğrulanamadı.','Connection lost. Could not verify this result.')}</p>
+      <div class="gh-actions">${btn('quick',t('TEKRAR OYNA','PLAY AGAIN'),'gh-go')}${btn('home',t('Geri','Back'))}</div></div>`);
+     return;
+    }
+   }finally{syncing=false}
+   if(!closed&&!settled)raceTimer=setTimeout(sync,shots<trace.length||!done&&elapsed()>=trialMax?0:280);
+  }
+  if(ticket)raceTimer=setTimeout(sync,Math.max(0,lead));
   function shoot(x,y){
    const time=elapsed();
    if(time<0||time>=trialMax||time<(last+1)*trialBeat)return;
@@ -152,6 +205,7 @@ export function openGhost({container,hub,beep=()=>{},code}){
    const gain=trialScore(seed,[shot]).score;
    points+=gain;hits+=Number(gain>0);
    latest={shot,gain};me.textContent=points;if(!rival)them.textContent=hits;
+   if(ticket)sync();
   }
   canvas.onpointerdown=e=>{
    if(e.button!==0)return;
@@ -188,22 +242,27 @@ export function openGhost({container,hub,beep=()=>{},code}){
   }
   function draw(){
    const now=elapsed();
-   if(now>=trialMax){finish(run,key,id,trace);return}
+   if(now>=trialMax){
+    if(!ticket)return finish(run,key,id,trace);
+    ctx.fillStyle='#041226dc';ctx.fillRect(0,0,1000,1000);
+    label(500,500,t('SONUÇLAR BEKLENİYOR…','AWAITING RESULTS…'),'#ffdb51',56);
+    sync();return;
+   }
    ctx.clearRect(0,0,1000,1000);
    if(now<0){
-    disc(500,455,135,'#03172ad9');disc(500,455,135,'#68f5eb',9,-now/2100);
-    label(500,455,Math.ceil(-now/700),'#ffdb51',149);
+    disc(500,455,135,'#03172ad9');disc(500,455,135,'#68f5eb',9,-now/lead);
+    label(500,455,Math.ceil(-now/(run.quick?1000:700)),'#ffdb51',149);
     label(500,668,t('HEDEF BAŞINA TEK ATIŞ','ONE SHOT PER TARGET'),'white',52);
    }else{
     const {x,y,i}=trialTarget(seed,now),available=i!==last;
     count.textContent=(i+1)+' / '+trialTotal;
-    while(next<ghost.length&&ghost[next][0]<=now){ghostPoints+=marks[next++];them.textContent=ghostPoints}
+    while(next<ghost.length&&ghost[next][0]<=now){shown=now;ghostPoints+=marks[next++];them.textContent=ghostPoints}
     ctx.save();ctx.globalAlpha=available?1:.29;
     disc(x,y,88,'#071a30');disc(x,y,80,'#fbfbef');disc(x,y,66,'#ee5534');
     disc(x,y,47,'#fff6e4');disc(x,y,29,'#e94122');disc(x,y,10,'#ffdc62');
     disc(x,y,96,'#0a253f',9);disc(x,y,96,'#66ffe4',8,1-(now%trialBeat)/trialBeat);
     ctx.restore();
-    if(next)marker(ghost[next-1],marks[next-1],now,true);
+    if(next)marker(ghost[next-1],marks[next-1],ticket?ghost[next-1][0]+now-shown:now,true);
     if(latest)marker(latest.shot,latest.gain,now,false);
     if(cursor){disc(cursor.x,cursor.y,21,'#0e193b',9);disc(cursor.x,cursor.y,21,'#67ffe5',5)}
    }
@@ -215,11 +274,12 @@ export function openGhost({container,hub,beep=()=>{},code}){
   const button=e.target.closest('button[data-go]');if(!button||busy||closed)return;
   const {go,code}=button.dataset;beep();
   if(go==='home')home();
+  if(go==='quick')search();
   if(go==='start')start(code);
   if(go==='read')read(code);
   if(go==='copy')copy(code);
   if(go==='retry')retry?.();
  };
  home();if(code)read(String(code).toUpperCase());
- return ()=>{closed=true;controller?.abort();stop();root.remove()};
+ return ()=>{closed=true;cancelSearch?.();controller?.abort();stop();root.remove()};
 }

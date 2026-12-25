@@ -8,9 +8,11 @@ export {walker};
 export function missionView(canvas,s){
  let stage=mission3d(s);
  const c=canvas.getContext('2d'),bg=new Image();
- bg.src=skyline(s.map);
+ bg.decoding='async';bg.src=skyline(s.map);
  const mint='#51ffe5',gold='#ffd754',red='#ff503f',navy='#071c35';
- let w,h,W,H,X,Y,scale,ratio;
+ let w,h,W,H,X,Y,scale,ratio,pixelRatio,resizePending=true,frozen;
+ const observer=globalThis.ResizeObserver&&new ResizeObserver(()=>{resizePending=true});
+ observer?.observe(canvas);
  function box(x,y,u,v,color){c.fillStyle=color;c.fillRect(x,y,u,v)}
  function grad(x,y,u,v,a,b){
   const g=c.createLinearGradient(x,y,u,v);g.addColorStop(0,a);g.addColorStop(1,b);return g;
@@ -357,15 +359,23 @@ export function missionView(canvas,s){
   const rain=s.mode==='windows',snow=s.mode==='coop',dust=s.mode==='convoy';
   c.save();
   const count=rain?88:snow?72:dust?42:20;
+  c.beginPath();
   for(let j=0;j<count;j++){
    const z=.46+(j%7)*.154;
    const x=mod((j*144.26)+clock*wind*.015*z+11*Math.sin(j*.33+ms*.0018),1050)-25;
    const y=mod(j*259.88+clock*(rain?.68:snow?.07:dust?-.035:.064)*z,660)-30;
-   if(rain)line(x,y,x+wind*1.5,y+30*z,1.25,'#ccedff62');
-   else if(snow)disc(x,y,z*2.1,'#edffffb9');
-   else if(dust)line(x,y,x+wind*1.9*z,y+z,2,'#ffddaf7d');
-   else disc(x,y,4*z,'#ffd4a4c7',.6+Math.abs(2*Math.sin(ms*.006+j)));
+   if(rain||dust){
+    c.moveTo(x,y);
+    if(rain)c.lineTo(x+wind*1.5,y+30*z);
+    else c.lineTo(x+wind*1.9*z,y+z);
+   }else{
+    const r=snow?z*2.1:4*z;
+    c.moveTo(x+r,y);c.ellipse(x,y,r,snow?r:.6+Math.abs(2*Math.sin(ms*.006+j)),0,0,tau);
+   }
   }
+  if(rain||dust){
+   c.lineWidth=rain?1.25:2;c.strokeStyle=rain?'#ccedff62':'#ffddaf7d';c.stroke();
+  }else{c.fillStyle=snow?'#edffffb9':'#ffd4a4c7';c.fill()}
   c.restore();
  }
  function signal(s,at){
@@ -446,23 +456,45 @@ export function missionView(canvas,s){
    c.restore();
   }
  }
- function draw(s,at,aim,holding=false,player=0){
-  seat=player;
-  w=canvas.clientWidth;h=canvas.clientHeight;
-  if(!w||!h)return;
-  scale=Math.min(2,devicePixelRatio||1,Math.sqrt(2360000/(w*h)));
+ let sky,tint,vignette;
+ function resize(){
+  const dpr=devicePixelRatio||1;
+  if(observer&&!resizePending&&dpr===pixelRatio)return;
+  const width=canvas.clientWidth,height=canvas.clientHeight;
+  if(!width||!height){w=h=0;return}
+  resizePending=false;
+  if(w===width&&h===height&&dpr===pixelRatio)return;
+  w=width;h=height;pixelRatio=dpr;frozen=null;
+  scale=Math.min(2,dpr,Math.sqrt(2360000/(w*h)));
   if(canvas.width!==Math.round(w*scale)||canvas.height!==Math.round(h*scale)){
    canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
   }
+  W=Math.min(w*.978,h*2.32);H=Math.min(h*.952,W*1.24);X=(w-W)/2;Y=(h-H)/2;
+  ratio=Math.sqrt(H*1000/(W*600));
+  sky=grad(0,0,0,h,'#337daa','#0a203c');
+  tint=grad(0,0,0,h,s.night?'#04163684':'#08244517',s.night?'#030c24cb':'#07163185');
+  vignette=c.createRadialGradient(w*.5,h*.49,.25*Math.min(w,h),w*.5,h*.5,.58*Math.max(w,h));
+  vignette.addColorStop(0,'#06112200');vignette.addColorStop(1,'#04122a75');
+ }
+ function draw(s,at,aim,holding=false,player=0){
+  seat=player;
+  resize();
+  if(!w||!h)return;
+  // The gameplay clock is frozen during prep. Preserve the last composite
+  // until the cursor, the loaded art or the referee's start time changes.
+  if(at===s.start&&s.status==='playing'){
+   if(frozen?.start===s.start&&frozen.aim===aim&&frozen.holding===holding&&frozen.sky===bg.naturalWidth&&frozen.seat===seat){
+    stage?.warm(s,seat);return;
+   }
+   frozen={start:s.start,aim,holding,sky:bg.naturalWidth,seat};
+  }else frozen=null;
   c.setTransform(scale,0,0,scale,0,0);
-  box(0,0,w,h,grad(0,0,0,h,'#337daa','#0a203c'));
+  box(0,0,w,h,sky);
   if(bg.naturalWidth){
    const k=Math.max(w/bg.naturalWidth,h/bg.naturalHeight);
    c.drawImage(bg,(w-bg.naturalWidth*k)/2,(h-bg.naturalHeight*k)/2,bg.naturalWidth*k,bg.naturalHeight*k);
   }
-  box(0,0,w,h,grad(0,0,0,h,s.night?'#04163684':'#08244517',s.night?'#030c24cb':'#07163185'));
-  W=Math.min(w*.978,h*2.32);H=Math.min(h*.952,W*1.24);X=(w-W)/2;Y=(h-H)/2;
-  ratio=Math.sqrt(H*1000/(W*600));
+  box(0,0,w,h,tint);
   const ms=Math.max(0,at-s.start);
   clock=still?0:ms;
   const air=skyConditions(s.map,s.round).wind||-3.5;
@@ -484,8 +516,6 @@ export function missionView(canvas,s){
   weather(s,ms);signal(s,at);debris(s,at);
   c.restore();
   c.save();
-  const vignette=c.createRadialGradient(w*.5,h*.49,.25*Math.min(w,h),w*.5,h*.5,.58*Math.max(w,h));
-  vignette.addColorStop(0,'#06112200');vignette.addColorStop(1,'#04122a75');
   box(0,0,w,h,vignette);c.restore();
   if(aim){
    const px=X+aim.x*W/1000,py=Y+aim.y*H/600;
@@ -516,5 +546,5 @@ export function missionView(canvas,s){
   const x=1000*(e.clientX-r.left-X)/W,y=600*(e.clientY-r.top-Y)/H;
   return x>=0&&x<1000&&y>=0&&y<600?{x,y}:null;
  }
- return {draw,point,dispose(){stage?.dispose();stage=null;bg.src=''}};
+ return {draw,point,get frameInterval(){return 1000/(Math.min(w,h)<520?30:60)},dispose(){observer?.disconnect();stage?.dispose();stage=null;bg.src=''}};
 }

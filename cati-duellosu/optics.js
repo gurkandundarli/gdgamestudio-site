@@ -83,7 +83,7 @@ function rainGlass(){
   const y=initial?Math.sin(j*2.52)*.53:-Math.sqrt(1-x*x);
   drops.push({x,y:y-.085,v:.137,r:.019+.007*Math.sin(j)},{x:x+.007,y:y+.068,v:0,r:.011});
  }
- return (ctx,g,r,reduced)=>{
+ return (ctx,g,r,reduced,sample)=>{
   const now=reduced?0:g.t,dt=limit(now-(last??now),0,.08);
   if(last==null||now<last||now-last>1){
    drops.length=0;seed=clock=0;
@@ -108,11 +108,11 @@ function rainGlass(){
    ctx.beginPath();ctx.ellipse(0,0,d,d,0,3.5,5.3);ctx.strokeStyle='#f9ffffd6';ctx.lineWidth=1;ctx.stroke();
    // The glass magnifies a small off-axis area under the bead. Read only
    // from the composited optical surface, never the central reticle.
-   if(ctx.canvas?.width>0&&d>2){
+   if(sample&&d>2){
     const m=ctx.getTransform(),q=Math.abs(m.a);
     ctx.save();ctx.beginPath();ctx.ellipse(0,0,d*.82,d*.82,0,0,TAU);ctx.clip();
     ctx.globalAlpha*=.63;
-    ctx.drawImage(ctx.canvas,m.e-d*q*.71,m.f-d*q*.49,d*q*1.29,d*q*1.29,-d,-d,2*d,2*d);
+    ctx.drawImage(sample.image,m.e-sample.x-d*q*.71,m.f-sample.y-d*q*.49,d*q*1.29,d*q*1.29,-d,-d,2*d,2*d);
     ctx.restore();
    }
    ctx.beginPath();ctx.ellipse(0,0,d*.84,d*.84,0,.55,1.6);ctx.strokeStyle='#c2ffff73';ctx.stroke();ctx.restore();
@@ -120,9 +120,9 @@ function rainGlass(){
  };
 }
 // Refract only the lower barrel plume and leave the centre of aim untouched.
-function barrelHeat(ctx,g,r){
+function barrelHeat(ctx,g,r,sample){
  const age=g.t-g.lastReview?.at,canvas=ctx.canvas;
- if(!(age>=0&&age<.96&&canvas?.width>0))return;
+ if(!sample||!(age>=0&&age<.96&&canvas?.width>0))return;
  const a=ctx.getTransform();
  if(!a?.a||!a?.d)return;
  const k=(1-age/.96)*.017*r;
@@ -130,11 +130,38 @@ function barrelHeat(ctx,g,r){
  for(let i=0;i<16;i++){
   const y=r*(.36+.036*i),b=r*(.091+.027*Math.sin(2*i+age*11));
   const dx=k*Math.sin(i*.86-age*17)*Math.sin(Math.PI*i/16);
-  ctx.drawImage(canvas,a.e-b*a.a,a.f+y*a.d,2*b*a.a,.036*r*a.d,-b+dx,y,2*b,.036*r);
+  ctx.drawImage(sample.image,a.e-sample.x-b*a.a,a.f-sample.y+y*a.d,2*b*a.a,.036*r*a.d,-b+dx,y,2*b,.036*r);
  }
  ctx.restore();
 }
+// Capture the sampled pixels just once, before drawing any refractions. Drawing
+// a canvas back onto itself for every heat slice / rain bead can force a
+// surface snapshot on every call. Keep the scratch surface at native density.
+function lensSource(){
+ let image,brush;
+ const sample={};
+ return (ctx,r,wet)=>{
+  if(!(ctx.canvas?.width>0))return null;
+  const a=ctx.getTransform();
+  if(!(a?.a>0&&a.d>0))return null;
+  const pad=wet?1.16:.13,top=wet?-pad:.34,bottom=wet?pad:.97;
+  const sw=Math.ceil(2*r*pad*a.a)+4,sh=Math.ceil((bottom-top)*r*a.d)+4;
+  const x=Math.floor(a.e-r*pad*a.a)-2,y=Math.floor(a.f+r*top*a.d)-2;
+  if(!image){
+   image=document.createElement('canvas');brush=image.getContext('2d');
+   sample.image=image;
+  }
+  if(!brush)return null;
+  if(image.width!==sw)image.width=sw;
+  if(image.height!==sh)image.height=sh;
+  brush.clearRect(0,0,sw,sh);
+  brush.drawImage(ctx.canvas,x,y,sw,sh,0,0,sw,sh);
+  sample.x=x;sample.y=y;
+  return sample;
+ };
+}
 export function createOptics(){
+ const snapshot=lensSource();
  const droplets=rainGlass(),panorama=document.querySelector('#panorama');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const stage=document.querySelector('#stage'),panel=element('div','aimPanel',stage);
@@ -144,7 +171,7 @@ export function createOptics(){
  breath.type='button';breath.title=label+' (Shift)';
  breath.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v7m0 0c-3 0-3 4-3 7s-6 6-7 3S5 6 8 6m4 3c3 0 3 4 3 7s6 6 7 3S19 6 16 6"/></svg>'+label;
  panel.hidden=last.hidden=true;
- let held=false,shift=false,tank=1,empty=false,game,turn,active=false,dx=0,dy=0;
+ let percent=-1,pressed=null,held=false,shift=false,tank=1,empty=false,game,turn,active=false,dx=0,dy=0;
  function release(){held=shift=false;calibrate()}
  breath.onpointerdown=e=>{e.preventDefault();breath.setPointerCapture(e.pointerId);held=true};
  breath.onpointerup=breath.onlostpointercapture=breath.onpointercancel=()=>{held=false};
@@ -164,20 +191,21 @@ export function createOptics(){
    air.textContent=climate(kind)+'  ·  '+(wind?(wind>0?'→ ':'← ')+Math.abs(wind)+' m/s':t('Sakin','Calm'));
    last.hidden=true;
   }
-  active=!!aiming;panel.hidden=!active;g.hold=0;
+  active=!!aiming;if(panel.hidden===active)panel.hidden=!active;g.hold=0;
   if(!aiming){offsetX=offsetY=0;return {x:0,y:0}}
   const hold=held||shift;
   if(!hold&&tank>.24)empty=false;
   const steady=hold&&!empty;g.hold=steady?1:0;
   tank=limit(tank+dt*(steady?-.29:.17),0,1);
   if(!tank)empty=true;
-  breath.style.setProperty('--air',Math.round(tank*100)+'%');
-  breath.setAttribute('aria-pressed',String(steady));
-  last.hidden=!g.lastReview||g.t-g.lastReview.at>3.3;
+  const pct=Math.round(tank*100),hide=!g.lastReview||g.t-g.lastReview.at>3.3;
+  if(percent!==pct){percent=pct;breath.style.setProperty('--air',pct+'%')}
+  if(pressed!==steady){pressed=steady;breath.setAttribute('aria-pressed',String(steady))}
+  if(last.hidden!==hide)last.hidden=hide;
   const k=1-Math.exp(-dt*26);
   const tiltX=offsetX*k,tiltY=offsetY*k;
   offsetX-=tiltX;offsetY-=tiltY;
-  const amplitude=(reduced?0:.0065)*size*tuneGun(weapons[g.weapon]||weapons[0],g.gear).sway;
+  const amplitude=(reduced?0:.0065)*size*(g.gun||tuneGun(weapons[g.weapon]||weapons[0],g.gear)).sway;
   const x=amplitude*Math.sin(g.t*2.86),y=amplitude*.76*Math.sin(g.t*3.65);
   const delta={x:(x-dx)*(steady?.065:1)+tiltX*gain*size*.026,
    y:(y-dy)*(steady?.065:1)+tiltY*gain*size*.026};
@@ -242,9 +270,10 @@ export function createOptics(){
  }
  function lens(ctx,g,r,x,y,w,h){
   const {kind}=skyConditions(g.map,g.turn);
-  if(!reduced)barrelHeat(ctx,g,r);
+  const age=g.t-g.lastReview?.at,wet=kind==='rain'||kind==='storm';
+  const sample=wet||(!reduced&&age>=0&&age<.96)?snapshot(ctx,r,wet):null;
+  if(!reduced)barrelHeat(ctx,g,r,sample);
   ctx.save();
-  const age=g.t-g.lastReview?.at;
   if(age>=0&&age<.8&&!reduced){
    const u=age/.8;
    ctx.save();
@@ -285,7 +314,7 @@ export function createOptics(){
    ctx.beginPath();ctx.arc(0,0,r*radius,start,stop);ctx.strokeStyle=color;ctx.lineWidth=r*width;ctx.stroke();
   }
   ctx.restore();
-  if(kind==='rain'||kind==='storm')droplets(ctx,g,r,reduced);
+  if(wet)droplets(ctx,g,r,reduced,sample);
  }
  function reticle(ctx,g,r){
   const scope=gearParts(g.gear).scope;

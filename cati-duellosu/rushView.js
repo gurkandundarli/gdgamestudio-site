@@ -50,29 +50,50 @@ export function rushView(canvas,s,seat){
  const me=s.players[seat],map=s.players[0].kit.map,theme=themes[map],set=buildSet(map,22);
  const night=s.players[0].kit.night===1;
  const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
- const sky=new Image();sky.src=new URL(skyline(map),import.meta.url).href;
+ const sky=new Image();sky.decoding='async';sky.src=new URL(skyline(map),import.meta.url).href;
  const light=new T.DirectionalLight(theme.sun,2.1),rim=new T.DirectionalLight(theme.rim,.9);
  light.position.set(-14,20,-3);light.target.position.set(0,0,-11);rim.position.set(2,3,-6);
  scene.add(light,light.target,rim,new T.HemisphereLight(theme.sky,0x92add0,1.77),set.group);
  camera.position.set(0,1.98,-1.61);camera.lookAt(0,1.1,-22);
- const actors=s.players.map(p=>{
-  if(p.team===me.team)return null;
+ // Seven detailed opponents in Survival used to be constructed in a single task.
+ // Build during the countdown and present only complete rosters.
+ const actors=s.players.map(()=>null);
+ const opponents=s.players.map((p,i)=>p.team===me.team?-1:i).filter(i=>i>=0);
+ let built=0;
+ function addActor(i){
+  const p=s.players[i];
   const fighter=makeFighter(true,p.kit.skin,p.kit.weapon,p.kit.paint,{...p.kit,name:p.kit.tag||p.name}),cover=shield();
   fighter.root.rotation.y=Math.PI;
   const smear=batch();smear.box(0x253248,0,.009,0,.84,.012,.48);
   const shadow=smear.mesh(unlit);
   scene.add(fighter.root,cover.node,shadow);
-  return {fighter,cover,shadow};
- });
+  actors[i]={fighter,cover,shadow};
+ }
+ function prepare(urgent=false){
+  while(built<opponents.length){
+   addActor(opponents[built]);
+   built++;
+   // Leave the first render (including GPU program setup) its own frame.
+   if(!urgent)return false;
+  }
+  return true;
+ }
  const overlay=document.createElement('canvas'),back=overlay.getContext('2d',{alpha:false});
- let w=0,h=0,ratio=1,r=0,rendered=0;
+ let w=0,h=0,ratio=1,r=0,rendered=0,resizePending=true,pixelRatio=0;
+ const observer=globalThis.ResizeObserver&&new ResizeObserver(()=>{resizePending=true});
+ observer?.observe(canvas);
  const mag=(me.role===0?2:1.58)*tuneGun(weapons[me.kit.weapon],me.kit.gear).zoom;
  function resize(aim){
+  const dpr=devicePixelRatio||1;
+  if(observer&&!resizePending&&pixelRatio===dpr)return;
   const width=canvas.clientWidth,height=canvas.clientHeight;
-  if(!width||!height||(w===width&&h===height))return;
+  if(!width||!height)return;
+  resizePending=false;
+  if(w===width&&h===height&&pixelRatio===dpr)return;
+  pixelRatio=dpr;rendered=0;
   aim.x=w?aim.x*width/w:width*.5;aim.y=h?aim.y*height/h:height*.485;
   w=width;h=height;r=Math.min(w,h)*.306;
-  ratio=Math.min(devicePixelRatio||1,2.5,Math.sqrt(2400000/(w*h)));
+  ratio=Math.min(dpr,2.5,Math.sqrt(2400000/(w*h)));
   canvas.width=overlay.width=Math.round(w*ratio);canvas.height=overlay.height=Math.round(h*ratio);
   const res=software?Math.min(1,Math.sqrt(470000/(w*h))):ratio;
   renderer.setSize(Math.round(w*res),Math.round(h*res),false);
@@ -131,10 +152,11 @@ export function rushView(canvas,s,seat){
    const hit=s.events.findLast(e=>e.dst===i&&e.damage);
    const fall=p.hp?0:p.fall?clamp((now-p.fall)/1050,0,1):1;
    const {fighter,cover,shadow}=actor;
-   fighter.root.visible=!!(p.hp||p.fall);
+   fighter.root.visible=shadow.visible=!!(p.hp||p.fall);
+   cover.node.visible=!!(p.hp&&p.wall);
+   if(!fighter.root.visible)return;
    fighter.root.position.set(x,0,-22);shadow.position.set(x,0,-22);
-   shadow.visible=fighter.root.visible;
-   cover.node.position.set(x*.981,0,-21.59);cover.node.visible=!!(p.hp&&p.wall);
+   cover.node.position.set(x*.981,0,-21.59);
    cover.accent.visible=p.wall===2;
    fighter.update(time+i*.52,0,-stride,kick?clamp(1-(now-kick.time)/185,0,1):0,fall,1,
     hit?clamp(1-(now-hit.time)/380,0,1):0,hit?.kind,hit?.x>x?1:-1);
@@ -203,6 +225,7 @@ export function rushView(canvas,s,seat){
  function draw(s,now,aim,ready,flash){
   resize(aim);if(!w||!h)return;
   const player=s.players[seat];
+  if(built<opponents.length)prepare(true);
   if(!rendered||!software||now-rendered>=48){world(s,now);rendered=now}
   ctx.drawImage(overlay,0,0,w,h);
   if(player.hp&&s.status==='playing')optic(aim,ready,player.ammo===0);
@@ -226,11 +249,11 @@ export function rushView(canvas,s,seat){
   motorSound(map,1);
  }
  function dispose(){
-  set.dispose();actors.forEach(a=>{
+  observer?.disconnect();set.dispose();actors.forEach(a=>{
    if(!a)return;
    a.fighter.dispose();a.shadow.geometry.dispose();a.cover.node.geometry.dispose();a.cover.accent.geometry.dispose();
   });
   renderer.dispose?.();renderer.forceContextLoss?.();
  }
- return {draw,snap,coordinate,dispose,get rendered(){return rendered}};
+ return {draw,prepare,snap,coordinate,dispose,get rendered(){return rendered}};
 }

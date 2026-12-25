@@ -138,11 +138,11 @@ h1{margin-bottom:6.8vh}.icon{width:39px;font-size:19px}#tools{right:12px;top:12p
 
 /* Duel selection and match feedback */
 .menu h1{margin-bottom:clamp(26px,6vh,85px)}
-#online,#play{width:84%}
-#online{font-size:clamp(1.25rem,min(2.63vw,4.5vh),3.25rem);height:clamp(59px,min(6.65vw,10.5vh),95px)}
-#online svg{width:1.05em;height:1.05em}
-#online:before,#online:after{width:1.6%;left:3.8%;height:46%;border-width:2px}
-#online:after{left:auto;right:3.8%}
+#quick86,#play{width:84%}
+#quick86{font-size:clamp(1.25rem,min(2.63vw,4.5vh),3.25rem);height:clamp(59px,min(6.65vw,10.5vh),95px)}
+#quick86 svg{width:1.05em;height:1.05em}
+#quick86:before,#quick86:after{width:1.6%;left:3.8%;height:46%;border-width:2px}
+#quick86:after{left:auto;right:3.8%}
 #play{font-size:clamp(1.2rem,min(2.15vw,3.7vh),2.35rem);height:clamp(50px,min(5.3vw,8.5vh),77px);margin-top:clamp(15px,2.15vh,23px)}
 #play svg{color:var(--teal);width:.85em}
 #how{font-size:clamp(1rem,min(1.45vw,2.4vh),1.35rem);height:clamp(38px,5.6vh,52px);margin-top:clamp(15px,2.1vh,26px)}
@@ -156,16 +156,16 @@ button:disabled{cursor:wait;filter:saturate(.45)}
 @media(max-aspect-ratio:1/1){
  .menu{bottom:max(5dvh,env(safe-area-inset-bottom));width:min(86vw,48vh)}
  .menu h1{margin-bottom:3.7vh}
- #online,#play{width:96%}
- #online{font-size:clamp(1.27rem,min(6.6vw,3.82vh),2.23rem);height:clamp(54px,8.2vh,80px)}
+ #quick86,#play{width:96%}
+ #quick86{font-size:clamp(1.27rem,min(6.6vw,3.82vh),2.23rem);height:clamp(54px,8.2vh,80px)}
  #play{font-size:clamp(1.25rem,3.3vh,2rem);height:clamp(44px,6.9vh,70px)}
  #how{font-size:clamp(1rem,2.3vh,1.45rem)}
  #turn{font-size:clamp(16px,4.6vw,22px)}
 }
 @media(max-height:530px) and (orientation:landscape){
  .menu{width:min(39vw,69vh);top:49%}.menu h1{margin-bottom:5.2vh}
- #online,#play{width:97%;border-width:3px}
- #online{height:13.5vh;font-size:5.25vh}
+ #quick86,#play{width:97%;border-width:3px}
+ #quick86{height:13.5vh;font-size:5.25vh}
  #play{height:11.5vh;font-size:4.7vh;margin-top:3.8vh}
  #how{height:9.5vh;font-size:clamp(13px,3.8vh,1.2rem);margin-top:3.5vh}
  #connection{top:86px}

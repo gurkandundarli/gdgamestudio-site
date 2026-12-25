@@ -28,7 +28,7 @@ export function openGarage75(body,hub,acquire,map,night){
  '<div class="name75">'+svg+'<span><small></small><strong></strong></span></div><div class="drag75">360°　'+t('Sürükle','Drag')+'</div></div>'+
  '<div class="setup85">'+mode+cam+accessory+'</div>'+
  '<div class="bikes75">'+bikes75.map((b,n)=>choose(n,selected)).join('')+'</div>'+
- '<div class="tourActions65"><button type="button" data-x="night75" class="xp-cta" aria-pressed="'+!!night+'">'+(night?t('☾ Gece','☾ Night'):t('☀ Gündüz','☀ Day'))+'</button><button type="button" data-x="train" class="xp-cta">'+t('Bota karşı','Vs bot')+'</button><button type="button" data-x="friend" class="xp-cta gold">'+t('Arkadaşınla oyna','Play with a friend')+'</button></div></div>';
+ '<div class="tourActions65"><button type="button" data-x="night75" class="xp-cta" aria-pressed="'+!!night+'">'+(night?t('☾ Gece','☾ Night'):t('☀ Gündüz','☀ Day'))+'</button><button type="button" data-x="train" class="xp-cta">'+t('Bota karşı','Vs bot')+'</button><button type="button" data-x="friend" class="xp-cta">'+t('Arkadaşınla oyna','Play with a friend')+'</button><button type="button" data-x="quick" class="xp-cta gold">'+t('Hızlı eşleşme','Quick match')+'</button></div></div>';
  const q=s=>body.querySelector(s),target=q('.rideCanvas75'),track=q('.track75');
  const {arena,release}=acquire(target);
  let alive=true,frame=0,last=-Infinity,dirty=true,paused=false,angle=2.52,drag=null;

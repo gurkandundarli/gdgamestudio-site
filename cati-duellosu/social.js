@@ -13,7 +13,7 @@ const socialMessages={
   not_found:['Bu kodla oda bulunamadı.','No room found with that code.'],
   offline:['Bağlantını kontrol edip tekrar dene.','Check your connection and try again.']
 };
-export function createSocial({enter,account,loadout,beep}){
+export function createSocial({enter,account,loadout,beep,quick}){
   const t=socialText;
   function el(tag,text,css){
     const node=document.createElement(tag);
@@ -180,12 +180,19 @@ export function createSocial({enter,account,loadout,beep}){
     }
     content.replaceChildren();
     if(!existing){
-      content.append(codeForm(t('Oda kodu • 6 hane','Room code • 6 characters'),6,t('KATIL','JOIN'),join),options);
-      content.append(el('p',team?
-        t('Dört kişiyle başlar. 1. ve 3. oyuncu A, 2. ve 4. oyuncu B takımında. Sırayla oynarsınız. Can ve siper ortaktır.',
-          'Four players start the match. Players 1 and 3 form team A, 2 and 4 form team B. Take turns and share health and cover.'):
-        t('Özel düello için bir arkadaşını davet et veya oda kodunu paylaş.',
-          'Invite a friend or share your private room code.')));
+      content.append(options);
+      if(quick){
+        content.append(button(t('HIZLI EŞLEŞME','QUICK MATCH'),()=>{
+          box.close();quick({mode:team?'team':'classic'});
+        },'socGold socQuick'));
+        content.append(el('p',team?
+          t('Sırayla oyna, canı ve siperi paylaş. 5 saniyede boş kalan yerlere botlar katılır.',
+            'Take turns and share health and cover. Bots fill empty spots after 5 seconds.'):
+          t('5 saniye içinde rakip bulunmazsa botla oynarsın.',
+            'If no opponent joins in 5 seconds, you’ll face a bot.')));
+      }
+      content.append(el('h3',t('ÖZEL ODA','PRIVATE ROOM'),'socPrivate'),
+        codeForm(t('Oda kodu • 6 hane','Room code • 6 characters'),6,t('KATIL','JOIN'),join));
     }else content.append(el('p',t('Oda ','Room ')+existing.code));
     const mutual=data.links.filter(r=>r.sent&&r.received);
     selected=new Set(mutual.filter(r=>selected.has(r.tag)).map(r=>r.tag));
@@ -196,7 +203,7 @@ export function createSocial({enter,account,loadout,beep}){
         box.close();return;
       }
       go(await post('create',{tags,mode,loadout:loadout()}));
-    }),'socGold socWide');
+    }),existing||!quick?'socGold socWide':'socWide');
     function update(){
       submit.disabled=!!existing&&!selected.size;
       submit.textContent=existing?t('DAVET ET','INVITE'):selected.size?

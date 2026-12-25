@@ -45,7 +45,11 @@ dialog.rush{
  font-size:24px;color:#091d37;background:linear-gradient(#ffe071,#ffbb1e);
  box-shadow:0 4px #bf680b;border:1px solid #ffefa6
 }
-.ru-joinrow{margin-top:18px}
+.ru-actions{min-width:0}
+.ru-actions .ru-auto{font-size:15px;color:#bcd9ec;margin:12px 0}
+.ru-secondary{display:grid;grid-template-columns:1fr 1.3fr;gap:7px}
+.ru-secondary .ru-home{min-height:46px;margin:0;padding:6px;font-size:clamp(15px,4vw,18px)}
+.ru-joinrow{margin-top:9px}
 .ru-joinrow input{
  flex:1;min-width:0;display:block;width:100%;text-align:center;background:#061934;border:1px solid #5893b6;
  border-radius:12px;font:900 20px/1 var(--head);color:#fff;letter-spacing:.09em;height:48px;
@@ -117,6 +121,11 @@ dialog.rush{
  .ru-status,.ru-score{padding:7px 9px}
 }
 @media(max-width:355px){.ru-patch button{max-width:96px}.ru-controls button{font-size:15px}.ru-tracker{padding:9px 4px}.ru-motion button{font-size:32px}}
+@media(max-height:680px){
+ .ru-description{min-height:0}
+ .ru-panel .ru-guide{margin-top:10px}
+ .ru-actions .ru-auto{margin:9px 0}
+}
 @media(max-height:540px) and (min-width:560px){
  .ru-panel{width:min(690px,90vw);padding:14px 22px}
  .ru-body,.ru-finish{padding-top:18px}
@@ -126,6 +135,13 @@ dialog.rush{
  .ru-description{min-height:0;grid-row:2}
  .ru-loadout{grid-row:3}
  .ru-tabs,.ru-primary,.ru-joinrow,.ru-copy,.ru-hint{grid-column:2;margin:0}
+ .ru-actions{grid-column:2;grid-row:2/4}
+ .ru-actions .ru-primary{min-height:44px}
+ .ru-actions .ru-resume{margin:0 0 8px}
+ .ru-actions .ru-joinrow{margin-top:7px}
+ .ru-actions .ru-joinrow input{height:44px}
+ .ru-secondary .ru-home{font-size:16px;min-height:44px}
+ .ru-tabs{grid-row:1}
  .ru-panel h2{font-size:32px;margin:7px 0 0}
  .ru-panel .ru-guide{margin-top:12px}
  .ru-tabs button{font-size:15px}

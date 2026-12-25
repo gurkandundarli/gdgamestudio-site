@@ -1,3 +1,4 @@
+import {findMatch} from './match86.js';
 import {t,initLanguage,lang} from './i18n.js';
 import {season,level,recordMatch,claim,seasonPage} from './season.js';
 import {apiURL} from './endpoint.js';
@@ -49,7 +50,7 @@ export function createHub({beep,enter,workshop}){
  if(!db.owned.includes('skin6'))db.owned.push('skin6');
  db.coins=Number.isSafeInteger(db.coins)?db.coins:125;
  const loadout=()=>({...db.kit});
- let page='',seq=0,poll,stopView,queued=false,tryKit,section='map',country='',assigned=null;
+ let page='',seq=0,poll,stopView,tryKit,section='map',country='',assigned=null;
  let account=null,lastCup='',studioView=studioState();
  if(!Array.isArray(db.outfits))db.outfits=[];
  db.outfits[db.kit.skin]=db.kit.look||0;
@@ -79,26 +80,22 @@ export function createHub({beep,enter,workshop}){
   lastCup='';content.innerHTML=html;
  }
  function status(text){notice.textContent=text}
- function close(silent=false){
+ function close(){
   clearTimeout(poll);seq++;stopView?.();stopView=null;
-  if(queued&&!silent){queued=false;cancelQueue()}
   if(box.open)box.close();page='';
  }
- async function cancelQueue(){
-  try{const r=await request('cancel');if(r.room&&!page)go(r.room)}catch{}
- }
  function go(room){
-  queued=false;close(true);enter(room);
+  close();enter(room);
  }
- box.addEventListener('cancel',e=>{e.preventDefault();if(queued)act('cancel');else close()});
- q('#hubClose').onclick=()=>queued?act('cancel'):close();
+ box.addEventListener('cancel',e=>{e.preventDefault();close()});
+ q('#hubClose').onclick=close;
  box.addEventListener('click',e=>{if(e.target===box)q('#hubClose').onclick()});
  content.addEventListener('click',e=>{
   const el=e.target.closest('[data-action]');if(!el||el.disabled)return;
   beep();act(el.dataset.action);
  });
  content.addEventListener('submit',e=>{e.preventDefault();act(e.target.dataset.submit)});
- for(const k of Object.keys(titles))q('#'+k).onclick=()=>{beep();open(k)};
+ for(const k of Object.keys(titles))if(k!=='ranked')q('#'+k).onclick=()=>{beep();open(k)};
  function showSeason(){
   const scroll=content.scrollTop;
   draw(seasonPage(db,{paint1:paints[1],skin3:faces[3],skin5:faces[5]})+
@@ -189,13 +186,23 @@ export function createHub({beep,enter,workshop}){
    (rows.length?'<div class="ranklist"><div class="ranking cols"><span>#</span><span>' + t('Oyuncu','Player') + '</span><span>' + t('G / M','W / L') + '</span><span>' + t('Puan','Rating') + '</span></div>'+rows.map((v,i)=>'<div class="ranking '+(v.me?'mine':'')+'"><b>'+(i+1)+'</b><div>'+esc(v.name)+'<small>'+esc(v.country)+' · '+league(v.rating)+'</small></div><span>'+v.wins+' / '+v.losses+'</span><b>'+v.rating+'</b></div>').join('')+'</div>':'<p class="empty">' + t('Henüz sıralamaya giren yok. İlk lig maçını tamamla ve burada yerini al.','No players ranked yet. Finish a ranked match to appear here.') + '</p>')+
    '<div class="actions">'+button('rank',t('LİG MAÇI BUL','FIND RANKED MATCH'))+'</div>');
  }
- function queue(){
-  const p=db.profile;queued=true;
-  draw('<div class="searching"><svg><use href="#ico-target"/></svg></div><h3>' + t('Rakip aranıyor…','Finding an opponent…') + '</h3><p class="tip">'+esc(p.name)+' · '+league(p.rating)+' · '+p.rating+t(' puan',' points')+'</p><p>' + t('Başka bir oyuncu eşleşme aradığında maç otomatik başlar.','The match starts automatically when another player joins the queue.') + '</p><div class="actions">'+button('cancel',t('ARAMAYI İPTAL ET','CANCEL SEARCH'),'plain')+'</div>');
+ function publicPlay(mode){
+  const n=seq,p=db.profile;
+  if(mode==='ranked')draw('<div class="rankhero">'+emblem+'<div><strong>'+league(p.rating)+'</strong><small>'+p.rating+t(' puan',' points')+'</small></div></div>');
+  findMatch({mode,key:p.key,name:p.name,loadout:loadout(),
+   title:mode==='ranked'?titles.ranked+' · '+league(p.rating):t('Çatı Kupası','Rooftop Cup'),
+   onCancel(){if(n===seq&&mode==='ranked')close()},
+   onMatch:data=>{
+    if(n!==seq)return;
+    if(mode==='ranked')return go(data);
+    db.cup=data.cup;save();
+    draw('<p class="empty">'+t('Turnuva başlıyor…','Tournament starting…')+'</p>');
+    run('cup',{code:data.cup},n);
+   }});
  }
  function cupHome(){
   draw('<div class="rankhero">'+emblem+'<div><strong>' + t('Çatı Kupası','Rooftop Cup') + '</strong><small>' + t('8 oyuncu · Tek eleme · 3 tur','8 players · Single elimination · 3 rounds') + '</small></div></div>'+
-   '<div class="actions">'+button('makecup',t('TURNUVA KUR','CREATE TOURNAMENT'))+'</div><p class="tip">' + t('Kupaya davet edildiysen altı karakterli turnuva kodunu gir.','Have an invitation? Enter the six-character tournament code.') + '</p>'+
+   '<div class="actions">'+button('quickcup',t('HIZLI EŞLEŞME','QUICK MATCH'))+button('makecup',t('TURNUVA KUR','CREATE TOURNAMENT'),'plain')+'</div><p class="tip">' + t('Kupaya davet edildiysen altı karakterli turnuva kodunu gir.','Have an invitation? Enter the six-character tournament code.') + '</p>'+
    '<form data-submit="joincup" class="join"><input id="cupcode" autocomplete="off" maxlength="6" aria-label="'+t('Turnuva kodu','Tournament code')+'" placeholder="'+t('KOD','CODE')+'"><button class="hb plain">' + t('KATIL','JOIN') + '</button></form>'+
    (db.cup?'<div class="actions">'+button('previous',t('SON TURNUVAYI GÖR','LAST TOURNAMENT'),'plain')+'</div>':''));
  }
@@ -203,7 +210,7 @@ export function createHub({beep,enter,workshop}){
   const who=i=>esc(c.players[i]?.name||'—')+(i===c.me?t(' (sen)',' (you)'):'');
   const done=c.status==='finished',waiting=c.status==='waiting';
   db.cup=c.code;save();
-  let html='<div class="cupbar"><strong>'+esc(c.code)+'</strong>'+button('copy',t('KODU KOPYALA','COPY CODE'),'plain')+'</div>';
+  let html=c.quick?'':'<div class="cupbar"><strong>'+esc(c.code)+'</strong>'+button('copy',t('KODU KOPYALA','COPY CODE'),'plain')+'</div>';
   if(waiting)html+='<p class="tip">'+c.players.length+' / 8 '+t('hazır. Bu ekranı açık tut. Sekizinci oyuncu katılınca maçlar başlar.','ready. Keep this screen open. Matches start when all eight players join.')+'</p><div class="participants">'+Array.from({length:8},(_,i)=>'<div><b>'+(i+1)+'</b>'+who(i)+'</div>').join('')+'</div>';
   else{
    html+='<h3>'+(done?t('Şampiyon · ','Champion · ')+who(c.champion):c.eliminated?t('Elendin','Eliminated'):t('Diğer maçlar bekleniyor','Waiting for other matches'))+'</h3>';
@@ -222,13 +229,13 @@ export function createHub({beep,enter,workshop}){
   try{
    const r=await request(op,extra);
    if(reconnect(r,n))return;
-   if(op==='cancel'||op==='cupLeave'){queued=false;if(op==='cupLeave'){delete db.cup;save()}close(true);return}
+   if(op==='cupLeave'){delete db.cup;save();close();return}
    if(op==='board'){board(r);return}
    if(op==='save'){profile(r);status(t('Profil kaydedildi.','Profile saved.'));return}
    if(r.cup){
     cup(r.cup);
     if(r.cup.status!=='finished')poll=setTimeout(()=>run('cup',{code:r.cup.code},n),2100);
-   }else if(op==='queue')poll=setTimeout(()=>run('queue',{loadout:loadout()},n),1900);
+   }
   }catch(e){if(n===seq)failure(e)}
  }
  function failure(e){
@@ -236,7 +243,6 @@ export function createHub({beep,enter,workshop}){
   if(e.message==='expired'||e.message==='not_found'){delete db.cup;save()}
   const msg=errors[e.message]||t('Sunucuya ulaşılamadı. Bağlantını kontrol et.','Server unreachable. Check your connection.');
   if(e.message==='invalid'&&page==='profile'&&q('#nickname')){status(msg);return}
-  queued=false;
   draw('<p class="empty">'+msg+'</p><div class="actions">'+button('retry',t('TEKRAR DENE','TRY AGAIN'))+'</div>');
  }
  async function open(kind,showLast=false){
@@ -259,7 +265,7 @@ export function createHub({beep,enter,workshop}){
     page='cup';q('#hubTitle').textContent=titles.cup;
     return run('cup',{code:r.cup.code});
    }
-   if(kind==='ranked'){queue();return run('queue',{loadout:loadout()})}
+   if(kind==='ranked')return publicPlay('ranked');
    if(showLast&&db.cup)return run('cup',{code:db.cup});
    cupHome();
   }catch(e){if(n===seq)failure(e)}
@@ -278,9 +284,7 @@ export function createHub({beep,enter,workshop}){
    const ok=claim(db,action.slice(6,13),Number(action.slice(14)));
    save();showSeason();status(ok?t('Ödül alındı.','Reward claimed.'):t('Ödül alınamadı.','Reward unavailable.'));return;
   }
-  if(action==='cancel'){
-   clearTimeout(poll);seq++;queued=false;draw('<p class="empty">' + t('Arama durduruluyor…','Stopping search…') + '</p>');return run('cancel');
-  }
+  if(action==='quickcup')return publicPlay('cup');
   if(action==='retry')return open(page);
   if(action==='rank')return open('ranked');
   if(action==='backgame')return assigned?go(assigned):open('cup');

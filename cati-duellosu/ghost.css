@@ -14,6 +14,10 @@
 .gh-range button.gh-go{background:linear-gradient(#ffe774,#ffbc1d);color:#0d1d35;box-shadow:inset 0 -3px #f6980a,0 3px 0 #020e1fc2;border-color:#ffd251;min-height:48px;letter-spacing:.03em;font-size:clamp(18px,2.65vmin,24px)}
 .gh-actions,.gh-banner>button.gh-go{margin-top:18px}
 .gh-actions{flex-wrap:wrap}
+.gh-banner .gh-help{margin-top:14px;color:#bce1ff;font-size:14px}
+@media(max-width:390px){
+ .gh-actions button{flex:1 0 auto}
+}
 .gh-range input{touch-action:manipulation;user-select:text;-webkit-user-select:text;min-height:42px;font:700 17px/1.1 Barlow,Arial,sans-serif;outline-offset:2px;background:#061729;color:white;border:1px solid #527997;border-radius:8px;padding:8px 10px;width:100%;min-width:0}
 .gh-entry,.gh-share,.gh-row{background:#102842da;border:var(--gh-line);padding:12px 15px;border-radius:13px;margin:10px 0;justify-content:space-between}
 .gh-entry label,.gh-row strong{font:700 18px/1.1 Barlow,sans-serif;margin-right:auto}

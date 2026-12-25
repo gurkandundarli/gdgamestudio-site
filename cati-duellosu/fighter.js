@@ -15,6 +15,31 @@ export function costumeWind(map,turn,t,reduced=false){
   return reduced?wind*.36:wind*(1+.23*Math.sin(t*2.21)+.12*Math.sin(t*4.57+.63));
 }
 
+// Animated textiles always use indexed Float32 XYZ data. Accumulate the same
+// area-weighted normals as BufferGeometry, in the current (possibly torn)
+// index order, without constructing temporary vectors each animation tick.
+function fabricNormals(geometry){
+  const p=geometry.attributes.position.array,idx=geometry.index.array;
+  if(!geometry.attributes.normal)geometry.setAttribute('normal',
+    new T.BufferAttribute(new Float32Array(p.length),3).setUsage(T.DynamicDrawUsage));
+  const normals=geometry.attributes.normal,n=normals.array;
+  n.fill(0);
+  for(let i=0;i<idx.length;i+=3){
+    const a=3*idx[i],b=3*idx[i+1],c=3*idx[i+2];
+    const u=p[c]-p[b],v=p[c+1]-p[b+1],w=p[c+2]-p[b+2];
+    const x=p[a]-p[b],y=p[a+1]-p[b+1],z=p[a+2]-p[b+2];
+    const nx=v*z-w*y,ny=w*x-u*z,nz=u*y-v*x;
+    n[a]+=nx;n[a+1]+=ny;n[a+2]+=nz;
+    n[b]+=nx;n[b+1]+=ny;n[b+2]+=nz;
+    n[c]+=nx;n[c+1]+=ny;n[c+2]+=nz;
+  }
+  for(let i=0;i<n.length;i+=3){
+    const x=n[i],y=n[i+1],z=n[i+2],inv=1/(Math.sqrt(x*x+y*y+z*z)||1);
+    n[i]=x*inv;n[i+1]=y*inv;n[i+2]=z*inv;
+  }
+  normals.needsUpdate=true;
+}
+
 // Articulated duellist, in metres. The caller owns the transform of root.
 // The clothing, face and equipment are baked into one coloured mesh per joint.
 export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
@@ -53,7 +78,10 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
   }
   function quad(g,c,a,b,d,e) {tri(g,c,a,b,d);tri(g,c,a,d,e);}
   function solid(g,c,geo,x,y,z,rx=0,ry=0,rz=0) {
-    geo.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x,y,z);
+    if(rx)geo.rotateX(rx);
+    if(ry)geo.rotateY(ry);
+    if(rz)geo.rotateZ(rz);
+    geo.translate(x,y,z);
     const p=geo.getAttribute('position'), idx=geo.index, out=batch(g);
     colour.setHex(c);
     const first=out.v.length/3;
@@ -301,7 +329,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
   const clothMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.86,side:T.DoubleSide});
   clothMaterial.name='cloth';
   for(let j=0;j<2;j++){
-    const geometry=new T.BufferGeometry(), cols=[], pos=new T.BufferAttribute(new Float32Array(9*9),3);
+    const geometry=new T.BufferGeometry(), cols=[], pos=new T.BufferAttribute(new Float32Array(9*9),3).setUsage(T.DynamicDrawUsage);
     const idx=[];
     for(let i=0;i<9;i++) {
       for(const c of [dark,j?dark:accent,j?accent:high]){
@@ -364,7 +392,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
         for(let i=0;i<source.length;i++){
           const p=source[i]*3;pos.setXYZ(i,data[p],data[p+1],data[p+2]);
         }
-        pos.needsUpdate=true;geo.computeVertexNormals();
+        pos.needsUpdate=true;fabricNormals(geo);
       }
     };
   }
@@ -1750,7 +1778,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
         }
       }
       pos.needsUpdate=true;
-      geometry.computeVertexNormals();
+      fabricNormals(geometry);
     }
   }
   update();

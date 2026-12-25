@@ -37,10 +37,11 @@ export class Duel {
  }
  now(){return Date.now()+this.offset}
  async connect(op,code,token,loadout){
+  const sent=Date.now();
   try{const r=await post({op,code,token,loadout});
    if(this.closed){if(op!=='sync')post({op:'leave',token:r.token,code:r.code},true).catch(()=>{});return}
    this.seat=r.seat;this.code=r.code;this.token=r.token;
-   this.link.start();this.accept(r,0);
+   this.link.start();this.accept(r,Date.now()-sent);
    this.wake();
   }catch(e){
    if(this.closed)return;
@@ -58,7 +59,13 @@ export class Duel {
   this.spectator=!!r.spectator;this.bench=!!r.bench;this.slot=r.slot??r.seat;
   this.watchCode=r.watchCode||this.watchCode;
   const estimate=r.now-Date.now()+Math.min(300,rtt/2);
-  this.offset=this.version<0?estimate:(.78*this.offset+.22*estimate);
+  // A delayed poll must not jerk a moving arena or restart the countdown.
+  // Re-anchor immediately on connect or after a long interruption.
+  if(this.version<0||Date.now()-this.ack>3000)this.offset=estimate;
+  else if(rtt<=Math.max(180,2.5*this.rtt)){
+   const step=this.state?.status==='waiting'||r.now<r.state.began?12:2.5;
+   this.offset+=Math.max(-step,Math.min(step,.22*(estimate-this.offset)));
+  }
   if(rtt>0)this.rtt=this.rtt?this.rtt*.76+rtt*.24:rtt;
   this.version=r.version;this.state=r.state;this.ack=Date.now();this.attempts=0;
   if(this.ack-(this.saved||0)>12000){

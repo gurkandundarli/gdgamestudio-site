@@ -107,7 +107,7 @@ export function initLanguage(){
  toggle.title='Türkçe';
  localize(document.querySelector('#game'));
  const meta=document.querySelector('meta[name=description]');
- if(meta)meta.content='Play online with a friend or challenge a bot. Take three shots, find cover and dodge the laser.';
+ if(meta)meta.content='Join a quick match. If no rival connects in 5 seconds, play a bot. Private rooms are available for friends.';
  // Only these text fields are written by the match loop. Player names, forms,
  // room codes, team rosters and social UI are deliberately outside this list.
  if(typeof MutationObserver==='undefined')return;

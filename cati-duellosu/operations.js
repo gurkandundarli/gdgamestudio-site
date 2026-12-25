@@ -17,14 +17,14 @@ const routes=[
 const esc=s=>String(s??'').replace(/[<>&"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const btn=(a,b,c='')=>`<button type="button" data-do="${a}" class="${c}">${b}</button>`;
 const tabs=[t('MODLAR','MODES'),t('SINIF & GECE','CLASS & NIGHT'),t('DÜNYA KUPASI','WORLD CUP')];
-export function createOps({hub,bot,online,beep}){
+export function createOps({hub,bot,online,beep,quick}){
  const trigger=document.querySelector('#operations');
  let ui,body,seq=0,tab=0,busy=false,board,group='players';
  trigger.onclick=()=>{beep();open(0)};
  function open(index){
   if(!ui){
    ui=document.createElement('dialog');ui.id='ops';ui.setAttribute('aria-labelledby','ops-title');
-   ui.innerHTML=`<div class="opsHead"><h2 id="ops-title">${t('CANLI MODLAR','LIVE MODES')} <small>V85</small></h2>
+   ui.innerHTML=`<div class="opsHead"><h2 id="ops-title">${t('CANLI MODLAR','LIVE MODES')} <small>V86</small></h2>
     <button data-do="exit" aria-label="${t('Kapat','Close')}"><svg><use href="#ico-close"/></svg></button></div>
     <div class="opsNav">${tabs.map((title,i)=>btn('tab'+i,title)).join('')}</div>
     <div class="opsBody"></div><div class="opsMsg" role="status"></div>`;
@@ -49,13 +49,13 @@ export function createOps({hub,bot,online,beep}){
     ${btn('tab1',labels[role][0]+' · '+(kit.night?t('Gece','Night'):t('Gündüz','Day'))+'  ›')}</div>`;
   if(tab===0){
    body.innerHTML=`<div class="opsModes">${routes.map(([k,n,a,b,c])=>btn(k,`<img src="${skyline(n)}" alt=""><small>${a}</small><strong>${b}</strong><span>${c}</span>`)).join('')}</div>`+
-    kitRow+`<p>${t('Arkadaşlarınla kod paylaş veya boş yerleri botlarla doldur. Haritayı oda sahibi seçer.','Share a code with friends or fill empty slots with bots. The host chooses the map.')}</p>`+
+    kitRow+`<p>${t('Bir mod seçip Hızlı Eşleşme’ye dokun. 5 saniyede boş kalan yerleri botlar doldurur.','Pick a mode and tap Quick Match. Bots fill open spots after 5 seconds.')}</p>`+
     btn('tab2','<svg><use href="#ico-cup"/></svg> '+t('HAFTALIK DÜNYA KUPASI','WEEKLY WORLD CUP')+'  ›','opsGold');
   }else if(tab===1){
    body.innerHTML=`<div class="opsRoles">${labels.map(([title,desc,path],i)=>btn('role'+i,`<svg viewBox="0 0 24 24"><path d="${path}"/></svg><div><strong>${title}</strong><span>${desc}</span></div>`,i===role?'picked':'')).join('')}</div>
     <div class="opsPair">${btn('day',t('GÜNDÜZ','DAY'),!kit.night?'picked':'')}${btn('night',t('GECE HAREKÂTI','NIGHT OPS'),kit.night?'picked':'')}</div>
     <p>${t('Seçimin kaydedilir. Klasik düelloda gece görüşü ile termal arasında geçiş yap. Kırmızı panoları, yakıt varillerini veya vinçteki sarı yükü hedef al. Patlayıcı mermi zincirleme hasar verir.','Your choice is saved. Switch between night vision and thermal in classic duels. Target red power boxes, fuel drums or yellow crane cargo. Use a blast round to set off a chain reaction.')}</p>
-    ${kitRow}<div class="opsPair">${btn('bot',t('BOTA KARŞI','VS BOT'))}${btn('online',t('ARKADAŞINLA OYNA','PLAY WITH A FRIEND'),'opsGold')}</div>`;
+    ${kitRow}${btn('quick',t('HIZLI EŞLEŞME','QUICK MATCH'),'opsGold')}<div class="opsPair">${btn('bot',t('BOTA KARŞI','VS BOT'))}${btn('online',t('ARKADAŞINLA OYNA','PLAY WITH A FRIEND'),'opsGold')}</div>`;
   }
  }
  async function fetchBoard(op,extra={}){
@@ -125,6 +125,6 @@ export function createOps({hub,bot,online,beep}){
    return;
   }
   close();
-  if(action==='bot')bot();else if(action==='online')online();else hub.open(action);
+  if(action==='quick')quick();else if(action==='bot')bot();else if(action==='online')online();else hub.open(action);
  }
 }

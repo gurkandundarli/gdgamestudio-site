@@ -1,0 +1,29 @@
+.find86{position:fixed;inset:0;margin:auto;width:min(92vw,420px);max-height:94dvh;overscroll-behavior:contain;overflow:auto;box-sizing:border-box;color:#f8fbff;text-align:center;
+ font-family:Barlow,Arial,sans-serif;border:2px solid #416986;border-radius:23px;padding:27px 25px 22px;
+ background:radial-gradient(ellipse at 50% 9%,#214b69,#0c243e 56%,#071a30);box-shadow:inset 0 2px #93bece30,0 6px 0 #05152b,0 20px 80px #030916aa}
+.find86::backdrop{background:#021328bc;backdrop-filter:blur(6px)}
+.mm86-label{font:800 17px/1.15 var(--head);letter-spacing:.055em;text-transform:uppercase;color:#70f9e8}
+.find86 h2{font:900 clamp(25px,6.3vw,32px)/1.1 var(--head);color:white;margin:10px 0 13px;letter-spacing:0;text-transform:none}
+.mm86-dial{position:relative;display:grid;place-items:center;width:clamp(90px,16vh,122px);aspect-ratio:1;margin:17px auto 13px;color:#ffda58}
+.mm86-dial b{font:900 49px/1 var(--head);font-variant-numeric:tabular-nums}
+.mm86-dial svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#c2f8ff;stroke-width:3px}
+.mm86-dial circle{stroke:#48728b;stroke-width:6px}.mm86-dial .mm86-time{stroke:#ffda58;stroke-dasharray:100;transform-origin:center;transform:rotate(-90deg)}
+.mm86-players{display:flex;gap:5px;align-items:center;justify-content:center;font:800 17px var(--head);color:#d0ecfc}
+.mm86-players i{width:11px;height:16px;border:1px solid #6c96b1;border-radius:3px;transform:skewX(-8deg)}
+.mm86-players i.ready{background:#55f7de;border-color:#8fffeb}.mm86-players span{margin-left:7px}
+.find86 p{font:500 16px/1.4 Barlow,sans-serif;color:#d0e6fb;margin:14px auto 20px;max-width:32ch;text-wrap:balance}
+.find86 button{display:flex;min-height:46px;width:100%;border:1px solid #5b84a2;border-radius:11px;background:#123652;color:#ebf8ff;font:900 18px/1 var(--head);letter-spacing:.02em}
+.find86 button:hover{background:#1d4e70}.find86 .mm86-retry{background:#fbd556;color:#07162a;margin-bottom:10px}
+.find86.failed :is(.mm86-dial,.mm86-players),.find86 [hidden]{display:none}
+@media(max-height:470px){.find86{padding:13px 22px}.mm86-dial{width:65px;margin:6px auto}.mm86-dial b{font-size:32px}.find86 h2{font-size:23px;margin:5px 0}.find86 p{margin:6px auto 10px;font-size:14px}.find86 button{min-height:38px}}
+@media(max-height:325px){.mm86-dial{float:left}.find86 p{margin-inline:auto;clear:both}}
+.menu .live-options #online{font-size:min(1.5vw,2.55vh,25px)}
+@media(orientation:portrait){.menu .live-options #online{font-size:min(3.95vw,2.04dvh)}}
+@media(max-height:590px) and (orientation:landscape){.menu .live-options #online{font-size:min(1.85vw,3.05vh)}}
+.tourActions65 .xp-cta{white-space:normal;min-width:0}
+@media(max-width:750px){
+ .tourActions65:has([data-x=quick]){display:grid;grid-template-columns:.75fr .9fr 1.27fr 1.16fr;gap:5px;padding:8px}
+ .tourActions65:has([data-x=quick]) .xp-cta{width:100%;font-size:clamp(14px,4.1vw,17px);padding:5px 2px;line-height:1.02}
+ .xp .xp-flex:has([data-x=quick]){display:grid;grid-template-columns:1fr 1.2fr 1.1fr;width:100%;align-items:stretch}
+ .xp .xp-flex:has([data-x=quick]) .xp-cta{white-space:normal;padding:6px 2px}
+}

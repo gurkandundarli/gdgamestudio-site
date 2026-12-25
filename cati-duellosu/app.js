@@ -15,6 +15,7 @@ import {arenas,weapons,kit,skyline,hitResult,skillFlags,nextDash,supplyBox,hazar
 import {createArena, DIST,WALL} from './roofs.js';
 import {enableSound,sound} from './audio.js';
 import {Duel, savedSeat} from './duel.js';
+import {findMatch} from './match86.js';
 import {makeLobby} from './lobby.js';
 import {Vector3} from './three.module.js';
 
@@ -54,7 +55,8 @@ async function showHQ(section,code){
     if(!arena)arena=createArena(pad);
     target.replaceChildren(arena.canvas);
     return {arena,release(){pad.replaceChildren(arena.canvas)}};
-   },classic:(map,friend)=>{
+   },classic:(map,friend,searchBack)=>{
+    if(searchBack)return quickDuel({map,back:searchBack});
     stagedMap=map;
     if(friend)openOnline();else start();
    }});
@@ -80,10 +82,10 @@ let net=null, mag=1;
 const clock=$('#clock'),connection=$('#connection'), note=$('#onlineNote'), panorama=$('#panorama');
 const lobby=makeLobby({create:createRoom,join:joinRoom,cancel:closeLobby,back:closeLobby,begin:()=>{enableSound(audible);sound('button')}});
 const hub=createHub({workshop:showWorkshop,
- enter:({code,token})=>enterRoom('sync',code,token),
+ enter:({code,token,found})=>enterRoom('sync',code,token,!!found),
  beep:()=>{enableSound(audible);sound('button')}
 });
-const social=createSocial({enter:({code,token})=>enterRoom('sync',code,token),
+const social=createSocial({quick:({mode})=>quickDuel({mode,back:()=>social.open('team')}),enter:({code,token})=>enterRoom('sync',code,token),
  account:()=>hub.account(),loadout:()=>hub.loadout(),beep:()=>{enableSound(audible);sound('button')}});
 $('#social').onclick=()=>{clearControls();enableSound(audible);sound('button');social.open()};
 const raceHUD=rideDisplay(document,tr);
@@ -102,7 +104,7 @@ function updateOptic(){
  }
 }
 optic.onclick=()=>{if(g?.night){g.thermal=!g.thermal;updateOptic();sound('button')}};
-createOps({hub,bot:()=>start(),online:()=>openOnline(),beep:()=>{enableSound(audible);sound('button')}});
+createOps({hub,quick:quickDuel,bot:()=>start(),online:()=>openOnline(),beep:()=>{enableSound(audible);sound('button')}});
 const watching=()=>!!(net?.spectator||net?.bench);
 const showPowers=powerBar(useSkill);
 const mirror=bits=>((bits&1)<<1)|((bits&2)>>1);
@@ -153,24 +155,62 @@ function blastBox(far,bit){
  coverFx(origin,'crate',far);
  fxText(hazardText(),'#ffda36');
 }
+// Matchmaking is useful prep time. Construct one resource per idle period,
+// and let reset() complete anything not reached before a fast human match.
+function warmDuel(gear,valid){
+ const opts=deviceVideo();
+ const schedule=fn=>window.requestIdleCallback?window.requestIdleCallback(fn,{timeout:250}):requestAnimationFrame(fn);
+ const art=skyline(gear.map);
+ if(panorama.getAttribute('src')!==art)panorama.src=art;
+ panorama.decode?.().catch(()=>{});
+ const steps=[
+  ()=>{if(!arena)arena=createArena(pad);arena.setQuality?.(opts.quality,opts.fps)},
+  ()=>arena.prepareMap?.(gear.map),
+  ()=>arena.preparePlayer?.({...gear,name:gear.tag||faces[gear.skin]})
+ ];
+ function prepare(){
+  if(g||document.hidden||!valid())return;
+  steps.shift()();
+  if(steps.length)schedule(prepare);
+ }
+ schedule(prepare);
+}
+function quickDuel({mode='classic',map,back}={}){
+ if(net||g)return;
+ clearControls();stagedMap=null;optsBeep();
+ const current=hub.loadout();
+ const gear=kit({...current,...(ridesBike(current.map)?{chase:rideOptions().chase}:{}),...map});
+ const label=mode==='team'?tr('Takım 2v2','Team 2v2'):gear.chase?tr('Kovalamaca','Pursuit'):tr('Düello','Duel');
+ let searching=true;
+ findMatch({mode,name:hub.player(),loadout:gear,title:label+' · '+tr(arenas[gear.map]),
+  onCancel:()=>{searching=false;back?.()},onMatch:({code,token})=>{
+   searching=false;enterRoom('sync',code,token,true);
+  }});
+ warmDuel(gear,()=>searching);
+}
 function openOnline(code=''){
  enableSound(audible);sound('button');clearControls();lobby.open(code);
 }
 function closeLobby(){stagedMap=null;net?.stop();net=null;lobby.close();sound('button')}
 function createRoom(){return enterRoom('create')}
 function joinRoom(code){return enterRoom('join',code)}
-function enterRoom(op,code,token){
- lobby.busy(op==='create'?'Oda kuruluyor…':op==='join'?'Odaya katılıyorsun…':'Odaya dönüyorsun…');
+function enterRoom(op,code,token,quick=false){
+ if(quick)lobby.busy(tr('Maç başlıyor…','Match starting…'),true);
+ else lobby.busy(op==='create'?'Oda kuruluyor…':op==='join'?'Odaya katılıyorsun…':'Odaya dönüyorsun…');
  net=new Duel(sendView,receiveRoom,message=>{
   net=null;homeMenu();lobby.error(message);
  });
+ // The queue has already allocated this seat. Closing the connecting
+ // dialog must release it even if our first state reply has not arrived.
+ if(quick){net.code=code;net.token=token}
  return net.connect(op,code,token,op==='create'&&stagedMap?kit({...hub.loadout(),...stagedMap}):hub.loadout());
 }
 function homeMenu(){
- stagedMap=null;
+ stagedMap=null;arena?.primeTeam?.();
  cancelAnimationFrame(raf);net?.stop();net=null;g=null;stage.hidden=true;home.hidden=false;
- dialog('');$('#online').focus({preventScroll:true});
+ dialog('');$('#quick86').focus({preventScroll:true});
 }
+$('#quick86').onclick=()=>quickDuel();
 $('#online').onclick=()=>openOnline();
 
 let arena,g=null,drag=null,buffered=null,modal='',w=0,h=0,size,radius,mx=0,my=0,raf,frameTime=0;
@@ -238,6 +278,10 @@ $('#resume').onclick=()=>{
   const page=net.state.mode==='cup'?'cup':'ranked';
   homeMenu();if(page==='cup')hub.afterCup();else hub.open(page);
  }
+ else if(net?.state?.quick){
+  const {mode,map,night,chase,layout,boxes,mounts}=net.state;
+  homeMenu();quickDuel({mode,map:{map,night,chase,layout,boxes,mounts}});
+ }
  else if(net){net.again();onlineResult()}
  else start();
 };
@@ -245,13 +289,24 @@ $('#exit').onclick=()=>{sound('button');homeMenu()};
 $('#play').onclick=start;
 function resize(){
  if(!arena)return;
- w=stage.clientWidth||innerWidth;h=stage.clientHeight||innerHeight;size=Math.min(w,h);radius=size*(w<h?.368:.351);mag=(g?.online&&w<h)?1.96:(w<h?1.50:1.32);mag*=tuneGun(weapons[g?.weapon||0],g?.gear).zoom;if(g)g.baseMag=mag;
+ w=stage.clientWidth||innerWidth;h=stage.clientHeight||innerHeight;size=Math.min(w,h);radius=size*(w<h?.368:.351);mag=(g?.online&&w<h)?1.96:(w<h?1.50:1.32);mag*=tuneGun(weapons[g?.weapon||0],g?.gear).zoom;if(g){g.baseMag=mag;g.ratio=devicePixelRatio}
  const r=Math.min(devicePixelRatio||1.0,[1,1.35,2,2.5,2.5][video.quality]);
- fx.width=Math.round(w*r);fx.height=Math.round(h*r);ctx.setTransform(r,0,0,r,0,0);
+ const fw=Math.round(w*r),fh=Math.round(h*r);
+ if(fx.width!==fw)fx.width=fw;
+ if(fx.height!==fh)fx.height=fh;
+ ctx.setTransform(r,0,0,r,0,0);
  mx=w/2;my=h/2;clearControls();arena.resize(w,h);
  if(g&&modal)draw(0);
 }
-window.addEventListener('resize',resize);
+// Browser toolbars may deliver a burst of intermediate viewport sizes.
+let resizeFrame=0;
+window.addEventListener('resize',()=>{
+ if(!arena||resizeFrame)return;
+ resizeFrame=requestAnimationFrame(()=>{
+  resizeFrame=0;
+  if(g&&(w!==(stage.clientWidth||innerWidth)||h!==(stage.clientHeight||innerHeight)||g.ratio!==devicePixelRatio))resize();
+ });
+});
 document.addEventListener('visibilitychange',()=>{
  if(!net){if(document.hidden)pause();return}
  clearControls();if(!document.hidden){net.wake();enableSound(audible)}
@@ -269,7 +324,8 @@ function start(){
  const map=s?.map??ours.map, art=skyline(map);
  stage.classList.remove('enter55');$('#intro55').hidden=true;
  stage.classList.remove('directed');$('#sequence').hidden=true;
- panorama.src=art;bg.style.backgroundImage='url('+art+')';
+ if(panorama.getAttribute('src')!==art)panorama.src=art;
+ bg.style.backgroundImage='url('+art+')';
  home.hidden=true;stage.hidden=false;tools.hidden=true;overlay.hidden=true;modal='';stage.inert=false;clearControls();
  const layout=s?s.layout:ours.layout,boxes=s?s.boxes:ours.boxes;
  const missing=arenaMissing(map,boxes);
@@ -563,7 +619,7 @@ function updateArena(){
   }
   eventButton.hidden=g.collapse===4;eventButton.disabled=true;
   const left=Math.max(0,Math.ceil((10000*(g.collapse+1)-elapsed)/1000));
-  eventButton.textContent=tr('ÇÖKÜŞ','COLLAPSE')+' · '+left+' s';
+  if(g.eventCount!==left){g.eventCount=left;eventButton.textContent=tr('ÇÖKÜŞ','COLLAPSE')+' · '+left+' s'}
   g.px=clamp(g.px,-events.limit,events.limit);
   g.targetX=clamp(g.targetX,-events.limit,events.limit);
   g.ex=clamp(g.ex,-events.limit,events.limit);
@@ -578,7 +634,8 @@ function updateArena(){
   }
   g.pChute=anim(seats?.[me]);g.eChute=anim(seats?.[1-me]);
   eventButton.hidden=!!seats?.[me]||watching();eventButton.disabled=now<g.began||!!net?.pending;
-  eventButton.textContent=tr('PARAŞÜTÜ AÇ','DEPLOY CHUTE')+' · '+Math.ceil(Math.max(0,16000-elapsed)/1000)+' s';
+  const left=Math.ceil(Math.max(0,16000-elapsed)/1000);
+  if(g.eventCount!==left){g.eventCount=left;eventButton.textContent=tr('PARAŞÜTÜ AÇ','DEPLOY CHUTE')+' · '+left+' s'}
  }
 }
 // The first camera pass, then two portraits, all inside server prep time.
@@ -629,12 +686,14 @@ wave65.onclick=()=>{
 function gestureFrame(){
  const now=gameTime();
  if(g.phase==='end'){wave65.hidden=quip65.hidden=true;g.pGesture=g.eGesture=0;return}
- wave65.hidden=g.showIntro||watching()||g.phase==='intro';
- wave65.disabled=now<(g.waveRequest||0)||!!g.pWave&&now<g.pWave+7500;
+ const hide=g.showIntro||watching()||g.phase==='intro';
+ const disabled=now<(g.waveRequest||0)||!!g.pWave&&now<g.pWave+7500;
+ if(wave65.hidden!==hide)wave65.hidden=hide;
+ if(wave65.disabled!==disabled)wave65.disabled=disabled;
  if(!net&&g.answerAt&&now>=g.answerAt){
   g.answerAt=0;signal65(false,now);
  }
- if(g.sayUntil<=now)quip65.hidden=true;
+ if(!quip65.hidden&&g.sayUntil<=now)quip65.hidden=true;
  const progress=t=>!t||lowMotion.matches||now-t>1720?0:clamp((now-t)/1720,0,1);
  g.pGesture=progress(g.pWave);g.eGesture=progress(g.eWave);
 }
@@ -825,6 +884,27 @@ function line(x,y,a,b,c,width){
 function circle(x,y,r,c,b=1,fill=false){
  ctx.beginPath();ctx.arc(x,y,r,0,tau);ctx.lineWidth=b;ctx.strokeStyle=c;ctx.fillStyle=c;if(fill)ctx.fill();else ctx.stroke();
 }
+// Batch the 96 fixed graduation marks into two strokes. The dynamic
+// reticle, moving outer ring and magnified image keep the same centre.
+let tickRadius=-1,scaleLines;
+function drawScale(r){
+ if(tickRadius!==r){
+  tickRadius=r;
+  scaleLines=[[],[]];
+  for(let i=0;i<96;i++){
+   const a=i*tau/96,x=Math.sin(a)*r,y=-Math.cos(a)*r;
+   const inner=.972-(i%8===0?.048:i%4===0?.027:.014);
+   scaleLines[i%8?0:1].push(.972*x,.972*y,inner*x,inner*y);
+  }
+ }
+ for(let i=0;i<2;i++){
+  const pts=scaleLines[i];
+  ctx.strokeStyle=i?'#f3faffc7':'#071c339e';ctx.lineWidth=i?2.6:1;
+  ctx.beginPath();
+  for(let k=0;k<pts.length;k+=4){ctx.moveTo(pts[k],pts[k+1]);ctx.lineTo(pts[k+2],pts[k+3])}
+  ctx.stroke();
+ }
+}
 function scope(alpha){
  const x=mx,y=my,r=radius;
  ctx.save();ctx.globalAlpha=alpha;ctx.translate(x,y);
@@ -852,7 +932,9 @@ function scope(alpha){
   ctx.restore();
   if(g.tunnel){ctx.fillStyle='rgba(6,11,37,'+g.tunnel*.78+')';ctx.fillRect(-r,-r,r*2,r*2)}
  }
- ctx.drawImage(arena.canvas,-x*mag,-y*mag,w*mag,h*mag);
+ // Copy only the visible lens rectangle, in render-buffer coordinates.
+ const raw=arena.canvas,rx=raw.width/w,ry=raw.height/h,span=r/mag;
+ ctx.drawImage(raw,(x-span)*rx,(y-span)*ry,span*2*rx,span*2*ry,-r,-r,2*r,2*r);
  if(g.night)nightScope(ctx,g,r,arena,x,y,mag);
  impacts.draw(ctx,arena,size,x,y,mag);
  optics.lens(ctx,g,r,x,y,w,h);
@@ -866,10 +948,7 @@ function scope(alpha){
   for(let k=1;k<7;k++){let v=k*r*.082,l=k%2?3:5;line(-l,v,l,v,'#0e1c25',1.4)}
   ctx.rotate(Math.PI/2);
  }
- for(let i=0;i<96;i++){
-  let l=r*(i%8===0?.048:i%4===0?.027:.014);
-  line(0,-r*.972,0,-r*.972+l,i%8?'#071c339e':'#f3faffc7',i%8?1:2.6);ctx.rotate(tau/96);
- }
+ drawScale(r);
  circle(0,0,3.7,'#fff',1,true);circle(0,0,2.5,'#fb3025',1,true);ctx.restore();
  circle(0,0,r,'#041226',Math.max(7,r*.028));circle(0,0,r*.98,'#bdecffac',1.8);circle(0,0,r*1.023,'#4b6b80cc',2);
  if(canAim()&&(g.cool>0||net?.pending||buffered)){
@@ -1018,7 +1097,13 @@ function onlineResult(){
   const cup=s.mode==='cup';
   $('#resume').hidden=false;$('#resume').disabled=false;
   $('#resume span').textContent=cup?'TURNUVAYA DÖN':'YENİ RAKİP';
-  note.textContent=cup?'Sonuç turnuva tablosuna işlendi.':'Lig puanın güncellendi.';
+  note.textContent=cup?'Sonuç turnuva tablosuna işlendi.':s.practice?tr('Bot maçı lig puanını etkilemedi.','Bot match · Rating unchanged.'):'Lig puanın güncellendi.';
+  return;
+ }
+ if(s.quick){
+  $('#resume').hidden=false;$('#resume').disabled=false;
+  $('#resume span').textContent=tr('YENİ RAKİP','NEW OPPONENT');
+  note.textContent=s.reason==='left'?tr('Rakibin maçtan ayrıldı.','Opponent left the match.'):'';
   return;
  }
  const closed=s.status==='closed'||s.reason==='left'||s.reason==='timeout';
@@ -1100,11 +1185,18 @@ function shotEvent(event,animate){
  }
 }
 function receiveRoom(s){
- if(s.status==='waiting'){lobby.wait(net.code,net.watchCode,s.roster,net.slot);return}
+ if(s.status==='waiting'){
+  if(!net.warming&&s.loadouts?.[net.seat]){
+   const waiting=net;waiting.warming=true;
+   warmDuel(kit({...s.loadouts[net.seat],map:s.map}),()=>net===waiting&&net.state.status==='waiting');
+  }
+  lobby.wait(net.code,net.watchCode,s.roster,net.slot);return;
+ }
  const seat=net.seat,other=1-seat;
  const first=!g||!g.online||g.match!==s.match;
  if(first){
   lobby.close();start();
+  arena.primeTeam?.(s,seat,net.now());
   g.match=s.match;g.lastShot=0;g.turn=-1;g.seenVersion=net.version;
   g.px=g.targetX=s.pos[seat];g.ex=(g.chase?1:-1)*s.pos[other];
   g.won=false;
@@ -1141,7 +1233,10 @@ function receiveRoom(s){
    const a=s.loadouts[seat],b=s.loadouts[other],old=g.weapon;
    Object.assign(g,{bike:a.bike||0,enemyBike:b.bike||0,luggage:a.luggage||0,enemyLuggage:b.luggage||0,look:a.look||0,enemyLook:b.look||0,name:a.tag||faces[a.skin],enemyName:b.tag||faces[b.skin],gear:a.gear||0,enemyGear:b.gear||0,role:a.role||0,skin:a.skin,weapon:a.weapon,paint:a.paint,enemySkin:b.skin,enemyWeapon:b.weapon,enemyPaint:b.paint});
    const prevZoom=g.gun.zoom;g.gun=tuneGun(weapons[g.weapon],g.gear);
-   if(old!==g.weapon||prevZoom!==g.gun.zoom)resize();
+   if(old!==g.weapon||prevZoom!==g.gun.zoom){
+    // Optical zoom changes independently of the display resolution.
+    mag=g.baseMag=(w<h?1.96:1.32)*g.gun.zoom;updateOptic();
+   }
    $('#you .teamtext b').textContent=watching()?a.name||'A':tr('SEN','YOU');
    $('#rival .teamtext b').textContent=b.name||'B';
   }
@@ -1201,7 +1296,7 @@ function liveFrame(dt,horizontal,vertical,sway){
    callout.textContent=(g.aiming?'HAZIRLAN':ridesBike(g.map)?tr('YÖN DEĞİŞTİR'):'SİPER AL')+'  ·  '+secs;
   }
  }
- if(s.next)callout.textContent='';
+ if(s.next&&callout.textContent)callout.textContent='';
  const left=Math.max(0,Math.ceil((s.deadline-now)/1000));
  const label=tr((prep?25:s.next?0:left)+' sn');
  if(clock.textContent!==label)clock.textContent=label;
@@ -1209,7 +1304,7 @@ function liveFrame(dt,horizontal,vertical,sway){
  const lost=Date.now()-net.ack>3000,away=now-s.seenAt[other]>7500;
  const message=tr(lost?'Yeniden bağlanılıyor…':away?'Rakibin bağlantısı bekleniyor…':'');
  if(connection.textContent!==message)connection.textContent=message;
- connection.hidden=!message;
+ if(connection.hidden===!!message)connection.hidden=!message;
  // Draw a bounded interpolation between two recorded defender positions.
  // The server reconstructs the exact fraction shown when the pointer was released.
  const target=(g.chase?1:-1)*s.pos[other], ver=net.version;
@@ -1232,13 +1327,16 @@ function liveFrame(dt,horizontal,vertical,sway){
   g.ex=target;g.seenVersion=ver;g.frame=null;
  }
  const ping=$('#latency');
- if(ping){
+ if(ping&&(!g.nextPing||now>=g.nextPing)){
+  g.nextPing=now+350;
   const ms=Math.round(net.rtt),value=(net.link.live?'WS ':'HTTP ')+(ms?ms+' ms':'…');
   if(ping.textContent!==value)ping.textContent=value;
   ping.style.color=ms>240?'#ff9c79':ms>130?'#ffdf78':'#80fce1';
  }
  if(g.aiming){
-  g.zoom=ease(1-until/900);
+  // Ease out during the referee's 900 ms handover. Previously the scope
+  // held its last pose until the next packet snapped it straight to zero.
+  g.zoom=s.next?ease((s.next-now)/630):ease(1-until/900);
   if(!watching()&&!prep&&(horizontal||vertical))snapAim(mx+horizontal*dt*size*.47,my+vertical*dt*size*.47);
   g.ec=lerp(g.ec,1,sway);
  }else{

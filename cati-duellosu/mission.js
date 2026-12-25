@@ -1,5 +1,6 @@
 import {missionThermal} from './missionMotion.js';
 import {apiURL} from './endpoint.js';
+import {findMatch} from './match86.js';
 import {t} from './i18n.js';
 import {missionView,walker} from './missionView.js';
 
@@ -41,7 +42,7 @@ const errors={full:t('Oda dolu.','Room full.'),missing:t('Oda bulunamadı.','Roo
 const fmt=ms=>(Math.ceil(Math.max(ms,0)/100)/10).toFixed(1)+' s';
 const team=mode=>['coop','convoy','stealth','siege'].includes(mode);
 
-export function openMission({mode='windows',loadout={},name='',onClose,onResult,solo=false,difficulty=0}={}){
+export function openMission({mode='windows',loadout={},name='',onClose,onResult,solo=false,difficulty=0,quick=false}={}){
  if(document.querySelector('dialog.msn')||!Object.hasOwn(ops,mode))return;
  const dark=mode==='stealth',siege=mode==='siege';
  const health=dark?t('Gizlilik','Stealth'):siege?t('Bina','Building'):t('Kalkan','Shield');
@@ -57,7 +58,9 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
  <p class="ms-tactics">${ops[mode][2]}</p>
  <div class="ms-setup">
  <label class="ms-level">${t('Bot zorluğu','AI difficulty')} <select>${levels.map((v,i)=>'<option value="'+i+'"'+(difficulty===i?' selected':'')+'>'+v+'</option>').join('')}</select></label>
- <button class="ms-create ms-primary">${t('ODA KUR','CREATE ROOM')}</button>
+ <button class="ms-quick ms-primary" aria-describedby="ms-search-tip">${t('HIZLI EŞLEŞME','QUICK MATCH')}</button>
+ <p id="ms-search-tip">${team(mode)?t('5 saniyede takım arkadaşı bulunamazsa bir bot katılır.','If no teammate joins in 5 seconds, a bot joins your team.'):t('5 saniyede rakip bulunamazsa botla oynarsın.','If no opponent joins in 5 seconds, you play a bot.')}</p>
+ <button class="ms-create">${t('ÖZEL ODA KUR','CREATE PRIVATE ROOM')}</button>
  <div class="ms-joinline"><input maxlength="6" placeholder="${t('ODA KODU','ROOM CODE')}" aria-label="${t('Oda kodu','Room code')}" autocomplete="off" autocapitalize="characters">
  <button class="ms-join">${t('KATIL','JOIN')}</button></div></div>
  <div class="ms-wait" hidden><button class="ms-code"></button><p>${t('Kodu arkadaşına gönder. Katılınca maç başlar.','Share the code with a friend. Play starts when they join.')}</p></div>
@@ -74,9 +77,11 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
  <div class="ms-finish" hidden><div class="ms-panel">${artwork}<div class="ms-content"><small>${ops[mode][0]}</small><h2></h2><p></p>
  <div class="ms-results"></div>
  <p class="ms-lessons"></p>
+ <button class="ms-again ms-primary" hidden>${t('TEKRAR OYNA','PLAY AGAIN')}</button>
  <button class="ms-back ms-primary">${t('DEVAM ET','CONTINUE')}</button></div></div></div>`;
  document.body.append(ui);ui.showModal();
  const canvas=$('canvas'),action=$('.ms-tool'),power=$('.ms-power'),radar=$('.ms-radar'),banner=$('.ms-banner'),note=$('.ms-note'),error=$('.ms-error');
+ let cancelSearch,matched=false;
  let session,view,frame,poll,done=false,closed=false,offset=0,best=Infinity,aim,drag,relocate=false,pending=false;
  let rendered=0,lastSuccess=0,lastPhase=0,loading=false,polling=false,stopped=false,lastHUD=0;
  $('.ms-level select').onchange=e=>{difficulty=Number(e.target.value)};
@@ -84,11 +89,14 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
  const seat=()=>session.seat;
  const mine=()=>session.state.players[seat()];
  const credentials=()=>({token:session.token,code:session.code});
+ function dispose(){
+  closed=true;cancelSearch?.();view?.dispose();clearTimeout(poll);cancelAnimationFrame(frame);
+  if(session&&!done)leave(credentials());
+  ui.close();ui.remove();
+ }
  function close(){
   if(closed)return;
-  closed=true;view?.dispose();clearTimeout(poll);cancelAnimationFrame(frame);
-  if(session&&!done)leave(credentials());
-  ui.close();ui.remove();onClose?.();
+  dispose();onClose?.();
  }
  function leave(creds){
   fetch(apiURL('/api/mission'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'leave',...creds}),keepalive:true}).catch(()=>{});
@@ -98,6 +106,9 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
   const won=s.winner==='team'||s.winner===seat(),draw=!team(mode)&&s.winner===null;
   const p=mine();
   $('.ms-finish').hidden=false;
+  if(matched){
+   $('.ms-again').hidden=false;$('.ms-back').classList.remove('ms-primary');
+  }
   $('.ms-finish h2').textContent=draw?t('BERABERE','DRAW'):won?t('KAZANDIN!','YOU WIN!'):t('KAYBETTİN','YOU LOST');
   $('.ms-finish p').textContent=(team(mode)?t('Dalga ','Wave ')+s.round+'/3':p.score+' – '+s.players[1-seat()].score)+'  ·  '+p.shots+t(' atış',' shots')+'  ·  '+p.heads+t(' kafa vuruşu',' headshots');
   const stats=[
@@ -118,7 +129,7 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
   if(done||session&&(data.version<session.version||data.version===session.version&&data.now<session.now))return;
   const lag=Date.now()-sent;
   if(lag<best){best=lag;offset=data.now+lag/2-Date.now()}
-  lastSuccess=Date.now();error.textContent='';
+  lastSuccess=Date.now();if(error.textContent)error.textContent='';
   session={...data,token:data.token||session?.token};
   const s=data.state;
   if(s.status==='waiting'){
@@ -156,8 +167,24 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
   polling=true;await send('sync');polling=false;
   if(!closed&&!done&&!stopped){clearTimeout(poll);poll=setTimeout(sync,view?180:800)}
  }
+ function search(){
+  if(loading||session||closed||solo)return;
+  loading=true;stopped=false;error.textContent='';
+  cancelSearch=findMatch({
+   mode:'mission:'+mode,loadout,name,level:difficulty,title:ops[mode][0],cooperative:team(mode),
+   onMatch(data){
+    cancelSearch=null;loading=false;matched=true;
+    accept(data,Date.now()-(data.rtt??0));
+    if(!closed&&!done)poll=setTimeout(sync,150);
+   },
+   onCancel(){
+    cancelSearch=null;loading=false;
+    if(!closed)$('.ms-quick').focus?.({preventScroll:true});
+   }
+  });
+ }
  async function setup(op,extra={}){
-  if(loading)return;
+  if(loading||closed)return;
   stopped=false;loading=true;error.textContent=t('Bağlanıyor…','Connecting…');
   ui.querySelectorAll('.ms-panel button').forEach(b=>b.disabled=true);
   await send(op,extra);
@@ -194,6 +221,12 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
   }
  };
  ui.oncancel=e=>{e.preventDefault();close()};
+ $('.ms-quick').onclick=search;
+ $('.ms-again').onclick=()=>{
+  if(!matched||!done||closed)return;
+  dispose();
+  openMission({mode,loadout,name,onClose,onResult,difficulty,quick:true});
+ };
  $('.ms-create').onclick=()=>setup('create');
  $('.ms-bot').onclick=()=>session?setup('start'):setup('create',{solo:true});
  $('.ms-code').onclick=async()=>{
@@ -235,18 +268,29 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
    if(pos>=0&&mine().move<=now())act('move',{pos});
   }else if(!session.state.smoked&&mine().ready<=now()+50)act('fire',{...a,at:rendered});
  }
+ const radarPoints=$('.ms-radar span'),
+  radarHint=$('.ms-radar b'),
+  meter=$('.ms-radar i'),
+  ownTag=$('.ms-top div:first-child small'),
+  ownScore=$('.ms-top div:first-child b'),
+  clock=$('.ms-top strong'),
+  otherTag=$('.ms-top div:last-child small'),
+  otherScore=$('.ms-top div:last-child b'),
+  weaponState=$('.ms-footer b'),
+  hint=$('.ms-footer p');
+ function set(node,property,value){
+  if(node[property]!==value)node[property]=value;
+ }
+ function text(node,value){set(node,'textContent',String(value))}
  // Limit work on high-refresh phones without throttling the input path.
  let nextFrame=0;
  function draw(frameTime){
   if(closed||done||stopped)return;
-  if(Number.isFinite(frameTime)){
-   if(frameTime<nextFrame-1.3){frame=requestAnimationFrame(draw);return}
-   const interval=1000/(Math.min(canvas.clientWidth,canvas.clientHeight)<520?30:60);
-   nextFrame=Math.max(frameTime,nextFrame)+interval;
-  }
+  if(frameTime<nextFrame-1.3){frame=requestAnimationFrame(draw);return}
   const s=session.state,p=mine(),q=s.players[1-seat()],at=now(),ready=p.role==='runner'||relocate?p.move:p.ready;
   rendered=Math.max(s.start,at);
   view.draw(s,rendered,aim,drag!=null,session.seat);
+  if(Number.isFinite(frameTime))nextFrame=Math.max(frameTime,nextFrame)+view.frameInterval;
   frame=requestAnimationFrame(draw);
   if(at-lastHUD<75&&at>=lastHUD)return;
   lastHUD=at;
@@ -255,7 +299,7 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
   const danger=wave?s.nextAttack-at:null;
   const boosted=p.boost>at,scanning=boosted&&p.ability==='scan'&&p.lock>at;
   const alarm=active&&(s.alert||s.exposed||wave&&danger<=1100);
-  radar.className='ms-radar'+(alarm?' ms-alarm':s.smoked?' ms-fog':'');
+  set(radar,'className','ms-radar'+(alarm?' ms-alarm':s.smoked?' ms-fog':''));
   const e=s.events.at(-1);
   const pulse=hide?5400:4800;
   const untilPulse=pulse-((Math.max(0,at-s.start)+(hide?3150:2400))%pulse);
@@ -269,46 +313,48 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
    boosted?abilities[p.ability]+' · '+fmt(p.boost-at):
    wave?t('SALDIRI','INCOMING')+' · '+fmt(danger):
    s.glint!=null?t('SİNYAL VAR','SIGNAL LIVE'):t('SİNYAL','PULSE')+' · '+fmt(untilPulse);
-  $('.ms-radar span').textContent=p.chain>1?'×'+p.chain+' · '+(p.points||0):(p.points||0)+t(' TAKTİK',' TACTICAL');
-  $('.ms-radar b').textContent=active?alert:levels[s.level];
-  $('.ms-radar i').style.width=Math.min(100,Math.max(0,100*(dark?danger/8400:wave?danger/5000:untilPulse/pulse)))+'%';
-  power.hidden=!p.ability;
-  power.disabled=!active||pending||!p.charges||p.cool>at||s.smoked||hot;
-  power.title='Q · '+(skillTips[p.ability]||'');
-  power.className='ms-power'+(boosted?' ms-live':'');
-  power.textContent=(abilities[p.ability]||'')+' '+(boosted?fmt(p.boost-at):p.charges&&p.cool>at&&active?fmt(p.cool-at):'×'+(p.charges||0));
-  action.title='E · '+(hide?t('Yer değiştir','Relocate'):dark?t('İzini sil','Clear traces'):siege?t('Binayı onar','Repair building'):t('Kalkanı onar','Repair shield'));
+  text(radarPoints,p.chain>1?'×'+p.chain+' · '+(p.points||0):(p.points||0)+t(' TAKTİK',' TACTICAL'));
+  text(radarHint,active?alert:levels[s.level]);
+  const fraction=dark?danger/8400:wave?danger/5000:untilPulse/pulse;
+  set(meter.style,'width',Math.round(Math.min(1,Math.max(0,fraction))*10000)/100+'%');
+  set(power,'hidden',!p.ability);
+  set(power,'disabled',!active||pending||!p.charges||p.cool>at||s.smoked||hot);
+  set(power,'title','Q · '+(skillTips[p.ability]||''));
+  set(power,'className','ms-power'+(boosted?' ms-live':''));
+  text(power,(abilities[p.ability]||'')+' '+(boosted?fmt(p.boost-at):p.charges&&p.cool>at&&active?fmt(p.cool-at):'×'+(p.charges||0)));
+  set(action,'title','E · '+(hide?t('Yer değiştir','Relocate'):dark?t('İzini sil','Clear traces'):siege?t('Binayı onar','Repair building'):t('Kalkanı onar','Repair shield')));
   const tip=dark?(hot?t('Sarı röleleri vur','Shoot yellow relays'):t('Termali aç · Işıktan kaçın','Use thermal · Avoid light')):
    siege?t('Siperi del · Binayı koru','Pierce cover · Hold the line'):
    hide?(relocate?t('Yeni pencereye dokun','Tap your new window'):t('Parıltıya ateş et','Fire at the glint')):
    hunter?(p.role==='runner'?t('Kılık değiştirmek için birine dokun','Tap a walker to switch disguise'):t('Kırmızı atkıyı vur','Shoot the red scarf')):
    mode==='coop'?(p.role==='scout'?t('Kırmızı hedeflere dokun','Tap red targets to mark'):t('Turkuaz hedeflere ateş et','Shoot turquoise targets')):
    s.round===3?t('Helikopterin merkezini vur','Aim at the helicopter core'):t('Merkezi vur · ×2','Hit the center · ×2');
-  $('.ms-top div:first-child small').textContent=roles[p.role]+' · '+p.name;
-  $('.ms-top div:first-child b').textContent=hide?'♥ '+p.hp+'/2':hunter?p.score+t(' PUAN',' PTS'):hpLabel+' '+s.hp+'%';
-  $('.ms-top strong').textContent=Math.ceil(Math.max(0,s.end-rendered)/1000);
-  $('.ms-top div:last-child small').textContent=(q.bot?'BOT':roles[q.role])+' · '+q.name;
-  $('.ms-top div:last-child b').textContent=hide?'♥ '+q.hp+'/2':hunter?q.score+t(' PUAN',' PTS'):t('DALGA ','WAVE ')+s.round+'/3';
-  $('.ms-footer b').textContent=ready>at?fmt(ready-at):pending?'…':roles[p.role]+(hunter?' · '+(3-s.misses)+t(' HAK',' TRIES'):'');
-  $('.ms-footer p').textContent=!active?tip:
+  text(ownTag,roles[p.role]+' · '+p.name);
+  text(ownScore,hide?'♥ '+p.hp+'/2':hunter?p.score+t(' PUAN',' PTS'):hpLabel+' '+s.hp+'%');
+  text(clock,Math.ceil(Math.max(0,s.end-rendered)/1000));
+  text(otherTag,(q.bot?'BOT':roles[q.role])+' · '+q.name);
+  text(otherScore,hide?'♥ '+q.hp+'/2':hunter?q.score+t(' PUAN',' PTS'):t('DALGA ','WAVE ')+s.round+'/3');
+  text(weaponState,ready>at?fmt(ready-at):pending?'…':roles[p.role]+(hunter?' · '+(3-s.misses)+t(' HAK',' TRIES'):''));
+  text(hint,!active?tip:
    s.smoked?(p.role==='runner'?t('Şimdi kılık değiştir','Switch disguise now'):t('Sis dağılana kadar bekle','Wait for smoke to clear')):
    dark&&danger<=1300?t('Kırmızı halkayı durdur','Stop the red ring'):
    wave&&danger<=1100?(p.role==='scout'?t('Saldırganı işaretle','Tag the attacker'):t('Kritik vuruşla durdur','Interrupt with a critical hit')):
    boosted&&p.ability==='pierce'?(mode!=='coop'?t('Delici mermi · ×2','Piercing rounds · ×2'):t('İşaretsiz vur · ×2','Bypass tags · ×2')):
    hide&&p.heat===2?t('Bir atış daha silahı ısıtır','Next shot overheats'):
-   tip;
-  action.hidden=hunter;
-  action.disabled=pending||s.status!=='playing'||at<s.start||(hide?p.move>at:!p.repair||s.hp===100);
-  action.textContent=hide?(p.move>at?fmt(p.move-at):relocate?t('İPTAL','CANCEL'):t('YER DEĞİŞTİR','RELOCATE')):p.repair?dark?t('GİZLEN +30','HIDE +30'):t('ONAR +30','REPAIR +30'):t('KULLANILDI','USED');
+   tip);
+  set(action,'hidden',hunter);
+  set(action,'disabled',pending||s.status!=='playing'||at<s.start||(hide?p.move>at:!p.repair||s.hp===100));
+  text(action,hide?(p.move>at?fmt(p.move-at):relocate?t('İPTAL','CANCEL'):t('YER DEĞİŞTİR','RELOCATE')):p.repair?dark?t('GİZLEN +30','HIDE +30'):t('ONAR +30','REPAIR +30'):t('KULLANILDI','USED'));
   const special=s.events.findLast(v=>at-v.time<830&&['interrupt','heat','evade'].includes(v.kind));
   const feedback=special||e;
   const eventName=feedback?.kind==='attack'&&dark?t('Tespit edildin','Detected'):feedback?.kind==='attack'&&siege?t('Bina hasarı','Building damage'):
    feedback?.kind==='repair'&&(dark||siege)?health+' +30':events[feedback?.kind];
-  note.textContent=Date.now()-lastSuccess>3500?t('Bağlanıyor…','Reconnecting…'):
-   feedback&&at-feedback.time<830?(feedback.src===1-seat()?q.name+' · ':'')+(eventName||'')+(feedback.damage>1?'  −'+feedback.damage:''):'';
+  text(note,Date.now()-lastSuccess>3500?t('Bağlanıyor…','Reconnecting…'):
+   feedback&&at-feedback.time<830?(feedback.src===1-seat()?q.name+' · ':'')+(eventName||'')+(feedback.damage>1?'  −'+feedback.damage:''):'');
 
-  banner.textContent=s.status==='break'?(hunter?t('ROLLER DEĞİŞİYOR','SWITCHING ROLES'):t('DALGA TAMAM','WAVE CLEAR')):
-   at<s.start?roles[p.role]+' · '+Math.ceil((s.start-at)/1000)+'\n'+tip+(p.ability?'\n'+abilities[p.ability]+' · '+skillTips[p.ability]:''):'';
+  text(banner,s.status==='break'?(hunter?t('ROLLER DEĞİŞİYOR','SWITCHING ROLES'):t('DALGA TAMAM','WAVE CLEAR')):
+   at<s.start?roles[p.role]+' · '+Math.ceil((s.start-at)/1000)+'\n'+tip+(p.ability?'\n'+abilities[p.ability]+' · '+skillTips[p.ability]:''):'');
  }
  if(solo){$('.ms-setup').hidden=true;setup('create',{solo:true})}
+ else if(quick)search();
 }

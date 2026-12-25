@@ -1,15 +1,15 @@
 /* Main menu */
 #tools #how{margin:0;font-size:clamp(20px,3vh,30px);height:auto}
 #profile{position:absolute;top:max(22px,env(safe-area-inset-top));left:max(22px,env(safe-area-inset-left));gap:.44em;z-index:2;background:#071c35ee;padding:0 .9em;height:clamp(45px,6.2vh,62px);border-radius:12px;border:2px solid #061932;box-shadow:0 3px #06152dbb,inset 0 1px #7391ab;font-size:clamp(16px,2.4vh,23px)}
-#profile svg,#ranked svg,#gear svg{color:var(--teal)}
+#profile svg,#online svg,#gear svg{color:var(--teal)}
 #playerTag,.teamtext b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #playerTag{max-width:min(22vw,190px)}
 .team,.teamtext,.teamtext b{min-width:0}.teamtext b{max-width:70%}
 .menu{top:51.5%;width:min(39vw,67vh,670px);--space:clamp(11px,1.9vh,20px);--menuwidth:89%}
 .menu h1{width:98%;margin-bottom:clamp(21px,4.3vh,56px)}
-.menu #online{width:var(--menuwidth);font-size:min(2.58vw,4.3vh,44px);height:min(6.4vw,10vh,93px)}
-.menu #ranked,.split,#dock{width:var(--menuwidth);margin-top:var(--space)}
-.menu #ranked{background:linear-gradient(174deg,#14546b,#07334c);height:min(5.45vw,7.85vh,72px);font-size:min(2.05vw,3.7vh,36px);margin-top:calc(var(--space) + 4px)}
+.menu #quick86{width:var(--menuwidth);font-size:min(2.58vw,4.3vh,44px);height:min(6.4vw,10vh,93px)}
+.menu #online,.split,#dock{width:var(--menuwidth);margin-top:var(--space)}
+.menu #online{background:linear-gradient(174deg,#14546b,#07334c);height:min(5.45vw,7.85vh,72px);font-size:min(2.05vw,3.7vh,36px);margin-top:calc(var(--space) + 4px)}
 .split,#dock{display:flex;justify-content:space-between;gap:3%}
 .split #play,.split #expedition{margin:0;width:49%;height:min(4.9vw,7.3vh,67px);padding:0;font-size:min(1.69vw,2.95vh,30px)}
 #cup svg,#shop svg,#shop small,.prize{color:var(--yellow)}#board svg{color:#8bc8ff}
@@ -29,8 +29,8 @@
 @media(max-aspect-ratio:1/1){
  .menu{width:min(89vw,46dvh);--menuwidth:97%;--space:clamp(10px,1.65dvh,18px);bottom:max(3.9dvh,env(safe-area-inset-bottom));top:auto}
  .menu h1{width:96%;margin-bottom:3.2dvh}
- .menu #online{font-size:min(6.27vw,3.4dvh);height:min(16vw,7.4dvh)}
- .menu #ranked{font-size:min(5.7vw,3.05dvh);height:6.45dvh}
+ .menu #quick86{font-size:min(6.27vw,3.4dvh);height:min(16vw,7.4dvh)}
+ .menu #online{font-size:min(5.7vw,3.05dvh);height:6.45dvh}
  .split #play,.split #expedition{font-size:min(4.7vw,2.4dvh);height:5.9dvh}
  #dock{margin-top:calc(var(--space) + 5px)}
  #dock button{font-size:min(3.65vw,1.86dvh);gap:.35em;padding:.85em 0}
@@ -43,8 +43,8 @@
 @media(max-height:560px) and (orientation:landscape){
  .menu{top:52%;--menuwidth:97%;--space:2.4vh;width:min(42vw,68vh)}
  .menu h1{width:85%;margin-bottom:3.8vh}
- .menu #online{height:12.9vh;font-size:min(3.2vw,4.95vh);border-width:3px}
- .menu #ranked{height:10vh;font-size:min(2.9vw,4.5vh)}
+ .menu #quick86{height:12.9vh;font-size:min(3.2vw,4.95vh);border-width:3px}
+ .menu #online{height:10vh;font-size:min(2.9vw,4.5vh)}
  .split #play,.split #expedition{height:9.7vh;font-size:min(2.1vw,3.65vh)}
  #dock{margin-top:3.9vh}#dock button{font-size:min(1.66vw,3.0vh)}
  #profile,#tools .icon{height:36px;border-radius:9px}

@@ -156,7 +156,8 @@ export function makeLobby({ create, join, cancel, back, begin }) {
     show('open');
     (code.value.length===6?$('.joinBtn'):$('.newRoom')).focus({preventScroll:true});
   }
-  function busy(text){
+  function busy(text,quick=false){
+    if(quick)$('#roomHeading').textContent=t('HIZLI EŞLEŞME');
     $('.pending').textContent=t(text||'Bağlanıyor…');
     show('busy');
     $('.quitRoom').focus({preventScroll:true});

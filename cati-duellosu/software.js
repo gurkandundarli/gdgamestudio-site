@@ -32,6 +32,7 @@ export class SoftwareRenderer {
     this.neon=new T.Color();this.flash=new T.Color();
     this.flares=new T.Vector3();this.lightPos=new T.Vector3();
     this.falloff=0;
+    this.fogLut=new Uint8ClampedArray(768);
     this.setSize(1,1);
   }
   setPixelRatio(value){this.ratio=value||1;}
@@ -99,10 +100,12 @@ export class SoftwareRenderer {
     const light=c=>((c&255)*3+((c>>>8)&255)*6+((c>>>16)&255))*.1;
     for(let i=w+1,n=w*(h-1)-1;i<n;i++){
       const c=src[i];if(!c)continue;
+      const l=src[i-1],r=src[i+1];
+      if(c===l&&c===r)continue;
       const y=light(c);
-      const l=src[i-1],r=src[i+1],t=src[i-w],b=src[i+w];
       const dx=Math.abs(y-light(l))>39?l:Math.abs(y-light(r))>39?r:c;
       if(dx===c||!dx)continue;
+      const t=src[i-w],b=src[i+w];
       const dy=Math.abs(y-light(t))>39?t:Math.abs(y-light(b))>39?b:c;
       if(dy===c||!dy||Math.abs(light(dx)-light(dy))>42)continue;
       const rb=(((c&0xff00ff)*6+(dx&0xff00ff)+(dy&0xff00ff))>>>3)&0xff00ff;
@@ -116,12 +119,22 @@ export class SoftwareRenderer {
     const {depth:z,w,h}=this,a=this.image.data,r=Math.max(2,h>>7),b=r*w;
     const projection=camera.projectionMatrix.elements;
     const offset=1+projection[10],scale=-projection[14];
+    const fogStart=offset+scale/13,fogSolid=offset+scale/60;
     const fr=channel(this.fog.r),fg=channel(this.fog.g),fb=channel(this.fog.b);
+    // Beyond 60 world units the fog weight is always .39. Build the exact
+    // byte conversion once for distant backgrounds instead of per RGB sample.
+    const lut=this.fogLut;
+    for(let i=0;i<256;i++){
+      lut[i]=i+(fr-i)*.39;lut[256+i]=i+(fg-i)*.39;lut[512+i]=i+(fb-i)*.39;
+    }
     for(let i=0;i<z.length;i++){
       const d=z[i];if(!d)continue;
       // Evaluate the aerial perspective from final depth. Even a single
       // huge clipped road triangle therefore fades evenly into the sky.
-      if(d<offset+scale/13){
+      if(d<fogSolid&&d>offset){
+        const p=i*4;
+        a[p]=lut[a[p]];a[p+1]=lut[256+a[p+1]];a[p+2]=lut[512+a[p+2]];
+      }else if(d<fogStart){
         const t=Math.min(.39,(scale/(d-offset)-13)*.0085),p=i*4;
         a[p]+=(fr-a[p])*t;a[p+1]+=(fg-a[p+1])*t;a[p+2]+=(fb-a[p+2])*t;
       }
@@ -135,7 +148,9 @@ export class SoftwareRenderer {
   }
   reserve(n){
     if(n<=this.capacity)return;
-    this.capacity=Math.max(n,512);
+    // Grow all scratch buffers together, avoiding a burst of progressively
+    // larger allocations as detail meshes first enter the camera frustum.
+    this.capacity=Math.max(n,this.capacity*2,512);
     for(const prop of ['x','y','z','cx','cy','cw','near'])this[prop]=new Float64Array(this.capacity);
     this.clip=new Uint8Array(this.capacity);
     this.red=new Float32Array(this.capacity);this.green=new Float32Array(this.capacity);this.blue=new Float32Array(this.capacity);
@@ -260,12 +275,12 @@ export class SoftwareRenderer {
       }
       const area=(x[b]-x[a])*(y[c]-y[a])-(y[b]-y[a])*(x[c]-x[a]);
       if(Math.abs(area)<1e-7)continue;
+      const front=area*this.flip<0;
+      if(front?mat.side===T.BackSide:mat.side===T.FrontSide)continue;
       // Most subpixel trim on a distant chassis covers no sample at all.
       if(size===3&&Math.abs(area)<1&&(
        Math.ceil(Math.min(y[a],y[b],y[c]))>=Math.max(y[a],y[b],y[c])||
        Math.ceil(Math.min(x[a],x[b],x[c]))>=Math.max(x[a],x[b],x[c])))continue;
-      const front=area*this.flip<0;
-      if(front?mat.side===T.BackSide:mat.side===T.FrontSide)continue;
       if(smooth&&size===3&&a===A&&b===B&&c===C){
         this.vertex(a,front);this.vertex(b,front);this.vertex(c,front);
         this.triangle(a,b,c,null);continue;
@@ -317,6 +332,10 @@ export class SoftwareRenderer {
     const ab=ay?ax/ay:0,ac=bx/by,bc=by!==ay?(bx-ax)/(by-ay):0;
     let rx,ry,gx,gy,bxStep,byStep;
     const {red:R,green:G,blue:B}=this;
+    // Large triangles often share one shade after sRGB conversion. Their
+    // barycentric colour gradients would be exactly zero on every scanline.
+    if(packed===null&&R[a]===R[b]&&R[a]===R[c]&&G[a]===G[b]&&G[a]===G[c]&&B[a]===B[b]&&B[a]===B[c])
+      packed=rgba(R[a],G[a],B[a]);
     if(packed===null){
       rx=((R[b]-R[a])*by-(R[c]-R[a])*ay)*inv;ry=(ax*(R[c]-R[a])-bx*(R[b]-R[a]))*inv;
       gx=((G[b]-G[a])*by-(G[c]-G[a])*ay)*inv;gy=(ax*(G[c]-G[a])-bx*(G[b]-G[a]))*inv;
@@ -326,7 +345,9 @@ export class SoftwareRenderer {
       const px=x0+(row-y0)*ac;
       const qx=row<y1?x0+(row-y0)*ab:x1+(row-y1)*bc;
       const l=Math.max(0,Math.ceil(Math.min(px,qx)));
-      const end=row*w+Math.min(w,Math.ceil(Math.max(px,qx)));
+      const right=Math.min(w,Math.ceil(Math.max(px,qx)));
+      if(l>=right)continue;
+      const end=row*w+right;
       let d=z0+(row-y0)*dzdy+(l-x0)*dzdx;
       if(packed===null){
         let r=R[a]+(row-y0)*ry+(l-x0)*rx,g=G[a]+(row-y0)*gy+(l-x0)*gx,b=B[a]+(row-y0)*byStep+(l-x0)*bxStep;
