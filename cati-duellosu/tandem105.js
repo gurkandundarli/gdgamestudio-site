@@ -72,12 +72,12 @@ export const phrases={
  pass:t('Solluyorum','Passing'),duck:t('Fren yap','Brake'),steady:t('Denge aktif','Steady aim')
 };
 // Replay follows bike sockets rather than a screen crop. A small dolly
-// along the outer lane keeps the passenger, helmet and front wheel in frame.
+// from the median faces the gunner, avoiding the tunnel wall, guardrail and gantries.
 export function dolly105(camera,bike,far,p){
- const aspect=camera.aspect,d=far?-1:1,arc=(-.86+1.54*p),z=bike.lane-(far?22:0);
+ const aspect=camera.aspect,d=far?1:-1,arc=(-.86+1.54*p),z=bike.lane-(far?22:0);
  // Keep wheels and helmet above the time slider; widen before the finish.
  const gate=Math.min(1,Math.max(0,(bike.distance-695)/48))*(bike.splits?.length>=2?1:0);
- const range=aspect<1?3.7/aspect:5.3+1.05*gate,mid=bike.x+.43;
+ const range=aspect<1?Math.min(12,3.7/aspect):5.3+1.05*gate,mid=bike.x+.43;
  camera.position.set(mid+Math.sin(arc)*range,1.08+.83*Math.sin(Math.PI*p),z+d*range*Math.cos(arc));
  camera.lookAt(mid,.81+.14*gate,z);camera.fov=aspect<1?50:40+3*gate;
 }
