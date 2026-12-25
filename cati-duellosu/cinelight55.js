@@ -164,7 +164,7 @@ const processFragment=`
  uniform mat4 invProjection,camWorld;
  uniform vec2 pitch;
  uniform vec3 lamp,heat;
- uniform float focus,clock,density,ultra,rain,blast;
+ uniform float focus,clock,density,ultra,rain,blast,nightMix;
  uniform vec3 sunDir;
  float luma(vec4 c){return dot(c,vec4(.23,.61,.16,.18));}
  // Prefer blending along a silhouette to blurring the whole frame.
@@ -224,6 +224,7 @@ const processFragment=`
   float z=texture2D(depth,st).r;
   vec4 viewPos=invProjection*vec4(st*2.-1.,z*2.-1.,1.);
   vec3 pos=viewPos.xyz/viewPos.w;
+  vec3 edgeX=dFdx(pos),edgeY=dFdy(pos);
   if(z<.9998&&color.a>.54){
    float rr=clamp(-29./pos.z,1.6,7.);
    vec2 u=vec2(.924,.383)*rr*pitch;
@@ -233,6 +234,20 @@ const processFragment=`
     occ=.63*occ+.37*(cavity(st,(u+v)*.41,z)+cavity(st,(v-u)*.41,z));
    }
    color.rgb*=1.-vec3(.123,.11,.098)*occ;
+   // Scene-linear aerial perspective. Isolate distant geometry, leaving
+   // cover, riders and the target's silhouette at combat distance intact.
+   float rangeFog=smoothstep(30.,123.,-pos.z);
+   float hazeGain=.078+.46*density;
+   color.rgb=mix(color.rgb,lamp*mix(.64,.19,nightMix)*color.a,rangeFog*hazeGain);
+   // Derive a grazing bounce from the depth slope, rejecting depth
+   // discontinuities so the light never leaks across a rifle or helmet.
+
+   vec3 surface=cross(edgeX,edgeY);
+   float facing=abs(dot(surface,pos))*inversesqrt(max(1.e-12,dot(surface,surface)*dot(pos,pos)));
+   float span=max(abs(edgeX.z),abs(edgeY.z))/max(.05,-pos.z);
+   float grazing=pow(clamp(1.-facing,0.,1.),3.)*(1.-smoothstep(.018,.068,span));
+   color.rgb+=grazing*lamp*(.018+nightMix*.026)*(1.-rangeFog);
+
    if(density>0.){
     vec3 world=(camWorld*vec4(pos,1.)).xyz;
     vec2 plane=world.xz-sunDir.xz*(world.y/max(.22,sunDir.y));
@@ -318,7 +333,7 @@ export function cineLight(renderer,scene){
  const params={
   frame:uniform(target.texture),depth:uniform(target.depthTexture),invProjection:uniform(null),camWorld:uniform(null),
   pitch:uniform(new T.Vector2()),lamp:uniform(new T.Color()),heat:uniform(new V()),
-  sunDir:uniform(new V()),rain:uniform(0),blast:uniform(0),focus:uniform(0),clock:uniform(0),density:uniform(0),ultra:uniform(0)
+  nightMix:uniform(0),sunDir:uniform(new V()),rain:uniform(0),blast:uniform(0),focus:uniform(0),clock:uniform(0),density:uniform(0),ultra:uniform(0)
  };
  const material=new T.ShaderMaterial({vertexShader:processVertex,fragmentShader:processFragment,uniforms:params,depthTest:false,depthWrite:false});
  const quad=new T.Mesh(new T.PlaneGeometry(2,2),material);quad.frustumCulled=false;screen.add(quad);
@@ -339,6 +354,7 @@ export function cineLight(renderer,scene){
   params.pitch.value.set(1/w,1/h);params.focus.value=focus;params.clock.value=shaderTime(time);
   params.ultra.value=quality===3?1:0;
   params.density.value=shafts?(haze?.132:.064)*(1-.89*(g.tunnel||0)):0;
+  params.nightMix.value=nightSky(g)?1:0;
   params.rain.value=rainOn(g)&&shafts&&time!==0?1:0;
   params.blast.value=0;
   const sun=scene.children.find(m=>m.isDirectionalLight);

@@ -46,17 +46,24 @@ function loadFailed(){
  const el=$('#upgradeError');el.hidden=false;el.textContent=tr('Yüklenemedi. Yenileyip tekrar dene.','Could not load. Refresh and try again.');
  setTimeout(()=>el.hidden=true,4000);
 }
+function acquire105(target){
+ if(!arena)arena=createArena(pad);
+ target.replaceChildren(arena.canvas);
+ return {arena,release(){pad.replaceChildren(arena.canvas)}};
+}
 async function showHQ(section,code){
  if(opening)return;
  opening=true;
  try{
+  if(section==='crew'){
+   const {openCrew95}=await import('./crew95.js');
+   const map=params35.get('gs')==='dolomites'?56:46;
+   openCrew95({hub,map,night:hub.loadout().night||0,invite:code,acquire:acquire105,beep:optsBeep,back:()=>showHQ('garage',map)});
+   return;
+  }
   if(!hq){
    const {createExpedition}=await import('./expedition.js');
-   hq=createExpedition({hub,beep:optsBeep,workshop:showWorkshop,acquire:target=>{
-    if(!arena)arena=createArena(pad);
-    target.replaceChildren(arena.canvas);
-    return {arena,release(){pad.replaceChildren(arena.canvas)}};
-   },classic:(map,friend,searchBack)=>{
+   hq=createExpedition({hub,beep:optsBeep,workshop:showWorkshop,acquire:acquire105,classic:(map,friend,searchBack)=>{
     if(searchBack)return quickDuel({map,back:searchBack});
     stagedMap=map;
     if(friend)openOnline();else start();
@@ -1037,7 +1044,7 @@ function run(){
   if(video.show&&++frames&&now-lastCount>=650){
     const {p95,hitches}=meter.sample(),lost=net&&net.sent?Math.round(100*net.missed/net.sent):0;
     $('#videoRate').textContent=Math.round(frames*1000/(now-lastCount))+' FPS · P95 '+p95+' ms · '+tr('Takılma ','Hitches ')+hitches+
-     (net?' · '+tr('Yanıtsız ','Missed ')+lost+'%':'');lastCount=now;frames=0;
+     (net?' · '+tr('Yanıtsız ','Missed ')+lost+'%'+(net.link.timeouts?' · '+tr('Tekrar ','Retries ')+net.link.timeouts:''):'');lastCount=now;frames=0;
   }
   const dt=clamp((now-frameTime)*.001,.001,.065);frameTime=now;
   flushInput();drive(dt);draw(dt);
@@ -1373,7 +1380,7 @@ function liveFrame(dt,horizontal,vertical,sway){
   g.nextPing=now+350;
   const peer=s.links?.[s.active?.[other]??other];
   const ms=Math.round(net.rtt),value=(net.link.live?'WS ':'HTTP ')+(ms?ms+' ms':'…')+
-   (peer?tr('  ·  Rakip ','  ·  Rival ')+peer+' ms':'');
+   (peer?tr('  ·  Rakip ','  ·  Rival ')+peer+' ms':'')+(net.link.recovering?tr(' · Yedek bağlantı',' · Backup link'):'');
   if(ping.textContent!==value)ping.textContent=value;
   ping.style.color=ms>240?'#ff9c79':ms>130?'#ffdf78':'#80fce1';
  }
@@ -1392,7 +1399,10 @@ function liveFrame(dt,horizontal,vertical,sway){
  }
 }
 const params35=new URL(location.href).searchParams,invited=params35.get('oda');
-if(invited&&/^[A-Za-z0-9]{6}$/.test(invited)){
+if(params35.has('crew')){
+ const invite=params35.get('crew').toUpperCase();
+ showHQ('crew',/^[A-Z0-9]{6}$/.test(invite)?invite:'');
+}else if(invited&&/^[A-Za-z0-9]{6}$/.test(invited)){
  history.replaceState(null,'',location.pathname);
  lobby.open(invited.toUpperCase());
 }else{

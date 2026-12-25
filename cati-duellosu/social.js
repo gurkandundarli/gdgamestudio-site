@@ -186,8 +186,8 @@ export function createSocial({enter,account,loadout,beep,quick}){
           box.close();quick({mode:team?'team':'classic'});
         },'socGold socQuick'));
         content.append(el('p',team?
-          t('Sırayla oyna, canı ve siperi paylaş. 5 saniyede boş kalan yerlere botlar katılır.',
-            'Take turns and share health and cover. Bots fill empty spots after 5 seconds.'):
+          t('Tek başına veya arkadaşınla katıl. Sırayla oynayın, canı ve siperi paylaşın. 5 saniyede boş kalan yerlere botlar katılır.',
+            'Join solo or with a friend. Take turns and share health and cover. Bots fill empty spots after 5 seconds.'):
           t('5 saniye içinde rakip bulunmazsa botla oynarsın.',
             'If no opponent joins in 5 seconds, you’ll face a bot.')));
       }

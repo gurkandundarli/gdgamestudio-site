@@ -4,7 +4,7 @@ import {roadY} from './moto75.js';
 import {sides,pi,smooth,ink,rubber,steel,silver,white,red,blue,cyan,gold,ball,tube,rot,front,node,put,beam,rod,alloy,paint,leather} from './landscape65.js';
 const {sin,cos,sqrt,max}=Math;
 const V=T.Vector3;
-const shell=new T.SphereGeometry(1,16,10),up=new V(0,1,0),cuff=new T.CylinderGeometry(.81,1,1,9);
+const up=new V(0,1,0),cuff=new T.CylinderGeometry(.81,1,1,9);
 const titanium=0xa9b9c4,pearl=0xeaf2f2,graphite=0x313744;
 const led=[63,6,91,79,102,109,125,7,127,111];
 function dash85({batch,unlit},body){
@@ -135,6 +135,36 @@ function limb({batch},parent,name,color,r,accent){
  b.solid(tube,accent,0,.666,0,r*.953,.044,r*.953);
  return put(parent,b,name,leather);
 }
+// The helmet's rally bands follow the ellipsoid rather than hovering over
+// it as planar decals. The visor recess is a continuous dark gasket.
+function crown105(b,c,low){
+ const n=low?20:28;
+ function point(a,y){
+  const w=sqrt(max(0,1-y*y)),x=.487*w*cos(a),v=.474*y;
+  return [.992*x+.122*v,.992*v-.122*x,.453*w*sin(a)];
+ }
+ const heights=[-1,-.82,-.61,-.49,-.34,-.05,.12,.205,.34,.52,.66,.83,.95,1];
+ for(let i=0;i<n;i++){
+  const a=i*2*pi/n,A=(i+1)*2*pi/n,front=cos(a+pi/n),ridge=Math.abs(sin(a+pi/n));
+  let previous;
+  for(let q=0;q<heights.length;q++){
+   const y=heights[q];
+   const offset=u=>y+.226*(1-y*y)*cos(u)*Math.abs(cos(u));
+   const row=[point(a,offset(a)),point(A,offset(A))];
+   if(q){
+    let color=q<3?ink:q===3||q===8?c:q===7?graphite:pearl;
+    if(q>8){
+     if(ridge<.38&&front>-.85||q>=12)color=c;
+     else if(q===9||q===10&&front<-.36)color=graphite;
+    }
+    if(front>.31&&q>=4&&q<=8)color=ink;
+    const [a,b1]=previous,[d,c1]=row;
+    b.quad(color,a,d,c1,b1);
+   }
+   previous=row;
+  }
+ }
+}
 export function rider85(ctx,body){
  const {batch,far,unlit}=ctx,c=far?red:blue;
  const turnBars=controls85(ctx,body),dash=dash85(ctx,body);
@@ -154,9 +184,19 @@ export function rider85(ctx,body){
   suit.solid(ball,ink,.317,.794,.434*d,.227,.211,.195);
   suit.solid(ball,pearl,.347,.814,.501*d,.212,.168,.161);
   suit.box(white,.092,.526,.436*d,.44,.079,.031,.39);
-  helmet.solid(shell,graphite,-.014,-.019,d*.414,.118,.116,.049);
+  helmet.solid(tube,graphite,-.014,-.019,d*.433,.126,.071,.126,front);
   helmet.solid(tube,silver,.011,-.021,d*.462,.059,.013,.059,front);
-  helmet.box(c,-.046,.19,.378*d,.361,.069,.038,-.14);
+  helmet.box(c,-.026,.015,.478*d,.076,.022,.018,-.5);
+  // Collar, the wraparound kidney belt, accordion panels and reflective
+  // blades sewn into the shoulder protector share the existing suit draw.
+  suit.box(graphite,.302,.79,.655*d,.241,.106,.057,-.328);
+  suit.box(c,.269,.812,.689*d,.166,.052,.027,-.328);
+  for(let k=0;k<3;k++)suit.box(k===1?white:c,.259-.039*k,.727-.059*k,.533*d,.276,.034,.043,.38);
+  suit.box(rubber,.084,.309,.412*d,.422,.114,.073,-.14);
+  suit.box(titanium,.102,.312,.451*d,.138,.076,.023,-.14);
+  suit.box(graphite,-.119,.613,.354*d,.164,.329,.077,-.395);
+  suit.box(c,-.141,.639,.403*d,.082,.263,.029,-.395);
+  for(let k=0;k<3;k++)suit.box(silver,-.142+k*.024,.578+k*.047,.42*d,.094,.013,.019,-.395);
   helmet.box(c,.282,-.21,.318*d,.257,.049,.039,.126);
   helmet.box(ink,.199,.346,.244*d,.211,.037,.089,.106);
   // Helmet vents, rear spoiler and reflective stripes.
@@ -181,20 +221,29 @@ export function rider85(ctx,body){
   foot.box(steel,.116,-.081,0,.551,.042,.289,-.075);
   foot.box(ink,.31,.044,0,.164,.121,.291,-.071);
   foot.box(white,-.057,.017,.141*d,.108,.079,.021);
+  foot.box(c,.186,.044,.145*d,.138,.052,.02,-.19);
+  foot.box(steel,.353,-.032,.132*d,.125,.064,.034,-.18);
   const a=limb(ctx,rider,'rider-upper-arm',c,.167,white),b=limb(ctx,rider,'rider-forearm',ink,.146,c);
   arms.push({a,b,hand:put(rider,hand,'rider-glove',leather),d});
   const plate=batch();
   plate.solid(ball,steel,.049,0,.079*d,.209,.182,.121);
   plate.box(titanium,.06,.041,.191*d,.16,.046,.022,-.21);
+  plate.box(graphite,.032,-.048,.202*d,.209,.098,.029,-.21);
+  plate.box(c,.099,-.052,.22*d,.058,.063,.009,-.21);
   legs.push({a:limb(ctx,rider,'rider-thigh',ink,.203,steel),b:limb(ctx,rider,'rider-shin',rubber,.168,c),
    foot:put(rider,foot,'rider-boot',leather),knee:put(rider,plate,'rider-knee',paint),d});
  }
  helmet.box(graphite,-.47,-.031,0,.024,.107,.211,-.091);
  helmet.box(c,-.488,-.028,0,.013,.032,.159,-.091);
- helmet.solid(shell,pearl,0,0,0,.482,.467,.45,rot(0,0,-.123));
- helmet.solid(shell,c,-.003,.291,0,.394,.191,.188);
+ crown105(helmet,c,ctx.low);
  helmet.solid(ball,pearl,.306,-.184,0,.249,.168,.377);
  helmet.box(ink,.491,-.191,0,.12,.079,.338);
+ for(const s of sides){
+  helmet.box(graphite,.418,-.225,.197*s,.112,.104,.133,-.096,.313*s);
+  for(let i=0;i<3;i++)helmet.box(titanium,.553,-.19,.034*(i+.51)*s,.014,.065,.014,-.115);
+  beam(helmet,ink,[.196,.163,.365*s],[.421,.259,.33*s],.046);
+  beam(helmet,c,[.357,.312,.345*s],[.638,.262,.28*s],.046);
+ }
  helmet.box(c,.356,.312,0,.616,.053,.725,-.142);
  const sky=visorGlass(neck);
  light.box(0xc9efff,0,0,0,.011,.021,.187,-.21);
@@ -217,8 +266,15 @@ export function rider85(ctx,body){
   const release=smooth(f,.015,.44),drop=smooth(f,.12,.862),roll=smooth(f,.69,1);
   // Detach the rider from the rolling machine. Compute flight entirely in
   // road space so scrubbing the replay reconstructs the same separation.
-  const load=1-release,weight=load*.218*bank;
-  const hipX=load*(-.051*accel+.009*sin(t*2.4));
+  // Pilot and pillion read the same simulated shot/reload events. A
+  // firm stance locks the hips; a recoil pulse rolls through the inside
+  // shoulder. In a reload the driver looks across to the pillion once.
+  const load=1-release,assist=load*road.assist,check=load*road.check;
+  const recoil=load*sin(pi*(1-road.kick))*road.kick,side=far?-1:1;
+  const damping=1-.73*assist,weight=load*(.218*bank*damping+.041*side*recoil);
+  road.pilotCheck=check;road.pilotRecoil=recoil;
+
+  const hipX=load*(-.051*accel+.009*sin(t*2.4)*damping+.044*assist);
   const rise=load*(.027*road.brake+max(0,road.rearTravel)*.31+.033*Math.abs(bank));
   rider.position.set(-.612+hipX,2.009+rise,weight);rider.quaternion.identity();
   if(f){
@@ -235,6 +291,14 @@ export function rider85(ctx,body){
   neck.rotation.set(-.63*bank-.241*drop,-.67*bank-.43*release,.088*road.drive+.048*road.brake+.017*sin(t*4.1)-.29*release,'YXZ');
   neck.rotation.y+=.34*signal;neck.rotation.z-=.14*brace;
   jacket.rotation.y+=.055*signal;jacket.rotation.z-=.076*brace;
+  const corner=bank*load*(.53+.47*damping);
+  jacket.rotation.x-=.128*corner+.133*side*recoil;
+  jacket.rotation.y+=side*(.127*check+.072*recoil);
+  jacket.rotation.z-=.193*assist+.079*recoil;
+  neck.rotation.x-=.121*corner;
+  neck.rotation.y+=side*(.619*check+.157*recoil)-.095*steer*load;
+  neck.rotation.z+=.157*assist-.137*check-.067*recoil;
+
   const shine=sin(t*3.2+bank)*.327;
   glint.rotation.y=-shine;
   const height=.031+.021*sin(t*3.7),arc=sqrt(1-(height/.217)**2);
@@ -247,9 +311,9 @@ export function rider85(ctx,body){
    end.x+=.923+.612-hipX;end.y+=2.36-2.009-rise;end.z-=weight;
    if(d===-1&&signal>0)end.lerp(finish.set(.59+.074*sin(17*cue),1.28+.052*sin(22*cue),-1.04),signal);
    if(release)end.lerp(finish.set(.62+.44*d-.52*roll,1.67-.93*roll,.886*d+.21*sin(f*8)),release);
-   reach(start,end,joint,dir,pole.set(-.16,-1,(.48+.58*road.brake)*d),.681,.779);
+   reach(start,end,joint,dir,pole.set(-.16-.115*assist,-1,(.48+.58*road.brake+.414*assist)*d+.26*bank),.681,.779);
    link(a,start,joint);link(b,joint,end);
-   hand.position.copy(end);hand.rotation.set(.036*d+release*d,steer-.201*d,-.086-.861*release+(d===-1?1.22*signal:-.32*road.drive),'YXZ');
+   hand.position.copy(end);hand.rotation.set(.036*d+release*d-.093*d*assist,steer-.201*d,-.086-.861*release+(d===-1?1.22*signal-.097*check:-.32*road.drive+.187*road.brake),'YXZ');
   }
   for(const {a,b,d,foot,knee} of legs){
    start.set(.02,.057,.317*d);
@@ -258,7 +322,8 @@ export function rider85(ctx,body){
    reach(start,end,joint,dir,pole.set(1,0,d*(.217+.879*max(0,bank*d)*load+.094*road.brake)),.911,.922);
    link(a,start,joint);link(b,joint,end);
    knee.position.copy(joint);knee.rotation.x=load*bank*.284;foot.position.copy(end);
-   foot.rotation.z=-.8*release+.3*roll-.084*road.brake*load;
+   foot.rotation.z=-.8*release+.3*roll-(d>0?.216:.035)*road.brake*load;
+   foot.rotation.x=-.168*corner;
   }
   if(f>.09){
    // The rolling shoulder, boot and head touch in turn. Evaluate the posed

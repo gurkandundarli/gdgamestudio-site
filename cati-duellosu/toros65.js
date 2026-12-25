@@ -4,7 +4,7 @@ import * as T from './three.module.js';
 import {sides,pi,mod,smooth,ink,rubber,steel,silver,white,red,blue,cyan,gold,flint,ball,tube,tip,rot,front,along,noise,lost,won,node,put,beam,rod,alloy,paint,leather,visor,screen,masonry,drift,repeat} from './landscape65.js';
 import {boxer85,cargo85} from './boxer85.js';
 import {rider85} from './rider85.js';
-import {suspension,wheelBlur} from './bike95.js';
+import {suspension,wheelBlur,roadLights105,contact105} from './bike95.js';
 const {sin,cos,abs}=Math;
 const tyreBlack=0x12171e,brace=0x384356,titanium=0x969fa6,brass=0xd89b40,sky=0x9adcf3;
 // A lathed section costs two triangles per band. Keep the sidewall, gold
@@ -218,7 +218,7 @@ export function adventure(ctx){
  const {frame,far,batch,animate,unlit,reduced,low}=ctx;
  const mount=node(frame,'adventure-bike'),bike=node(mount,'lean'),body=node(bike,'suspension');
  const panels=node(body,'bodywork'),seat=node(body,far?'second-seat':'first-seat',-1.72,2.09);
- const brake=batch(),contact=batch(),beamPool=batch();
+ const brake=batch();
  const rear=runningGear(ctx,bike,-1.61,true),frontWheel=runningGear(ctx,bike,1.61,false);
  const driver=rider85(ctx,body),cargo=cargo85(ctx,body);
  seat.userData=body.userData;
@@ -234,17 +234,17 @@ export function adventure(ctx){
  const shock=put(bike,spring,'rear-shock',alloy);
  shock.position.set(-1.08,.897,.212);shock.rotation.z=-.274;
  mount.scale.setScalar(.51);mount.position.y=roadY;
- contact.solid(tube,0x202630,0,.029,0,2.31,.02,.57);
- const patch=put(mount,contact,'contact-patch');
- brake.box(0xffdb84,-2.244,1.913,0,.031,.086,.463);
- const stop=put(body,brake,'brake-light',unlit);
- // Combined running beam and road reflection, tapered toward the projector.
- const light=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.23,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide});
- beamPool.quad(0x617787,[2,.095,-.32],[2,.095,.32],[12,.095,1.92],[12,.095,-1.92]);
- beamPool.quad(0x879190,[2,.099,-.18],[2,.099,.18],[9,.099,1.21],[9,.099,-1.21]);
- const beamLight=put(mount,beamPool,'running-beam',light);
- const beamColors=beamLight.geometry.attributes.color;
- for(let j=0;j<beamColors.count;j++)if(beamLight.geometry.attributes.position.getX(j)>8)beamColors.setXYZ(j,0,0,0);
+ const patch=contact105(mount),illuminate=roadLights105(mount,low);
+ // A swept light pipe wraps the tail so the gunner sees the driver's
+ // brake and stabilization signals in the broadside view as well.
+ for(const d of sides){
+  brake.box(0xffffff,-2.255,1.93,d*.144,.064,.078,.29);
+  beam(brake,0xffffff,[-2.249,1.925,.275*d],[-2.085,1.968,.402*d],.071);
+  beam(brake,0xffffff,[-2.086,1.966,.399*d],[-1.821,1.984,.472*d],.056);
+  for(let i=0;i<3;i++)brake.box(0xffffff,-2.262,1.848,d*(.041+.093*i),.039,.038,.059);
+ }
+ const stop=put(body,brake,'brake-light',unlit.clone());
+ stop.geometry.addEventListener('dispose',()=>stop.material.dispose());
  let last=-1,high;
  const local=new T.Vector3();
  const road=seat.userData;
@@ -281,7 +281,12 @@ export function adventure(ctx){
   suspension(road,g,ctx.map,far,t,x,f,hero,still);
   const {wet,tunnel,dist,speed,accel,steer,bank,yaw,brake,drive,slide,bounce,fork,rearDrop,frontRoad,rearRoad,rolling}=road;
   const dark=g.night?1:tunnel;
-  stop.visible=brake>.235||f>.04;
+  const assist=road.assist;
+  const braking=brake>.235||f>.04;
+  stop.visible=braking||assist>.06;
+  stop.material.color.setHex(braking?0xff381f:0x55f8fb);
+  stop.material.color.multiplyScalar(braking?1.4+brake:1+assist);
+  illuminate(road,dark,f,assist);
   bike.rotation.set(bank,yaw,0,'YXZ');
   const side=abs(sin(bank)),up=cos(bank);
   bike.position.y=.027+Math.max(.159*(1-up),1.04*side-1.01*up,1.033*side-.73*up)+bounce*.065;
@@ -293,7 +298,8 @@ export function adventure(ctx){
   frontWheel(model,f,steer,frontRoad,dist,rolling);
   rear(model,f,steer,rearRoad,dist,rolling);
   patch.rotation.y=yaw;
-  patch.scale.z=1+slide;
+  patch.scale.z=1+.28*side+slide;
+  patch.position.z=-.094*sin(bank);
   tyreMark.visible=!still&&(f>.052||brake>.83);
   tyreMark.scale.x=.22+.53*brake+.72*slide;
   tyreMark.rotation.y=.33*yaw;
@@ -314,9 +320,7 @@ export function adventure(ctx){
    const wear=1-T.MathUtils.clamp(((far?g.them:g.me)??160)/160,0,1);
    high.wear(t,Math.max(wear,f));
   }
-  beamLight.visible=f<.2&&(!low||dark>.12);
-  beamLight.rotation.y=steer;
-  light.opacity=.084+.48*dark;
+
   spray.visible=wet&&!still&&tunnel<.86&&rolling>3;
   if(mist)mist.visible=spray.visible;
   gravel.visible=!still&&(!wet||f>.1);

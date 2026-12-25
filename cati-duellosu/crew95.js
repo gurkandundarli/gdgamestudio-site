@@ -1,3 +1,4 @@
+import {clipRecorder,tweenBike,crewPose,phrases,dolly105,driveLabel,driveRecord} from './tandem105.js';
 import {framePacer,frameStats} from './pacing87.js';
 import {apiURL} from './endpoint.js';
 import {t} from './i18n.js';
@@ -41,13 +42,15 @@ export function crew95Camera(camera,a,b,view){
  }
 }
 
-export function openCrew95({hub,map,night,acquire,back,beep=()=>{}}){
+export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
  map=map===56?56:46;
  const ui=document.createElement('dialog'),q=s=>ui.querySelector(s),button=id=>q('[data-act="'+id+'"]');
  ui.className='crew95';ui.setAttribute('aria-label','BMW GS 2v2');document.body.append(ui);
  const player=hub.player?.()||hub.loadout().tag;
  let state,role=0,token,code,seq=0,epoch=0,seenAt=0,timer,view=0,frame=0,release,observer,arena,stage,session=0,
-  pending=null,active=true,busy=false,playing=false,aim={x:0,y:1},drag,lastFrame=-1,display,failed=false,revision=[0,0];
+  pending=null,queuedShot=null,active=true,busy=false,playing=false,aim={x:0,y:1},drag,lastFrame=-1,display,failed=false,revision=[0,0];
+ let tape,review=false,rematching=false,point=0,cut=0,paused=false,reviewClock=0,measured=0,dirty=false;
+ const calls=()=>role?['hold','reload','duck']:['attack','pass'];
  const keys=new Set(),press=new Map();
  const clock=()=>epoch+now()-seenAt;
  const text=(s,v)=>{const el=q(s);if(el&&el.textContent!==String(v))el.textContent=v};
@@ -55,29 +58,31 @@ export function openCrew95({hub,map,night,acquire,back,beep=()=>{}}){
  const save=value=>{try{if(value)sessionStorage.setItem(storeKey,JSON.stringify(value));else sessionStorage.removeItem(storeKey)}catch{}};
  function clearInput(){keys.clear();press.clear();drag=null;for(const b of ui.querySelectorAll('.held95'))b.classList.remove('held95')}
  function cleanup(leave){
-  session++;clearTimeout(timer);cancelAnimationFrame(frame);
+  session++;review=rematching=dirty=false;tape=null;clearTimeout(timer);cancelAnimationFrame(frame);
   if(leave&&token&&code){save(null);post({op:'leave',token,code},true).catch(()=>{})}
-  observer?.disconnect();release?.();clearInput();release=observer=arena=stage=state=code=token=display=pending=null;
+  observer?.disconnect();release?.();clearInput();release=observer=arena=stage=state=code=token=display=pending=queuedShot=null;
   busy=playing=failed=false;lastFrame=-1;seq=0;view=0;aim={x:0,y:1};
  }
  function exit(){if(!active)return;active=false;cleanup(true);ui.close();ui.remove();window.removeEventListener('blur',clearInput);back?.()}
  function menu(error=''){
-  const resume=stored(),draft=q('input')?.value||'';
+  const resume=stored(),draft=q('input')?.value??invite;
   ui.style.setProperty('--road','url('+(map===46?'toros75.avif':skyline(map))+')');
   ui.innerHTML='<div class="c95-card">'+closeBtn()+'<small>BMW GS　 /　 2 v 2</small><h2>'+t('İki motor, dört oyuncu','Two bikes, four riders')+'</h2>'+
    '<div class="c95-pair">'+[46,56].map(id=>btn(id,route(id))).join('')+'</div>'+
    '<div class="c95-pair">'+btn('driver',job(0))+btn('gunner',job(1))+'</div>'+
    '<p class="c95-help"></p>'+
+   (invite?'<p class="invite105">'+t('Takım daveti','Team invitation')+' · '+invite+'</p>':'')+
    (resume?.token&&resume?.code?btn('resume',t('Maça dön','Resume')+' · '+String(resume.code).replace(/[^A-Z0-9]/g,"").slice(0,6),'primary95'):'')+
    btn('quick',t('Hızlı eşleşme','Quick match')+'　·　5 s','primary95')+
    btn('host',t('Arkadaş odası kur','Create private room'))+
    '<div class="c95-pair"><input maxlength="6" autocomplete="off" aria-label="'+t('Oda kodu','Room code')+'" placeholder="'+t('ODA KODU','ROOM CODE')+'">'+btn('join',t('Katıl','Join'))+'</div>'+
    '<p class="c95-note" role="status"></p></div>';
   q('input').value=draft;
+  if(invite)button('join').classList.add('primary95');
   for(const id of [46,56])button(id).setAttribute('aria-pressed',id===map);
   for(const [i,id] of ['driver','gunner'].entries())button(id).setAttribute('aria-pressed',i===role);
-  text('.c95-help',role?t('Hedefe dokun veya sürükle. İşaretli rakibe +6 hasar ver. Dört atıştan sonra doldur.','Tap or drag to aim. Mark for +6 damage per hit. Reload after four shots.'):
-   t('Oklarla yarış çizgisini izle. Gaz ve frenle rakibini geç. Sert yatış artçının nişanını bozar.','Follow the racing line with the arrows. Pass with throttle and brake. Hard leans shake your gunner’s aim.'));
+  text('.c95-help',role?t('Hedefe dokun. İşaretle ve ateş et. Telsizle sürücüden çizgiyi tutmasını iste.','Tap to aim. Mark and fire. Call your driver to hold the line.'):
+   t('Sarı çizgiyi yeşil alanda tut. Denge dolunca dokun ve artçının nişanını 2,5 saniye dengele.','Keep yellow inside green. Tap a full stability meter for 2.5 seconds of steady aim.'));
   text('.c95-note',error||t('5 sn sonra boş koltuklara botlar geçer.','Bots take empty seats after 5 seconds.'));
  }
  // The countdown is also a loading budget. Don't put 2 rigs, road, render
@@ -109,13 +114,20 @@ export function openCrew95({hub,map,night,acquire,back,beep=()=>{}}){
    ui.innerHTML='<div class="c95-card">'+closeBtn()+'<small>BMW GS　·　'+route(state.map)+'</small><h2></h2>'+
     (state.private?btn('copy',code+'　⧉','code95'):'')+
     '<div class="c95-roster">'+[0,1,2,3].map(i=>'<div><b>'+('AB'[i>>1])+'　'+job(i)+'</b><span></span></div>').join('')+'</div>'+
+    (state.private?btn('share',t('Davet bağlantısını kopyala','Copy invite link'))+btn('pair',t('Rakip ekip bul · 5 sn','Find opponents · 5 s'),'primary95'):'')+
     btn('start',t('Geri sayımı başlat','Start countdown'),'primary95')+'<p class="c95-note" role="status"></p></div>';
   }
   text('h2',state.deadline?t('Eşleşme','Matching')+' · '+time(state.deadline-clock())+' s':t('Arkadaş odası','Private room'));
   const spans=ui.querySelectorAll('.c95-roster span');
   state.roster.forEach((p,i)=>{spans[i].textContent=p.filled?p.name+(i===state.seat?t(' · Sen',' · You'):''):'—';spans[i].classList.toggle('you95',i===state.seat)});
   button('start').hidden=!(state.host&&state.private&&!state.deadline);
-  text('.c95-note',state.deadline?t('Süre bitince botlar katılır.','Bots join when time runs out.'):
+  if(button('pair')){
+   button('pair').hidden=!(state.host&&!state.deadline&&state.roster[0].filled&&state.roster[1].filled&&!state.roster[2].filled&&!state.roster[3].filled);
+   button('share').hidden=!!state.open;
+   button('copy').hidden=!!state.open;
+   button('start').classList.toggle('primary95',button('pair').hidden);
+  }
+  text('.c95-note',state.open?t('Diğer motor için oyuncu aranıyor…','Finding riders for the other bike…'):state.deadline?t('Süre bitince botlar katılır.','Bots join when time runs out.'):
    t('İlk katılan arkadaşın senin motoruna biner.','The first friend to join shares your bike.'));
  }
  function errorMsg(e){
@@ -148,20 +160,27 @@ export function openCrew95({hub,map,night,acquire,back,beep=()=>{}}){
  const throttle=()=>axis(held('gas','KeyW','ArrowUp'),held('brake','KeyS','ArrowDown'));
  async function poll(){
   clearTimeout(timer);
-  if(!state||busy||state.phase==='end')return;
+  if(!state||state.phase==='end'&&!rematching)return;
+  if(busy){dirty=true;return}
+  dirty=false;
   const key=session,cmd=pending;
   busy=true;
-  const body=cmd?.op==='start'?{op:'start',token,code}:{op:'sync',token,code,seq:cmd?.seq??++seq,
-    ...(!role?{gas:throttle(),steer:steering()}:cmd||{})};
+  const body=cmd?.op?{...cmd,token,code}:{op:'sync',token,code,round:state.round,seq:cmd?.seq??++seq,
+    ...(!role?{gas:throttle(),steer:steering()}:{}),...cmd};
   if(cmd&&body.op==='sync')cmd.seq=body.seq;
   try{
-   const response=await post(body);
+   const sent=now(),response=await post(body);
+   measured=measured?measured*.8+(now()-sent)*.2:now()-sent;
    if(key!==session)return;
-   if(cmd===pending)pending=null;
+   if(cmd===pending){
+    pending=queuedShot&&now()-queuedShot.local<370?queuedShot.command:null;
+    queuedShot=null;
+   }
    busy=false;failed=false;receive(response);
   }catch(e){
    if(key!==session)return;
    busy=false;
+   if(e.message==='full'&&cmd?.op==='pair'){pending=null;timer=setTimeout(poll,30);return}
    if(['expired','unauthorized','role','invalid'].includes(e.message)){
     save(null);cleanup(false);menu(errorMsg(e));return;
    }
@@ -171,11 +190,16 @@ export function openCrew95({hub,map,night,acquire,back,beep=()=>{}}){
  }
  function receive(data){
   state=data;seenAt=now();epoch=data.now;seq=Math.max(seq,data.seq);code=data.code;role=data.seat%2;map=data.map;night=data.night;
-  if(data.phase==='end'){save(null);finish();return}
+  if(data.phase==='end'){
+   queuedShot=pending=null;
+   if(rematching){votes();timer=setTimeout(poll,850);return}
+   save(null);tape?.push(data);finish();return;
+  }
   if(!state.seq||!display||!display.saved||now()-display.saved>3500){save({token,code,seq});if(display)display.saved=now()}
   if(data.phase==='wait')waitRoom();
   else{
    if(!playing)begin();
+   tape.push(data);
    // Smooth the bike sockets between network snapshots. Keep the recoil,
    // shot sample and sight offset attached to the displayed simulation tick.
    display.previous=display.g.crew95;
@@ -192,24 +216,83 @@ export function openCrew95({hub,map,night,acquire,back,beep=()=>{}}){
    const my=data.seat&2;
    for(const [sel,id] of [['.c95-team',my],['.c95-foe',2-my]])text(sel+' span',crew[id]+' / '+crew[id+1]);
   }
-  timer=setTimeout(poll,pending?0:data.phase==='wait'?375:155);
+  timer=setTimeout(poll,pending||dirty?0:data.phase==='wait'?335:Math.max(45,140-Math.min(95,measured)));
  }
- function finish(){
-  playing=false;cancelAnimationFrame(frame);observer?.disconnect();release?.();release=observer=null;clearInput();
+ function votes(){
+  const group=state.again||[],human=group.filter(v=>v>=0),yes=human.filter(Boolean).length;
+  text('.vote105',t('Rövanş','Rematch')+'  '+yes+' / '+human.length+'   ·   '+
+   (group[state.seat^1]===2?t('Eşin rol değişimi istiyor','Partner wants to swap'):t('Oyuncular bekleniyor…','Waiting for players…')));
+ }
+ function finish(quiet=false){
+  playing=review=false;cancelAnimationFrame(frame);observer?.disconnect();release?.();release=observer=null;clearInput();
   const my=state.seat>>1,b=state.bikes[my],enemy=state.bikes[1-my],win=state.winner===my;
   const result=state.winner<0?t('Berabere','Tie'):win?t('Zafer','Victory'):t('Yenilgi','Defeat');
-  sound(win?'win':'lose');
-  ui.innerHTML='<div class="c95-card">'+closeBtn()+'<small>BMW GS　·　'+route(state.map)+'　·　'+job(role)+'</small><h2>'+result+'</h2>'+
-   '<div class="c95-result">'+b.hp+'　/　'+enemy.hp+' HP</div><p>'+t('İsabet','Hits')+'　'+b.hits+' / '+b.shots+'　·　'+t('Sollama','Passes')+'　'+b.passes+'</p>'+
-   '<p>'+Math.round(b.distance)+' m　/　'+Math.round(enemy.distance)+' m</p>'+
-   btn('again',t('Tekrar oyna','Play again'),'primary95')+btn('exit',t('Geri dön','Back'))+'</div>';
+  const stats=driveRecord(state,my),wins=state.wins||[0,0];
+  const cell=(value,label)=>'<div><b>'+value+'</b><span>'+label+'</span></div>';
+  if(!quiet)sound(win?'win':'lose');
+  ui.innerHTML='<div class="c95-card result105">'+closeBtn()+'<small>'+route(state.map)+'　/　'+job(role)+'</small>'+
+   '<div class="podium105"><h2>'+result+'</h2><strong>'+wins[my]+' <i>:</i> '+wins[my^1]+'</strong></div>'+
+   '<p>'+t('Seri','Series')+' · '+(state.round||1)+t('. maç',state.round===1?' match':' matches')+'　　'+b.hp+' / '+enemy.hp+' HP　　'+Math.round(b.distance)+' / '+Math.round(enemy.distance)+' m</p>'+
+   '<div class="figures105">'+cell(stats.speed+' km/h',t('En yüksek hız','Top speed'))+
+   cell(stats.line+'%',t('İdeal çizgi','On line'))+cell(b.passes,t('Sollama','Passes'))+
+   cell(b.hits+' / '+b.shots,t('İsabet','Hits'))+cell(b.heads||0,t('Kafa vuruşu','Headshots'))+cell(b.links||0,t('Dengeli isabet','Steady hits'))+'</div>'+
+   '<p class="best105">'+t('Bu cihazda parkur rekorları','Route bests on this device')+' · '+stats.record.speed+' km/h · '+stats.record.passes+' '+t('sollama','passes')+'</p>'+
+   (tape?.duration>250?btn('review',t('Son anları izle','View replay')+'　·　'+(tape.duration/1000).toFixed(1)+' s','film105'):'')+
+   '<div class="c95-pair">'+btn('same',t('Rövanş','Rematch'),'primary95')+btn('swap',t('Rolleri değiştir','Swap roles'))+'</div>'+
+   '<p class="vote105" role="status">'+t('Rövanş için herkes onay verir. Rol değişimini iki takım arkadaşı da seçmeli.','All players must agree to a rematch. Both teammates must choose to swap roles.')+'</p>'+
+   btn('again',t('Yeni eşleşme','New match'))+'</div>';
+ }
+ // Local replay borrows the same 3D arena. It has no input channel and no
+ // gameplay side effects. Final samples can be revisited repeatedly.
+ function viewReplay(){
+  if(rematching||!tape?.duration||!display)return;
+  review=true;point=0;cut=0;paused=false;reviewClock=now();
+  ui.innerHTML='<div class="c95-stage"></div><div class="review105"><div><strong>GS　/　'+t('TEKRAR','REPLAY')+'</strong>'+
+   btn('angle','')+btn('closefilm',t('Skora dön','Results'))+'</div>'+
+   '<div>'+btn('pausefilm',t('Duraklat','Pause'))+'<input type="range" min="0" step="1" max="'+tape.duration+'" aria-label="'+t('Tekrar süresi','Replay time')+'"><b></b></div></div>';
+  stage=q('.c95-stage');stage.style.backgroundImage='url('+skyline(map)+')';
+  ({arena,release}=acquire(stage));const g={...display.g};
+  const resize=()=>{if(stage.clientWidth&&stage.clientHeight)arena.resize(stage.clientWidth,stage.clientHeight)};
+  observer=new ResizeObserver(resize);observer.observe(stage);resize();
+  const seek=q('input'),label=q('.review105 b');
+  const cuts=[t('Takım','Team'),t('Rakip','Rival'),t('Takip','Chase'),t('İki motor','Both bikes')];
+  const update=()=>{text('[data-act=angle]',cuts[cut]);text('[data-act=pausefilm]',paused?t('Oynat','Play'):t('Duraklat','Pause'))};
+  function render(dt){
+   const {a,b,at,call}=tape.sample(point,state.seat>>1),v=cut===2?1:0;
+   crewPose(g,a,b,at,state.begin,v,call);
+   const p=point/tape.duration;
+   g.crewCamera=camera=>cut<2?dolly105(camera,cut?b:a,!!cut,p):crew95Camera(camera,a,b,v);
+   arena.render(g,dt);
+   label.textContent=(point/1000).toFixed(1)+' s · '+a.hp+' / '+b.hp+' HP';
+   seek.value=point;
+  }
+  const due=framePacer(arena.fallback?18:Math.min(60,deviceVideo().fps));
+  function animate(ts){
+   if(!review)return;
+   frame=requestAnimationFrame(animate);
+   if(!due(ts))return;
+   const dt=Math.max(0,Math.min(.38,(ts-reviewClock)/1000));reviewClock=ts;
+   if(paused||document.hidden)return;
+   point=Math.min(tape.duration,point+dt*(point>tape.duration-1050?460:920));
+   if(point===tape.duration){paused=true;update()}
+   render(dt);
+  }
+  seek.oninput=()=>{paused=true;point=Number(seek.value);update();render(0)};
+  button('pausefilm').onclick=()=>{if(point>=tape.duration)point=0;paused=!paused;update()};
+  button('angle').onclick=()=>{cut=(cut+1)%cuts.length;update();render(0)};
+  update();render(0);frame=requestAnimationFrame(animate);
  }
  function begin(){
-  playing=true;revision=[0,0];view=role?2:1;
+  playing=true;rematching=review=false;lastFrame=-1;aim={x:0,y:1};tape=clipRecorder();
+  revision=[0,0];view=role?2:1;
   ui.innerHTML='<div class="c95-stage"></div><div class="c95-hud"><div class="c95-top">'+closeBtn()+
    '<div class="c95-team"><span></span><div><i></i></div><b></b></div><strong></strong>'+
    '<div class="c95-foe"><span></span><div><i></i></div><b></b></div>'+btn('view',t('Açı','View'))+'</div>'+
+   '<div class="intercom105"><div class="air105" role="status"></div><div class="say105" hidden>'+calls().map(word=>btn('call-'+word,phrases[word])).join('')+'</div>'+
+   btn('radio',t('Telsiz','Radio'))+'</div>'+
+   '<div class="stead105">'+btn('brace','')+'</div>'+
    '<div class="c95-fps"></div><div class="c95-note"></div><div class="c95-tip"></div><div class="c95-badge"></div><div class="c95-mark"></div><div class="c95-aim"></div>'+
+   '<div class="track105" aria-hidden="true"><i></i><b></b></div>'+
    '<div class="c95-base"><div class="c95-line"><b></b><i></i></div><div class="c95-info"></div></div>'+
    '<div class="c95-left">'+(role?btn('mark',t('İşaretle','Mark'))+btn('reload',t('Doldur','Reload')):btn('left','◀')+btn('right','▶'))+'</div>'+
    '<div class="c95-right">'+(role?btn('fire',t('ATEŞ','FIRE'),'primary95'):btn('brake',t('Fren','Brake'))+btn('gas',t('Gaz','Gas'),'primary95'))+'</div></div>';
@@ -224,6 +307,7 @@ export function openCrew95({hub,map,night,acquire,back,beep=()=>{}}){
    crewCamera(camera){crew95Camera(camera,g.crew95[0],g.crew95[1],view)}};
   const fps=arena.fallback?18:prefs.fps;
   display={g,ready:framePacer(fps),stats:prefs.show?frameStats(fps):null,lastReport:0,count:0};arena.reset(g);
+  q('.track105').hidden=!!role;
   q('.c95-aim').hidden=!role;q('.c95-line').hidden=!!role;
   ui.focus();frame=requestAnimationFrame(draw);
  }
@@ -247,23 +331,24 @@ export function openCrew95({hub,map,night,acquire,back,beep=()=>{}}){
   const sample=i=>{
    const v=state.bikes[team^i];
    if(f===1)return v;
-   const bike={...v};
-   for(const field of ['x','lane','lean','steer','accel','speed','line','dx','dy'])
-    bike[field]=previous[i][field]+(v[field]-previous[i][field])*f;
-   return bike;
+   return tweenBike(previous[i],v,f,true);
   };
   const a=sample(0),b=sample(1);
-  const elapsed=Math.max(0,at-state.begin)*.001,delta=clip((at-state.at)*.001,0,.4);
+  const elapsed=Math.max(0,at-state.begin)*.001;
   const age=v=>(at-(v.last?.at||0))*.001;
-  const recoil=v=>Math.max(0,1-age(v)*3.2);
-  const road=(a.distance+b.distance+(a.speed+b.speed)*delta)/40;
-  Object.assign(g,{crew95:[a,b],px:a.x,ex:b.x,ps:a.steer,es:b.steer,me:a.hp,them:b.hp,ammo:a.ammo,
-   pAccel:a.accel,eAccel:b.accel,pStop:Math.max(0,-a.accel),eStop:Math.max(0,-b.accel),
-   pGesture:a.mark>at?clip(1-(a.mark-2600-at)/1000,0,1):0,eGesture:b.mark>at?clip(1-(b.mark-2600-at)/1000,0,1):0,
-   injured:b.last?.damage ? .45*recoil(b):0,stun:a.last?.damage ? .32*recoil(a):0,
-   pLoad:a.reload?elapsed+(a.reload-at)/1000-1.9:-10,eLoad:b.reload?elapsed+(b.reload-at)/1000-1.9:-10,
-   roadTime:road,rideSpeed:a.speed,t:elapsed,worldTime:elapsed,zoom:view===2?1:0,chase:view===1,
-   recoil:recoil(a),eRecoil:recoil(b)});
+  crewPose(g,a,b,at,state.begin,view,state.call);
+  // Maintain forward wheel travel during the network interval.
+  const drift=clip((at-display.frame)*.001,0,.35);
+  g.roadTime+=(a.speed+b.speed)*drift/40;
+  if(display.road!==undefined)g.roadTime=clip(g.roadTime,display.road,display.road+dt*2.1+.005);
+  display.road=g.roadTime;
+  const radio=state.call&&at-state.call.at<1800?state.call:null;
+  text('.air105',radio?job(radio.from)+' · '+phrases[radio.word]:'');
+  const support=button('brace'),on=a.assist>at;
+  support.disabled=!!role||on||a.focus<100||at<state.begin;
+  support.parentNode.classList.toggle('lit',on||a.focus>=100);
+  support.style.setProperty('--charge',(on?clip((a.assist-at)/25,0,100):a.focus||0)+'%');
+  text('[data-act=brace]',driveLabel(a,at));
   arena.render(g,dt);
   const place=(sel,x,y)=>{
    const pt=arena.screen(x,y,b.lane-22),el=q(sel);
@@ -297,8 +382,14 @@ export function openCrew95({hub,map,night,acquire,back,beep=()=>{}}){
    text('[data-act=mark]',a.scan>at?time(a.scan-at)+' s':t('İşaretle','Mark'));
    q('.c95-aim').classList.toggle('warn95',a.jolt>.45||Math.abs(a.lean)>.34);
   }else{
+   q('.track105 i').style.left=(50+38*Math.tanh(diff/12))+'%';
+   q('.track105 b').style.left=(50-38*Math.tanh(diff/12))+'%';
    q('.c95-line b').style.left=(50+a.line*21)+'%';q('.c95-line i').style.left=(50+a.lane*21)+'%';
   }
+ }
+ function relay(cmd){
+  if(!playing||pending)return;
+  pending=cmd;poll();
  }
  function target(e){
   if(!role||!playing||!display.g.crew95)return;
@@ -307,15 +398,22 @@ export function openCrew95({hub,map,night,acquire,back,beep=()=>{}}){
   aim={x:clip(pt.x,-4.9,5.9),y:clip(pt.y,-.5,2.4)};
  }
  function command(action){
-  if(!action||!playing||!role||pending||button(action)?.disabled)return;
-  pending={action,...aim,frame:display.frame??state.at};
+  if(!action||!playing||!role||button(action)?.disabled)return;
+  const command={action,...aim,frame:display.frame??state.at};
+  if(pending){
+   // Capture the release pose even if the mark or radio ACK is in flight.
+   // Never buffer a second shot behind the cooldown of the first.
+   if(action==='fire'&&(pending.action==='mark'||pending.call)&&!queuedShot)queuedShot={command,local:now()};
+   return;
+  }
+  pending=command;
   if(action==='reload')sound('reload');
   poll();
  }
  ui.onpointerdown=e=>{
   if(!playing||e.button!==0)return;
   const id=e.target.closest('button')?.dataset.act;
-  if(!id&&role){drag=e.pointerId;target(e);ui.setPointerCapture(e.pointerId)}
+  if(!id&&role){q('.say105').hidden=true;drag=e.pointerId;target(e);ui.setPointerCapture(e.pointerId)}
   if(!role&&['gas','brake','left','right'].includes(id)){
    e.preventDefault();press.set(e.pointerId,id);button(id).setPointerCapture(e.pointerId);button(id).classList.add('held95');poll();
   }
@@ -329,10 +427,12 @@ export function openCrew95({hub,map,night,acquire,back,beep=()=>{}}){
  ui.onkeydown=e=>{
   e.stopPropagation();
   if(!playing){if(e.code==='Enter'&&e.target.matches('input'))button('join').click();return}
-  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowRight','ArrowLeft','Space','KeyR','KeyM','KeyC'].includes(e.code)){
+  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowRight','ArrowLeft','Space','KeyR','KeyM','KeyC','KeyE','KeyQ'].includes(e.code)){
    e.preventDefault();keys.add(e.code);
    if(!e.repeat){
     if(e.code==='KeyC')button('view').click();
+    if(e.code==='KeyQ')button('radio').click();
+    if(e.code==='KeyE'&&!role)button('brace').click();
     if(role)command(({KeyR:'reload',KeyM:'mark',Space:'fire'})[e.code]||'');
     else poll();
    }
@@ -342,18 +442,38 @@ export function openCrew95({hub,map,night,acquire,back,beep=()=>{}}){
  ui.onclick=e=>{
   const id=e.target.closest('button')?.dataset.act;if(!id)return;
   if(id==='exit'){exit();return}
+  if(id==='closefilm'){finish(true);return}
+  if(id==='review'){viewReplay();return}
+  if(id==='same'||id==='swap'){
+   if(rematching||state?.phase!=='end')return;
+   rematching=true;button('same').disabled=button('swap').disabled=true;
+   if(button('review'))button('review').disabled=true;
+   text('.vote105',t('Rövanş bekleniyor…','Waiting for a rematch…'));
+   pending={op:'again',round:state.round,swap:id==='swap'};poll();return;
+  }
+  if(id==='radio'){const bar=q('.say105');bar.hidden=!bar.hidden;return}
+  if(id.startsWith('call-')){q('.say105').hidden=true;relay({call:id.slice(5)});return}
+  if(id==='brace'){if(!role)relay({brace:true});return}
+  if(id==='share'){
+   const url=new URL(location.href);url.search='';url.hash='';
+   url.searchParams.set('crew',code);if(state.map===56)url.searchParams.set('gs','dolomites');
+   const ok=()=>text('[data-act=share]',t('Bağlantı kopyalandı','Link copied'));
+   const fallback=()=>{text('.c95-note',url.href);q('.c95-note').style.userSelect='text'};
+   if(navigator.clipboard)navigator.clipboard.writeText(url.href).then(ok,fallback);else fallback();
+   return;
+  }
   if(id==='view'){view=view===0?(role?2:1):0;return}
   if(playing){if(['mark','reload','fire'].includes(id))command(id);return}
-  if(id==='again'){cleanup(false);menu();return}
+  if(id==='again'){cleanup(true);invite='';menu();return}
   if(id==='copy'){navigator.clipboard?.writeText(code).then(()=>text('.code95',code+'　✓')).catch(()=>{});return}
-  if(id==='start'){pending={op:'start'};poll();return}
+  if(id==='start'||id==='pair'){if(!pending){pending={op:id};poll()}return}
   if(busy)return;
   beep();
   if(id==='driver'||id==='gunner'){role=id==='driver'?0:1;menu()}
   else if(id==='46'||id==='56'){map=Number(id);menu()}
   else if(['resume','quick','host','join'].includes(id))enter(id);
  };
- ui.oncancel=e=>{e.preventDefault();exit()};
+ ui.oncancel=e=>{e.preventDefault();if(review)finish(true);else exit()};
  window.addEventListener('blur',clearInput);
  menu();ui.showModal();return exit;
 }

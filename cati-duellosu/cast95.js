@@ -75,3 +75,48 @@ export function step(out,phase,side){
  out.roll=sin(2*PI*swing)*arch;
  return out;
 }
+
+// Idle performances follow an eye lead, a head turn and a slower shoulder
+// transfer. Deliberately leave long still moments between glances. Each tuple
+// gives a period, direction, eye line, head roll and how far to lower the gun.
+const watch=[
+ [6.81, .48, .05, .04,.042], [5.57,-.68, .28,-.16,.086],
+ [6.34, .73,-.11,-.12,.042], [4.79,-.75,-.28, .09,.031],
+ [7.48, .41,-.09, .13,.065], [7.15,-.47, .32, .05,.051],
+ [4.53, .66, .26, .19,.071], [7.01,-.62,-.12, .16,.019],
+ [7.72, .37,-.34,-.05,.095], [5.25,-.71, .14,-.21,.091],
+ [6.19, .78, .24, .16,.062], [7.91,-.53, .08,-.08,.026]
+];
+export function attention(out,style,time,weight){
+ const [period,yaw,pitch,tilt,lower]=watch[style];
+ const t=time+period*((style*.237+.043)%1);
+ const turn=Math.floor(t/period),u=t-period*turn;
+ const sign=(turn&1)?-.81:1;
+ const eyes=weight*(ease(u,.08,.157)-ease(u,1.23,1.33));
+ const head=weight*(ease(u,.14,.645)-ease(u,1.29,1.82));
+ const ribs=weight*(ease(u,.29,.843)-ease(u,1.39,2.19));
+ const center=weight*(ease(u,1.62,1.88)-ease(u,1.88,2.31));
+ out.gaze=sign*yaw*(eyes-.54*head);
+ out.brow=sign*(eyes-.53*head);
+ out.turn=sign*yaw*(head-.107*center);
+ out.pitch=pitch*head;
+ out.tilt=sign*tilt*head;
+ out.ribs=sign*yaw*ribs;
+ out.low=lower*ribs;
+ return out;
+}
+
+// Rider and clothing use the same air speed. Independent oscillators prevent
+// the scarf, hair and shoulders from all reaching their peak on the same frame.
+export function slip(out,t,speed,active,brace,radio){
+ const load=active*ease(speed,7,41),press=active*ease(brace,0,1);
+ const contact=active*ease(radio,0,.21);
+ const syllable=sin(17.1*t+.74*sin(5.3*t));
+ out.air=load;
+ out.buffet=load*(sin(18.6*t)+.51*sin(28.4*t+.42));
+ out.ripple=load*(sin(9.3*t+.98)+.38*sin(17.8*t-.41));
+ out.clamp=press;
+ out.nod=contact*(.62+.38*sin(7.7*t));
+ out.speech=contact*(.15+.85*syllable*syllable);
+ return out;
+}

@@ -625,6 +625,59 @@ function powerBoxes(scene,reduced){
  }
  return {reset,update,cutaway};
 }
+// World-space ribbons and metal spall share a small dynamic mesh. Evaluating
+// from the referee time also makes a backwards scrub restore the same sparks.
+function crewTracers(scene){
+ const geo=new T.BufferGeometry(),data=new Float32Array(18*28),color=new Float32Array(data.length);
+ const attr=new T.BufferAttribute(data,3).setUsage(T.DynamicDrawUsage),rgb=new T.BufferAttribute(color,3).setUsage(T.DynamicDrawUsage);
+ geo.setAttribute('position',attr);geo.setAttribute('color',rgb);geo.setDrawRange(0,0);
+ const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,depthWrite:false}));
+ mesh.name='crew-tracers';mesh.visible=false;mesh.frustumCulled=false;mesh.renderOrder=4;scene.add(mesh);
+ const start=new V(),end=new V(),a=new V(),b=new V(),across=new V(),ray=new V();
+ let cursor=0;
+ function vertex(p,side,blue,unit){
+  data[cursor]=p.x+side*across.x;data[cursor+1]=p.y+side*across.y;data[cursor+2]=p.z+side*across.z;
+  color[cursor++]=(blue?.22:1.75)*unit;color[cursor++]=(blue?1.48:.84)*unit;color[cursor++]=(blue?1.65:.19)*unit;
+ }
+ function streak(width,blue){
+  across.crossVectors(across.subVectors(b,a),ray.subVectors(a,eye)).normalize().multiplyScalar(width);
+  vertex(a,-.16,blue,.44);vertex(a,.16,blue,.44);vertex(b,1,blue,1);
+  vertex(a,-.16,blue,.44);vertex(b,1,blue,1);vertex(b,-1,blue,1);
+ }
+ let eye;
+ return(g,camera,me,foe,quiet)=>{
+  mesh.visible=false;
+  if(!g.crew95||!g.crewAt||quiet)return;
+  cursor=0;eye=camera.position;
+  for(let i=0;i<2;i++){
+   const shot=g.crew95[i].last,other=g.crew95[1-i];
+   if(!shot)continue;
+   const age=(g.crewAt-shot.at)*.001;
+   if(age<0||age>.46)continue;
+   const who=i?foe:me;
+   who.muzzle.getWorldPosition(start);
+   const dx=shot.offset??(shot.x-other.x);
+   end.set(other.x+dx,shot.y,(i?0:-22)+other.lane+(i?-.26:.26));
+   if(age<.16){
+    a.lerpVectors(start,end,clamp(age/.115-.42,0,1));
+    b.lerpVectors(start,end,clamp(.17+age/.115,0,1));
+    streak(.018,shot.assisted);
+   }
+   if(!shot.damage||age<.06)continue;
+   const u=age-.06;
+   for(let j=0;j<11;j++){
+    const phi=j*2.4+shot.at%7,v=1.66+.65*(j%5);
+    if(u>.22+(j%5)*.047)continue;
+    const dx=v*Math.sin(phi)-1.35,dy=v*Math.cos(phi)+1,dz=(i?-1:1)*(1.62+.3*j);
+    const t0=Math.max(0,u-.031);
+    a.set(end.x+t0*dx,end.y+t0*(dy-5*t0),end.z+t0*dz);
+    b.set(end.x+u*dx,end.y+u*(dy-5*u),end.z+u*dz);
+    streak(.016*(1-u*1.95),shot.assisted||j%5===0);
+   }
+  }
+  if(cursor){geo.setDrawRange(0,cursor/3);attr.needsUpdate=rgb.needsUpdate=true;mesh.visible=true}
+ };
+}
 export function createArena(target){
  const can=document.createElement('canvas');
  const gl=can.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:false});
@@ -650,7 +703,7 @@ export function createArena(target){
   sunlight.shadow.bias=-.00038;sunlight.shadow.normalBias=.025;
  }
  const rig=lightRig(scene,sunlight,ambient,rim,fallback),effects=actionEffects(scene,fallback);
- const contact=contactField(scene,fallback);
+ const contact=contactField(scene,fallback),traces105=crewTracers(scene);
  const cinema=fallback?null:cineLight(renderer,scene);
  let currentMap,location,blocks=[],me,foe,decoy,meShadow,foeShadow,fakeShadow;
  function loadMap(map=0){
@@ -915,6 +968,8 @@ export function createArena(target){
    const close=far?g.otherWhiz:g.whiz;
    const surprise=!close||reduced?.matches?0:close.d*Math.sin(pi*clamp((t-close.at)/.37,0,1));
    return {map:currentMap,mounted,travelX:dir*(far?ex:px),
+    rideSpeed:mounted?(g.crew95?.[far?1:0]?.speed??g.rideSpeed??20):0,crew:!!g.crew95,
+    brace:(far?g.eBrace:g.pBrace)||0,radio:(far?g.eRadio:g.pRadio)||0,
     accel:mounted?(actor.ride85?.accel??(far?g.eAccel:g.pAccel)??0):0,
     bank:mounted?(actor.ride85?.bank||0):bank,dodge:mounted&&!reduced?.matches?clamp(stride,-1,1):0,surprise,
     saddleYaw:-pi*.5-actor.root.rotation.y,blast,rain:rainOn(g),water:[20,29,34,48,53].includes(currentMap)?.35+.3*Math.sin(windTime*1.55):0,
@@ -1089,6 +1144,7 @@ export function createArena(target){
   }
   if(mounted&&g.crew95&&g.crewCamera){g.crewCamera(camera,me,foe);focus=0}
   camera.updateProjectionMatrix();camera.updateMatrixWorld();
+  traces105(g,camera,me,foe,reduced?.matches);
   debris.update(dt,currentMap>=5,edge,currentMap);fuses.update(g,dt);
   const level=light?0:Math.max(1,quality-pressure);
   rig.step(g,reduced?.matches?0:windTime,light,level,me,foe);

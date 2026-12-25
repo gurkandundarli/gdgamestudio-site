@@ -27,3 +27,9 @@
  .xp .xp-flex:has([data-x=quick]){display:grid;grid-template-columns:1fr 1.2fr 1.1fr;width:100%;align-items:stretch}
  .xp .xp-flex:has([data-x=quick]) .xp-cta{white-space:normal;padding:6px 2px}
 }
+.mm97-party .mm86-dial b{font-size:clamp(28px,5.5vh,42px);letter-spacing:-.025em}
+.mm97-party .mm86-players i{width:16px;height:19px}
+.mm97-party .mm86-players i:nth-child(2){margin-right:9px}
+.mm97-party .mm86-players i:nth-child(n+3).ready{background:#ffd261;border-color:#ffeaac}
+.mm97-party .mm89-share{font-variant-numeric:tabular-nums}
+@media(max-height:470px){.mm97-party .mm86-dial b{font-size:25px}}

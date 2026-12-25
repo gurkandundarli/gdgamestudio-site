@@ -34,7 +34,8 @@ export function findMatch({mode,party,again=false,loadout,name,title,level,key,c
  const dial=el('.mm86-time'),seconds=el('b'),label=el('.mm86-label'),counter=el('.mm86-players');
  const head=el('h2'),hint=el('p'),retry=el('.mm86-retry'),cancel=el('.mm86-cancel');
  const share=el('.mm89-share');
- let ticket,closed=false,clock,poll,until,attempts=0,count=0,waiting=false;
+ let ticket,closed=false,clock,poll,until,attempts=0,count=0,waiting=false,expires=0;
+ if(mode==='pair')panel.classList.add('mm97-party');
  label.textContent=title||t('Hızlı eşleşme','Quick match');
  document.body.append(panel);
  function stop(){
@@ -65,14 +66,20 @@ export function findMatch({mode,party,again=false,loadout,name,title,level,key,c
    '<span>'+n+' / '+cap+t(' oyuncu',' players')+'</span>';
  }
  function tick(){
-  if(waiting)return;
+  if(waiting){
+   const left=Math.max(0,Math.ceil((expires-performance.now())/1000));
+   const time=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+   if(seconds.textContent!==time)seconds.textContent=time;
+   dial.style.strokeDashoffset=String(100-left/1.2);
+   return;
+  }
   const left=Math.max(0,until-performance.now());
   seconds.textContent=String(Math.ceil(left/1000));
   dial.style.strokeDashoffset=String(100-left/50);
   if(!left)head.textContent=t('Maç hazırlanıyor…','Preparing match…');
  }
  function start(){
-  waiting=false;share.hidden=true;
+  waiting=false;share.hidden=true;expires=0;
   stop();ticket=crypto.randomUUID().replaceAll('-','');attempts=0;
   panel.classList.remove('failed');retry.hidden=true;cancel.textContent=t('ARAMAYI İPTAL ET','CANCEL SEARCH');
   head.textContent=cooperative?t('Takım arkadaşı aranıyor…','Finding a teammate…'):cap>2?t('Oyuncular aranıyor…','Finding players…'):t('Rakip aranıyor…','Finding an opponent…');
@@ -112,9 +119,11 @@ export function findMatch({mode,party,again=false,loadout,name,title,level,key,c
   if(!data.waiting){remove();onCancel?.();return}
   attempts=0;
   if(data.invite){
-   waiting=true;dial.style.strokeDashoffset=0;seconds.textContent='2v2';
+   expires=performance.now()+Math.max(0,data.remaining-(performance.now()-sent)/2);
+   if(waiting){poll=setTimeout(()=>search('poll',id),680);return}
+   waiting=true;tick();
    head.textContent=t('Arkadaşın bekleniyor','Waiting for teammate');
-   hint.textContent=t('İki dakika içinde bu kodla katılınca birlikte rakip arayacaksınız.','Share this two-minute code. You’ll search together as soon as your friend joins.');
+   hint.textContent=t('Kodu arkadaşına gönder. Katıldığında aynı takımda rakip arayacaksınız.','Send this code to your friend. Matchmaking starts when they join your team.');
    share.hidden=false;share.textContent=data.invite+'   ·   '+t('KOPYALA','COPY');
    share.onclick=async()=>{try{await navigator.clipboard.writeText(data.invite);hint.textContent=t('Grup kodu kopyalandı.','Party code copied.')}catch{hint.textContent=data.invite}};
    poll=setTimeout(()=>search('poll',id),680);return;
@@ -122,9 +131,12 @@ export function findMatch({mode,party,again=false,loadout,name,title,level,key,c
   if(waiting||mode==='pair'){
    waiting=false;share.hidden=true;
    head.textContent=t('Rakip ekip aranıyor…','Finding a rival team…');
-   hint.textContent=t('Aynı takımdasınız. 5 saniyede ekip bulunmazsa botlarla oynarsınız.','You are on the same team. Bots join after 5 seconds.');
+   hint.textContent=t('Takımınız hazır. Bir ekip veya tek başına katılan iki rakip aranıyor. 5 saniyede boş yerlere botlar katılır.','Your team is ready. Looking for a duo or two solo players. Bots fill open spots after 5 seconds.');
    until=performance.now()+data.remaining;
   }
+  if(mode==='team')hint.textContent=data.together?
+   t('Rakip ekip hazır. Boş yerlere 5 saniye sonunda botlar katılır.','Opposing duo ready. Bots fill open spots after 5 seconds.'):
+   t('5 saniye sonunda boş yerleri botlar doldurur.','Bots fill open spots after 5 seconds.');
   showCount(data.count);
   // Poll against the first player's deadline. A late join never restarts it.
   const remaining=Math.max(0,data.remaining-(performance.now()-sent)/2);

@@ -64,3 +64,55 @@
  .c95-left,.c95-right{bottom:10px}.c95-base{bottom:9px}.c95-left button,.c95-right button{min-height:48px}
 }
 .c95-fps:not(:empty){position:absolute;left:max(8px,env(safe-area-inset-left));top:23%;font:800 13px/1.1 var(--head);background:#06182de3;padding:5px 9px;border-radius:6px;color:#84f9df}
+/* Crew radio and the stability charge sit outside the touch steering zones. */
+.intercom105,.stead105{position:absolute;top:clamp(93px,17vh,150px);display:grid;gap:6px;pointer-events:none}
+.intercom105{left:max(14px,env(safe-area-inset-left));justify-items:start;z-index:3}
+.stead105{right:max(14px,env(safe-area-inset-right));justify-items:end}
+.intercom105 .air105{position:absolute;left:0;top:54px;width:max-content;max-width:64vw;color:#9effe6;font-size:18px;text-align:left;padding:9px 12px;border-left:3px solid #62ffd9;background:linear-gradient(90deg,#041d33f2,#081c31bb);border-radius:0 9px 9px 0}
+.air105:empty{display:none}
+.intercom105 [data-act=radio]:before{content:"";display:inline-block;height:13px;width:3px;background:#65f5df;box-shadow:-5px 3px #65f5df,5px -3px #65f5df;margin:0 14px 0 5px}
+.say105{position:absolute;top:50px;display:grid;gap:6px;z-index:4}
+.crew95 .say105 button{width:max-content;background:#0b2641;border-color:#7fdddc}
+.crew95 .stead105 button{font-size:clamp(15px,2.4vh,20px);min-width:114px;border:1px solid #6aa6bc;background:linear-gradient(90deg,#1c716f var(--charge),#071c30ea var(--charge));font-variant-numeric:tabular-nums;opacity:1;filter:none}
+.crew95 .stead105.lit button{border-color:#68fff2;color:#83fff2;box-shadow:0 0 0 2px #61fef438;background:linear-gradient(90deg,#17656f var(--charge),#041c31ef var(--charge))}
+.crew95 .stead105.lit button:enabled{background:#61f9dd;color:#042b38;text-shadow:none}
+.crew95 .c95-card{border-radius:18px;background:linear-gradient(136deg,#183e5efc 0%,#0b2039fc 50%,#061832fc);overflow:hidden}
+.crew95 .c95-card:before{content:'';position:absolute;height:3px;background:linear-gradient(90deg,#4cf4dc 0 30%,#e5f7ff 30% 45%,#ffbd3f 45% 54%,transparent 54%);left:5%;right:5%}
+.c95-roster span{max-width:63%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.crew95 .invite105{color:#ffdb75;font-size:18px;font-weight:800}
+.crew95 .result105{width:min(94vw,545px);gap:clamp(9px,1.7vh,18px)}
+.podium105{display:flex;align-items:center;justify-content:space-between}
+.podium105 h2{font-size:clamp(32px,6vh,54px);font-style:italic;letter-spacing:-.025em}
+.podium105 strong{color:#ffda74;font:900 clamp(26px,4.7vh,47px)/1 var(--head);font-variant-numeric:tabular-nums}
+.podium105 i{color:#7f9eb6}
+.figures105{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;overflow:hidden;border-radius:10px;background:#234661;border:1px solid #234661}
+.figures105 div{display:grid;text-align:center;gap:5px;background:#081b32;padding:12px 3px}
+.figures105 b{color:#f9fbff;font:850 clamp(20px,3.5vh,32px)/1 var(--head)}
+.figures105 span{color:#a5c7de;font:650 16px/1.1 var(--head)}
+.crew95 .result105 .best105{color:#80e9d6}
+.crew95 .film105{background:#123947;color:#a2ffeb;border-color:#3e979c}
+.crew95 .film105:before{content:'';display:inline-block;vertical-align:0;margin-right:11px;border:7px solid transparent;border-left:11px solid #70fcdf}
+.review105{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;color:#fff;pointer-events:none;font:800 clamp(17px,2.7vmin,23px)/1 var(--head);background:linear-gradient(#061326c9,transparent 24%,transparent 72%,#061326e8)}
+.review105>div{display:flex;align-items:center;gap:8px;padding:clamp(10px,3vw,24px) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.review105 strong{flex:1;color:#6ffff0}.review105 button,.review105 input{pointer-events:auto}
+.crew95 .review105 input{flex:1;accent-color:#ffd16b;padding:0;box-shadow:none;background:none;border:none}
+.review105 b{font-variant-numeric:tabular-nums}
+@media (max-width:560px){
+ .intercom105,.stead105{top:max(115px,16dvh)}.intercom105{left:8px}.stead105{right:8px}
+ .crew95 .review105 button{font-size:16px;padding:6px 9px}
+ .review105 b{font-size:15px}
+ .crew95 .result105{gap:10px}.figures105 span{font-size:14px}
+}
+@media (orientation:landscape) and (max-height:510px){
+ .intercom105,.stead105{top:73px}
+ .crew95 .intercom105 button,.crew95 .stead105 button{font-size:15px;min-height:37px;padding:6px 8px}
+ .say105{top:40px;gap:3px}.intercom105 .air105{top:40px;font-size:15px}
+ .crew95 .result105{margin:10px auto}
+}
+.track105{position:absolute;bottom:calc(125px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:clamp(140px,19vw,216px);height:25px;background:#03152dd9;border:1px solid #aeccda6a;border-radius:8px;overflow:hidden}
+.track105:before{content:'';position:absolute;inset:48% 0 auto;height:1px;background:repeating-linear-gradient(90deg,#cad5df75 0 7px,transparent 7px 14px)}
+.track105:after{content:'';position:absolute;top:0;bottom:0;left:50%;width:1px;background:#cad5df44}
+.track105 i,.track105 b{position:absolute;transform:translateX(-50%);height:6px;width:16px;top:3px;background:#ff7864;border-radius:4px;box-shadow:0 0 5px #ff6c4b}
+.track105 i{top:auto;bottom:3px;background:#68f7d6;box-shadow:0 0 5px #26f4ca}
+@media(max-width:570px){.track105{bottom:calc(198px + env(safe-area-inset-bottom))}}
+@media(max-height:490px){.track105{bottom:98px;height:21px}.track105 i{bottom:2px}.track105 b{top:2px}}

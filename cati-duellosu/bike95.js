@@ -31,6 +31,10 @@ export function suspension(out,g,map,far,t,x,f,hero,still){
  const tunnel=motoTunnel(t),wet=kind==='rain'||kind==='storm';
  const v=clamp((far?g.es:g.ps)||0,-1,1);
  const speed=still?20:clamp(crew?.speed??((g.rideSpeed??20)+3.7*v),0,55);
+ const assist=clamp((far?g.eBrace:g.pBrace)||0,0,1)*(1-smooth(f,0,.25));
+ const kick=still?0:clamp((far?g.eRecoil:g.recoil)||0,0,1);
+ const age=(g.t??t)-((far?g.eLoad:g.pLoad)??-5);
+ const check=still?0:smooth(age,.14,.31)*(1-smooth(age,.41,.75));
  const braking=abs((far?g.eStop:g.pStop)||0);
  const throttle=(far?g.eAccel:g.pAccel)??.476*sin(2.18*t+.3*d);
  const accel=still?0:clamp(min(braking?-braking:1,throttle),-1,1);
@@ -60,7 +64,7 @@ export function suspension(out,g,map,far,t,x,f,hero,still){
  const rearDrop=(rearFilter-.054*brake-.105*drive-.057*abs(lean))*(1-slide)+.067*shake;
  const speedLoss=1-smooth(f,.1,.83);
  const rpm=clamp(1270+speed*131+920*drive-430*brake+87*sin(t*3.7),1120,7900);
- Object.assign(out,{clock:t,lane:crew?.lane??0,wet,tunnel,dist,speed,accel,steer,bank,yaw,
+ Object.assign(out,{assist,kick,check,clock:t,lane:crew?.lane??0,wet,tunnel,dist,speed,accel,steer,bank,yaw,
   brake,drive,slide,bounce,shake,fork,rearDrop,frontRoad,rearRoad,rpm:1150+(rpm-1150)*speedLoss,
   frontTravel:frontRoad-fork,rearTravel:rearRoad-rearDrop,rolling:still?0:speed*speedLoss});
 }
@@ -122,4 +126,98 @@ export function visorGlass(neck){
  neck.add(lens);
  geo.addEventListener('dispose',()=>glass.dispose());
  return (t,tunnel,night)=>weather.set(t,tunnel,+!!night);
+}
+
+// One mesh contains two tyre footprints and a longer shade below the sump.
+// Four-channel colour gives WebGL a continuous feather. The small colour
+// gradient keeps contact points legible in the opaque CPU path too.
+const rubberShadow=new T.MeshBasicMaterial({vertexColors:true,transparent:true,
+ side:T.DoubleSide,depthWrite:false,forceSinglePass:true});
+export function contact105(mount){
+ const points=[],rgba=[],index=[];
+ function oval(x,h,rx,rz,opacity){
+  const start=points.length/3,segments=16;
+  for(let j=0;j<3;j++){
+   const size=[0,.51,1][j];
+   const tint=[.004,.011,.034][j];
+   for(let i=0;i<segments;i++){
+    const a=i*PI/8;
+    points.push(x+size*rx*cos(a),h,size*rz*sin(a));
+    rgba.push(tint,tint*1.48,tint*2.32,opacity*[1,.72,0][j]);
+    if(!j)continue;
+    const p=start+j*segments+i,q=start+j*segments+(i+1)%segments;
+    index.push(p-segments,p,q);
+    if(j===2)index.push(q,q-segments,p-segments);
+   }
+  }
+ }
+ oval(0,.042,2.47,.68,.64);
+ oval(1.61,.044,.461,.242,.96);
+ oval(-1.61,.044,.51,.316,.98);
+ const g=new T.BufferGeometry();
+ g.setIndex(index);
+ g.setAttribute('position',new T.Float32BufferAttribute(points,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(rgba,4));
+ const contact=new T.Mesh(g,rubberShadow);
+ contact.name='contact-patch';mount.add(contact);
+ return contact;
+}
+
+// Simulate a dipped beam, two projector hot spots and the tail light's
+// broken reflection in one additive draw. No light/shadow passes are added.
+// Every patch is an ellipse with a separately lit centre and falloff ring.
+export function roadLights105(mount,low){
+ const points=[],rgba=[],index=[];
+ const light=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
+  blending:T.AdditiveBlending,side:T.DoubleSide,forceSinglePass:true});
+ function oval(x,z,rx,rz,warm){
+  const base=points.length/3,n=low?10:16;
+  points.push(x,.057,z);
+  rgba.push(...warm,1);
+  for(let j=0;j<n;j++){
+   const a=2*PI*j/n;
+   points.push(x+cos(a)*rx,.057,z+sin(a)*rz);rgba.push(0,0,0,0);
+   index.push(base,base+j+1,base+(j+1)%n+1);
+  }
+ }
+ oval(7.28,0,5.7,1.989,[.34,.57,.79]);
+ oval(6.25,-.39,3.93,.72,[.91,.91,.77]);
+ oval(6.51,.39,4.29,.81,[.77,.9,1.06]);
+ const tail=points.length/3;
+ oval(-3.33,0,1.89,.39,[0,0,0]);
+ if(!low)for(let i=0;i<7;i++){
+  oval(-2.1-.41*i,.083*sin(i*13.49),.119+.045*sin(i*22.5),.19+.081*cos(3.54*i),[0,0,0]);
+ }
+ const geo=new T.BufferGeometry(),pos=new T.Float32BufferAttribute(points,3),color=new T.Float32BufferAttribute(rgba,4);
+ geo.setIndex(index);geo.setAttribute('position',pos);geo.setAttribute('color',color);
+ geo.boundingSphere=new T.Sphere(new T.Vector3(2.1,0,0),13);
+ pos.setUsage(T.DynamicDrawUsage);color.setUsage(T.DynamicDrawUsage);
+ const lamps=new T.Mesh(geo,light);lamps.name='running-beam';mount.add(lamps);
+ geo.addEventListener('dispose',()=>light.dispose());
+ const n=low?11:17;
+ return (s,dark,f,assist)=>{
+  const {wet,bank,steer,yaw,brake,dist,tunnel}=s;
+  const braking=brake>.235,blue=assist>0&&!braking,signal=braking||blue;
+  lamps.visible=f<.2&&(!low||dark>.12);
+  lamps.rotation.y=yaw;
+  if(!lamps.visible)return;
+  const dip=1-.26*brake+.055*s.drive,turn=.82*steer-.13*bank;
+  const strength=(signal?(blue?assist:brake):.034)*(.21+.62*dark+.23*(wet?1-tunnel:0));
+  light.opacity=.084+.52*dark;
+  // Angle the beam with the front wheel. The rear reflection stays on
+  // the rear tyre line even while the front telelever countersteers.
+  for(let i=0;i<tail;i++){
+   const x=points[i*3],lead=x-1.85;
+   pos.setXYZ(i,1.85+dip*lead,.056,points[3*i+2]-turn*lead);
+  }
+  const inv=strength/light.opacity;
+  for(let i=tail;i<pos.count;i+=n){
+   const k=i===tail?.8:(.55+.354*sin(dist*2.38+i))*(wet?1-tunnel:.16);
+   const amount=inv*k;
+   color.setXYZ(i,blue?.024*amount:1.04*amount,blue?.79*amount:.035*amount,blue?amount:.014*amount);
+  }
+  // Skip the rear lobe completely when its contribution is negligible.
+  geo.setDrawRange(0,signal||!low?index.length:9*(n-1));
+  pos.needsUpdate=true;color.needsUpdate=true;
+ };
 }

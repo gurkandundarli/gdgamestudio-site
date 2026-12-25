@@ -21,11 +21,12 @@ export function savedSeat(){
 }
 async function post(data,keepalive=false){
  const guard=new AbortController();
- const t=setTimeout(()=>guard.abort(),keepalive?3000:4800);
+ const refresh=data.op==='sync'&&data.known!=null;
+ const t=setTimeout(()=>guard.abort(),keepalive?3000:refresh?2100:4800);
  try{
   const response=await fetch(apiURL('/api/room'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store',signal:guard.signal,keepalive});
   const r=await response.json();
-  if(!response.ok||!r.state)throw new Error(r.error||'offline');
+  if(!response.ok||(!r.state&&!r.still))throw new Error(r.error||'offline');
   return r;
  }finally{clearTimeout(t)}
 }
@@ -33,6 +34,11 @@ export class Duel {
  constructor(input,receive,failure){
   this.input=input;this.receive=receive;this.failure=failure;
   this.link=new MatchLink();this.rtt=0;this.state=null;this.pending=null;this.version=-1;this.offset=0;
+  this.resume=()=>{
+   if(this.closed||document.hidden||!this.state)return;
+   if(!this.link.live)this.link.retryAt=0;
+   this.link.start();this.wake();
+  };
   this.sent=0;this.missed=0;this.ack=0;this.closed=false;this.requesting=false;this.attempts=0;
  }
  now(){return Date.now()+this.offset}
@@ -41,6 +47,8 @@ export class Duel {
   try{const r=await post({op,code,token,loadout});
    if(this.closed){if(op!=='sync')post({op:'leave',token:r.token,code:r.code},true).catch(()=>{});return}
    this.seat=r.seat;this.code=r.code;this.token=r.token;
+   window.addEventListener('online',this.resume);
+   document.addEventListener('visibilitychange',this.resume);
    this.link.start();this.accept(r,Date.now()-sent);
    this.wake();
   }catch(e){
@@ -48,33 +56,48 @@ export class Duel {
    this.fail(e.message);
   }
  }
+ unbind(){
+  this.closed=true;this.link.dispose();clearTimeout(this.timer);
+  window.removeEventListener('online',this.resume);
+  document.removeEventListener('visibilitychange',this.resume);
+ }
  fail(code){
-  this.closed=true;this.link.close();clearTimeout(this.timer);
+  this.unbind();
   if(this.token||code==='unauthorized'||code==='expired'||code==='not_found')store(null);
   this.failure(errors[code]||errors.offline);
  }
  accept(r,rtt){
-  if(this.closed||r.version<this.version)return;
-  if(r.state.status==='closed'&&r.state.winner==null){this.fail('closed');return}
-  this.spectator=!!r.spectator;this.bench=!!r.bench;this.slot=r.slot??r.seat;
-  this.partner=r.partner||this.partner;
-  this.watchCode=r.watchCode||this.watchCode;
+  if(this.closed||r.version<this.version||(r.version===this.version&&r.now<this.stamp))return;
+  if(r.still&&(!this.state||r.version!==this.version))return;
+  this.stamp=r.now;
+  if(!r.still){
+   if(r.state.status==='closed'&&r.state.winner==null){this.fail('closed');return}
+   this.spectator=!!r.spectator;this.bench=!!r.bench;this.slot=r.slot??r.seat;
+   this.partner=r.partner||this.partner;
+   this.watchCode=r.watchCode||this.watchCode;
+  }
   const estimate=r.now-Date.now()+Math.min(300,rtt/2);
   // A delayed poll must not jerk a moving arena or restart the countdown.
   // Re-anchor immediately on connect or after a long interruption.
   if(this.version<0||Date.now()-this.ack>3000)this.offset=estimate;
   else if(rtt<=Math.max(180,2.5*this.rtt)){
-   const step=this.state?.status==='waiting'||r.now<r.state.began?12:2.5;
+   const step=this.state?.status==='waiting'||r.now<(r.state||this.state).began?12:2.5;
    this.offset+=Math.max(-step,Math.min(step,.22*(estimate-this.offset)));
   }
   if(rtt>0){
    if(this.rtt)this.jitter=(this.jitter||0)*.8+.2*Math.min(350,Math.abs(rtt-this.rtt));
    this.rtt=this.rtt?this.rtt*.76+rtt*.24:rtt;
   }
-  this.version=r.version;this.state=r.state;this.ack=Date.now();this.attempts=0;
+  this.version=r.version;this.ack=Date.now();this.attempts=0;
+  if(!r.still)this.state=r.state;
   if(this.ack-(this.saved||0)>12000){
    this.saved=this.ack;store({code:this.code,token:this.token,time:this.ack});
   }
+  if(r.still)return;
+  // A reply to a sync may overtake an action on an old connection. Never
+  // replay that command against a different turn or new match.
+  if(this.pending&&(this.pending.match!==r.state.match||
+     (this.pending.turn!=null&&(this.pending.turn!==r.state.turn||r.state.status!=='playing'))))this.pending=null;
   this.receive(r.state);
  }
  fire(aim,seen,round=0,frame=null){
@@ -116,7 +139,7 @@ export class Duel {
   if(this.closed||this.requesting)return;
   this.requesting=true;
   const s=this.state;
-  const action=this.urgent?null:this.pending, body=action||{op:'sync',rtt:Math.min(5000,Math.round(this.rtt)),turn:s.turn,match:s.match,...(s.status==='playing'?this.input(s):{})};
+  const action=this.urgent?null:this.pending, body=action||{op:'sync',known:this.version,rtt:Math.min(5000,Math.round(this.rtt)),turn:s.turn,match:s.match,...(s.status==='playing'?this.input(s):{})};
   const start=Date.now();
   try{
    if(s.status==='playing')this.link.start();
@@ -140,7 +163,7 @@ export class Duel {
  }
  stop(notify=true){
   if(this.closed)return;
-  this.closed=true;this.link.close();clearTimeout(this.timer);store(null);
+  this.unbind();store(null);
   if(this.token&&notify&&!this.spectator)post({op:'leave',code:this.code,token:this.token,match:this.state?.match},true).catch(()=>{});
  }
 }
