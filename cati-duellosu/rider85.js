@@ -165,6 +165,52 @@ function crown105(b,c,low){
   }
  }
 }
+// Two reflective webbing tails are stitched into the shoulder buckles.
+// Pin the first section and propagate a bend down each tail at constant
+// strip length. Share a tiny dynamic buffer, leaving the suit static.
+function webbing(jacket,strip,accent,low){
+ const n=low?5:9,span=.47/n,zero=[0,0,0];
+ for(const d of sides)for(let i=0;i<n;i++){
+  const color=i===0?graphite:i===n-2?pearl:i===n-1?ink:accent;
+  strip.quad(color,zero,zero,zero,zero);
+  strip.quad(graphite,zero,zero,zero,zero);
+ }
+ const tails=put(jacket,strip,'rally-webbing',leather);
+ tails.geometry.boundingSphere=new T.Sphere(new V(-.35,.52,0),.86);
+ const {position,normal}=tails.geometry.attributes;
+ const a=new V(),b=new V(),c=new V(),e=new V(),v=new V(),w=new V();
+ const buffers=[position,normal];
+ for(const buf of buffers)buf.setUsage(T.DynamicDrawUsage);
+ let index;
+ function triangle(p,q,r){
+  v.subVectors(q,p).cross(w.subVectors(r,p)).normalize();
+  position.setXYZ(index,p.x,p.y,p.z);
+  position.setXYZ(index+1,q.x,q.y,q.z);
+  position.setXYZ(index+2,r.x,r.y,r.z);
+  for(let j=0;j<3;j++)normal.setXYZ(index++,v.x,v.y,v.z);
+ }
+ return (t,speed,bank,wet,tuck)=>{
+  const lift=smooth(speed,0,32)*(wet?.83:1)*(1-.49*tuck);
+  index=0;
+  for(const d of sides){
+   let x=-.114,y=.694,z=.423*d;
+   a.set(x,y+.049,z);b.set(x,y-.049,z);
+   for(let i=1;i<=n;i++){
+    const u=i/n,phase=18.4*t-6.7*u+1.3*d;
+    const pitch=.92-.825*lift+.555*lift*u*(sin(phase)+.41*sin(phase*1.71));
+    const yaw=.149+lift*(.132*d*bank+.31*u*sin(phase*.79));
+    const twist=lift*u*.025*cos(phase);
+    x-=span*cos(pitch)*cos(yaw);y-=span*sin(pitch);z+=d*span*cos(pitch)*sin(yaw);
+    c.set(x,y+.049-.012*u,z+twist);e.set(x,y-.049+.012*u,z-twist);
+    if(d>0){triangle(a,c,e);triangle(a,e,b);triangle(e,c,a);triangle(b,e,a)}
+    else{triangle(e,c,a);triangle(b,e,a);triangle(a,c,e);triangle(a,e,b)}
+    a.copy(c);b.copy(e);
+   }
+  }
+  position.needsUpdate=normal.needsUpdate=true;
+ };
+}
+
 export function rider85(ctx,body){
  const {batch,far,unlit}=ctx,c=far?red:blue;
  const turnBars=controls85(ctx,body),dash=dash85(ctx,body);
@@ -271,6 +317,7 @@ export function rider85(ctx,body){
  const sky=visorGlass(neck);
  light.box(0xc9efff,0,0,0,.011,.021,.187,-.21);
  put(jacket,suit,'riding-suit',leather).castShadow=true;
+ const stream=webbing(jacket,batch(),c,ctx.low);
  put(neck,helmet,'enduro-helmet',paint).castShadow=true;
 
  const glint=put(neck,light,'visor-glint',unlit);
@@ -282,7 +329,7 @@ export function rider85(ctx,body){
  return (t,steer,bank,accel,rough,speed,f,win,cue=0,jolt=0,night=false)=>{
   // A shoulder check and a brief left-hand signal accompany the passenger.
   // Use the same replicated gesture clock. Never release the throttle.
-  const signal=smooth(cue,.025,.26)*(1-smooth(cue,.57,.89))*(1-smooth(road.tuck,0,.19));
+  const signal=road.sync?0:smooth(cue,.025,.26)*(1-smooth(cue,.57,.89))*(1-smooth(road.tuck,0,.19));
   const brace=sin(pi*jolt/.45);
   turnBars(steer,t,rough);dash(speed,accel);
   sky(t,road.tunnel,night);
@@ -329,6 +376,20 @@ export function rider85(ctx,body){
   neck.rotation.z+=.157*assist-.137*check-.067*recoil;
 
   const tandem=road.crew?load:0;
+  // The helmet leads the shoulders into a mirror check. The driver then
+  // settles into the turn. A relay cue takes priority over the routine
+  // scan; the rider acknowledges the pillion while holding both grips.
+  const sync=road.sync,focus=tandem*(1-.64*tuck)*(1-.76*brace);
+  const scan=focus*(1-check)*(1-assist)*(1-signal)*(1-smooth(sync,0,.12))*smooth(road.rolling,5,16);
+  const glance=scan*smooth(Math.abs(steer),.068,.28)*steer;
+  const nod=focus*smooth(sync,0,.26)*(1-smooth(sync,.64,1));
+  const turn=focus*smooth(sync,.07,.54)*(1-smooth(sync,.86,1));
+  jacket.rotation.y+=.297*glance*smooth(Math.abs(steer),.101,.28)+.153*turn*side;
+  jacket.rotation.z-=.077*nod;
+  jacket.rotation.x+=.064*nod*side;
+  neck.rotation.y+=.973*glance+.441*turn*side*(1-check);
+  neck.rotation.z-=.231*nod-.085*turn;
+  stream(t,road.rolling*load,bank,road.wet,tuck);
   // The crew sight uses a rider centre 1.04 m ahead of the pillion.
   // The pilot bends at the hip first, then extends the chin to keep
   // looking through the turn as the chest folds onto the tank.
@@ -360,7 +421,7 @@ export function rider85(ctx,body){
    end.x+=.923+.612-hipX;end.y+=2.36-2.009-rise;end.z-=weight;
    if(d===-1&&signal>0)end.lerp(finish.set(.59+.074*sin(17*cue),1.28+.052*sin(22*cue),-1.04),signal);
    if(release)end.lerp(finish.set(.62+.44*d-.52*roll,1.67-.93*roll,.886*d+.21*sin(f*8)),release);
-   reach(start,end,joint,dir,pole.set(-.16-.115*assist-.48*tuck,-1,(.48+.58*road.brake+.414*assist-.23*tuck+.13*burden)*d+.26*bank),.681,.779);
+   reach(start,end,joint,dir,pole.set(-.16-.115*assist-.48*tuck,-1,(.48+.58*road.brake+.414*assist-.23*tuck+.13*burden-.13*nod)*d+.26*bank),.681,.779);
    link(a,start,joint);link(b,joint,end);
    hand.position.copy(end);hand.rotation.set(.036*d+release*d-.093*d*assist,steer-.201*d,-.086-.861*release+(d===-1?1.22*signal-.097*check:-.32*road.drive+.187*road.brake),'YXZ');
   }
@@ -378,7 +439,7 @@ export function rider85(ctx,body){
     end.set(.092-hipX,-1.179-rise,.664*d-weight).sub(p);
    }
    if(release)end.lerp(finish.set(.35+.52*d*roll,-1.544+.334*d*drop,.581*d-.28*roll),release);
-   reach(start,end,joint,dir,pole.set(1,0,d*(.217+.879*max(0,bank*d)*load+.094*road.brake-.117*tuck+.14*burden)),.911,.922);
+   reach(start,end,joint,dir,pole.set(1,0,d*(.217+.879*max(0,bank*d)*load+.094*road.brake-.117*tuck+.14*burden-.124*nod)),.911,.922);
    link(a,start,joint);link(b,joint,end);
    knee.position.copy(joint);knee.rotation.x=load*bank*.284;foot.position.copy(end);
   }

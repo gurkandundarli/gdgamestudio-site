@@ -198,18 +198,23 @@ function warmDuel(gear,valid,solo=false){
  }
  schedule(prepare);
 }
-function quickDuel({mode='classic',map,back,party,again}={}){
+function quickDuel({mode='classic',map,back,party,again,shuffle}={}){
  if(net||g)return;
  clearControls();stagedMap=null;optsBeep();
  const current=hub.loadout();
- const gear=kit({...current,...(ridesBike(current.map)?{chase:rideOptions().chase}:{}),...map});
+ // Only explicit editor layouts stay fixed. The home button always
+ // uses the world pool, even when the player's saved ride is a GS.
+ if(shuffle===undefined)shuffle=map?.layout?null:mode==='classic'&&ridesBike(map?.map)?'gs':'world';
+ const gear=kit({...current,...map,chase:shuffle==='gs'?map?.chase:0});
+ if(shuffle){delete gear.layout;delete gear.boxes;delete gear.mounts}
  const label=mode==='pair'?tr('Ekip · 2v2','Party · 2v2'):mode==='team'?tr('Takım 2v2','Team 2v2'):gear.chase?tr('Kovalamaca','Pursuit'):tr('Düello','Duel');
  let searching=true;
- findMatch({mode,key:hub.identity?.(),party,again,name:hub.player(),loadout:gear,title:mode==='pair'?label:label+' · '+tr(arenas[gear.map]),
+ findMatch({mode,shuffle,key:hub.identity?.(),party,again,name:hub.player(),loadout:gear,title:shuffle?label:label+' · '+tr(arenas[gear.map]),
+  onPreview:map=>warmDuel({...gear,map},()=>searching||!!net&&!g),
   onCancel:()=>{searching=false;back?.()},onMatch:({code,token})=>{
    searching=false;enterRoom('sync',code,token,true);
   }});
- warmDuel(gear,()=>searching);
+ if(!shuffle)warmDuel(gear,()=>searching);
 }
 function openOnline(code=''){
  enableSound(audible);sound('button');clearControls();lobby.open(code);
@@ -284,7 +289,8 @@ function dialog(kind){
   if(paused){
    $('#title').textContent='ÇEVRİM İÇİ MAÇ';
    $('#exit span').textContent='MAÇTAN AYRIL';
-   note.textContent=net.spectator?tr('Maçı izliyorsun.','Watching the match.'): 'Maç devam ediyor. Ayrılırsan rakibin kazanır.';
+   const place=net.state.shuffle?tr(arenas[g.map])+' · ':'';
+   note.textContent=place+(net.spectator?tr('Maçı izliyorsun.','Watching the match.'):tr('Maç devam ediyor. Ayrılırsan rakibin kazanır.'));
    run();
   }else if(finished)onlineResult();
  }
@@ -306,8 +312,8 @@ $('#resume').onclick=()=>{
   homeMenu();quickDuel({mode:'pair',party,again:true,back:()=>social.open('team')});
  }
  else if(net?.state?.quick){
-  const {mode,map,night,chase,layout,boxes,mounts}=net.state;
-  homeMenu();quickDuel({mode,map:{map,night,chase,layout,boxes,mounts}});
+  const {mode,map,night,chase,layout,boxes,mounts,shuffle}=net.state;
+  homeMenu();quickDuel({mode,shuffle,map:{map,night,chase,layout,boxes,mounts}});
  }
  else if(net){net.again();onlineResult()}
  else start();
@@ -679,7 +685,7 @@ function intro55(progress){
   const skin=side?g.enemySkin:g.skin,location=side===-1;
   $('#intro55 strong').textContent=location?tr(arenas[g.map]):faces[skin];
   $('#intro55 em').textContent=location?'':('“'+lines[skin]+'”');
-  $('#intro55 small').textContent=location?'SCOPE RIVALS   /   '+String(g.map+1).padStart(2,'0'):side?tr('RAKİP','RIVAL'):tr('SEN','YOU');
+  $('#intro55 small').textContent=location?(net?.state?.shuffle?tr('RASTGELE','RANDOM'):'SCOPE RIVALS')+'   /   '+String(g.map+1).padStart(2,'0'):side?tr('RAKİP','RIVAL'):tr('SEN','YOU');
   $('#intro55 aside').classList.toggle('fly65',location);
   $('#skipIntro55').textContent=tr('Atla »','Skip »');
  }
@@ -1367,7 +1373,8 @@ function liveFrame(dt,horizontal,vertical,sway){
   const secs=Math.ceil(until/1000);
   if(secs!==g.lastTick){
    g.lastTick=secs;sound('tick');
-   callout.textContent=(g.aiming?'HAZIRLAN':ridesBike(g.map)?tr('YÖN DEĞİŞTİR'):'SİPER AL')+'  ·  '+secs;
+   const reveal=s.shuffle&&s.turn===1&&secs>=3;
+   callout.textContent=(reveal?tr(arenas[g.map]):g.aiming?tr('HAZIRLAN'):ridesBike(g.map)?tr('YÖN DEĞİŞTİR'):tr('SİPER AL'))+'  ·  '+secs;
   }
  }
  if(s.next&&callout.textContent)callout.textContent='';

@@ -2,6 +2,7 @@ import * as T from './three.module.js';
 import {sides,pi,mod,smooth,ink,steel,silver,white,red,gold,flint,tip,noise,put,beam,masonry,drift,repeat} from './landscape65.js';
 import {roadY as y} from './moto75.js';
 import {blend} from './sculpt65.js';
+import {weaveMaterial} from './surface55.js';
 const {sin,cos,abs,max}=Math;
 const grade=x=>{const d=max(0,abs(x)-11);return .018*d*d/(1+.018*d)};
 const bend=t=>(.35+.65*cos(.72*t))*(1-smooth(mod(t,22),5,7)+smooth(mod(t,22),13,15));
@@ -59,6 +60,27 @@ function follow(ctx,b,name,spacing,n,material){
    pos.needsUpdate=true;
   }
  });
+ return template;
+}
+
+function surface(ctx,road,warm){
+ // Keep metres across the deck fixed to their unbent locations as
+ // follow() shifts vertices laterally. Never mutate the shared masonry.
+ const geo=road.geometry,pos=geo.attributes.position;
+ const uv=new T.BufferAttribute(new Float32Array(pos.count*2),2);
+ for(let i=0;i<pos.count;i++)uv.setXY(i,pos.getX(i),pos.getZ(i));
+ geo.setAttribute('uv',uv);
+ const phase=new T.Vector4(0,200,+warm,1),mat=masonry.clone();
+ mat.name='mountain-asphalt';mat.roughness=warm?.86:.78;
+ weaveMaterial(mat,'concrete',phase);
+ road.material=mat;
+ geo.addEventListener('dispose',()=>mat.dispose());
+ const gallery=ctx.world.getObjectByName('pass-gallery');
+ ctx.animate.push((t,g)=>{
+  phase.x=mod(20*t,144);
+  phase.y=gallery.position.x;
+  phase.w=g?.night?0:1;
+ });
 }
 function pavement(ctx){
  const {batch,stripe,low,map}=ctx,warm=map===56;
@@ -77,13 +99,15 @@ function pavement(ctx){
    stripe(base,0x2d3340,x,y+.009,z-s*.314,3,.12);
   }
  }
- follow(ctx,base,'asphalt',0,1,masonry);
+ const road=follow(ctx,base,'asphalt',0,1,masonry);
+ const detailed=!low&&typeof Image!=='undefined'&&globalThis.document?.createElementNS;
+ if(detailed)surface(ctx,road,warm);
  // Three staggered pavement mixes, repair tar, hairline fractures, rubber
  // deposits and regularly spaced raised dots move together at 20 m/s.
  for(const d of sides){
   for(const k of [3.68,7.41,11.28]){
    const z=-11+d*k;
-   for(const off of [-1.04,1.04]){
+   if(!detailed)for(const off of [-1.04,1.04]){
     const a=z+off;
     for(let j=-3;j<3;j++)stripe(b,blend(asphalt,0x161a28,.15+noise(j+k)*.08),j*3+1.5,y+.002,a,3,.46);
     if(!low)stripe(b,asphalt,0,y+.003,a,16,.087);
@@ -154,15 +178,26 @@ function crags(ctx){
  animate.push(t=>cliffs.position.x=3*sin(.22*t));
 }
 
-function pine(b,x,h,z,s,dry){
- const colors=dry?[0x313331,0x454930,0xb57831]:[0x10382f,0x17503b,0x437344];
+function pine(b,x,h,z,s,dry,close=false){
+ const colors=dry?[0x463729,0x825328,0xbf7c32,0xe1a84d]:[0x10382f,0x17503b,0x376b42,0x799148];
+ const seed=noise(x*5+z),lean=s*.038*(2*seed-1);
  b.box(0x4e382e,x,h+s*.215,z,s*.055,s*.52,s*.055);
- for(let k=0;k<3;k++)for(let j=0;j<5;j++){
+ const tiers=close?4:3,n=close?10:5;
+ for(let k=0;k<tiers;k++){
+  const v=k/(tiers-1),r=s*(.226-.104*v)*(.85+.31*seed);
+  const tip=[x+lean*(.7+v),h+s*(.63+.39*v),z];
   const pt=i=>{
-   const a=i*2*pi/5+k*1.4,r=s*(.222-.039*k)*(.91+.18*sin(i*3));
-   return [x+cos(a)*r,h+(.21+k*.21+.026*sin(i*13))*s,z+sin(a)*r];
+   const a=i*2*pi/n+k*1.4+seed*5;
+   const f=close?(i%2?.64:1):.92;
+   const radius=r*f*(1+.127*sin(5*i+seed));
+   return [x+lean*v+cos(a)*radius,h+(.17+v*.51+.156*(1-f)+.028*sin(i*13+seed))*s,z+sin(a)*radius];
   };
-  b.tri(colors[k],pt(j+1),pt(j),[x,h+s*(.69+.163*k),z]);
+  let prev=pt(0);
+  for(let j=1;j<=n;j++){
+   const next=pt(j%n);
+   const c=blend(colors[k],dry?0xffb041:0x9ea359,.05*seed+.065*max(0,cos(j*2*pi/n+k+seed)));
+   b.tri(c,next,prev,tip);prev=next;
+  }
  }
 }
 
@@ -271,7 +306,7 @@ export function mountainRoad(ctx){
   scrub.solid(flint,i%3?0x506234:0x354826,x,y+.23,z,.8,.33+.47*noise(i+17),.73);
   scrub.solid(flint,i%3?0x85984b:0x82903a,x-.09,y+.495,z+.087,.54,.32,.53);
   if(i%2)scrub.solid(flint,warm?0x937059:0x898e83,x+.68,y-.012,z+1.13,.51,.49,.45);
-  if(i%(warm?6:3)===0)pine(larch,x,-.89,z+30,2.67+(warm?3.36:6.5)*noise(i+11),warm&&i%3);
+  if(i%(warm?6:3)===0)pine(larch,x,-.89,z+30,2.67+(warm?3.36:6.5)*noise(i+11),warm&&i%12===0,!low);
  }
  for(let i=-3;i<=3;i++){
   const x=i*3.4,z=-noise(i+3)*1.11;
@@ -322,7 +357,7 @@ function shoulder(ctx){
   bank.solid(flint,rock[j%3],x,-.62,z,2.01,h,2.22);
   bank.solid(flint,warm?0x866049:0x385034,x,h*.52-.79,z-.71,1.72,h*.42,1.19);
   bank.solid(flint,j%3?0x496039:0x78923a,x,.032,z-1.8,1.38,.67,.91);
-  if(j%2===1)pine(bank,x,h*.57-.62,z,3+noise(j)*5,warm&&j%3);
+  if(j%2===1)pine(bank,x,h*.57-.62,z,3+noise(j)*5,warm&&j%3,!low);
   if(!low)for(let i=0;i<5;i++){
    const X=x+.54*cos(i),Y=noise(i*j+27)*.43+.42,Z=z-2.49+.33*sin(i);
    bank.solid(flint,i%2?0x75873c:0x3d5431,X,Y-.23,Z,.379,.32,.393);

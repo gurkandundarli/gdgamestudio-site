@@ -1,4 +1,4 @@
-import {movement,retort,step,reflex,attention,slip,followThrough,catchStep} from './cast95.js';
+import {movement,retort,step,reflex,attention,slip,followThrough,catchStep,reply} from './cast95.js';
 import {tailoring,patina,epaulette} from './tailor85.js';
 import {fieldKit,punctures,deposits} from './detail75.js';
 import {blend} from './sculpt65.js';
@@ -156,7 +156,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
   const look=appearance(style,enemy,kit?.look),cue=character(style);
   const {cloth,pad,edge,trim,skin,hair,lock,streak,build,female,cut,optic,gloves}=look;
   const simulate=ragdoll(build);
-  const gait=movement(style),foot={},whiz={},restingPose={},wake={};
+  const gait=movement(style),foot={},whiz={},restingPose={},wake={},answer={};
   const glass=new T.MeshStandardMaterial({vertexColors:true,roughness:.19,metalness:.6,side:T.DoubleSide});
   const accent=enemy?0xff3931:0x00d2dc, high=enemy?0xff7950:0x6dfff1, dark=enemy?0xa70d27:0x007590;
   const sides=[-1,1];
@@ -485,9 +485,13 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
   function tuft(x,y,z,width,length,lift,bend,shade){
     const first=locks.length*ringSize*sections;
     locks.push({x,y,z,width,length,lift,bend,first});
+    const highlight=blend(shade,streak,locks.length%3?.36:.68);
+    const occlusion=blend(shade,ink,.29);
     for(let i=0;i<sections-1;i++)for(let j=0;j<ringSize;j++){
       const a=first+i*ringSize+j,b=first+i*ringSize+(j+1)%ringSize;
-      const color=j===0&&i>1?lock:j===2?hair:shade;
+      // Inlaid highlight twists with the upper facet. The underside stays
+      // dark even in the software renderer, which has no specular term.
+      const color=j===1&&i>0&&i<6?highlight:j===5?occlusion:j===0&&i>1?lock:j===2?hair:shade;
       hairFaces.push([a,b,a+ringSize,color],[b,b+ringSize,a+ringSize,color]);
     }
   }
@@ -526,6 +530,8 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     if(lift>0){v.x+=n[4]*lift;v.y+=n[5]*lift;v.z+=n[6]*lift}
   }
   const slipstream=new V(),flowHead=new V(),flowTorso=new V();
+  const spine=Array.from({length:sections},()=>new V());
+  const tangent=new V(),wide=new V(),thin=new V();
   function drape(time,wind,travel,recoil,kneel,tuck,air,settle,tumble,reduced,wet,shock,downwash,rush,tear,mounted,turn,stepBeat){
     if(mounted){
       // World-space slipstream converted to each moving attachment.
@@ -542,6 +548,8 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const free=1-settle;
     const response=still*free*(1-.51*wet);
     const massLag=.43+.72*gait.cloth;
+    const stream=response*(.16+.38*pressure+.66*wake.air+.27*rush+.32*Math.abs(shock));
+    const cross=mounted?flowTorso.x:gust;
     if(cape){
     // Collision is solved in local space against the back plate and the
     // swept length of the rifle. Both spaces follow the animated joints.
@@ -570,16 +578,23 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       }
       const vent=smooth(u,.62,1),billow=smooth(u,.01,.71);
       const width=(.263+(cloak?.421:mantle?.189:.281)*Math.sqrt(u))*(1-.26*tuck);
-      for(const s of sides)for(let i=0;i<nc;i++){
+      // A travelling roll lifts the two selvedges at different phases.
+      // The free vent flares, but the seam above the split remains joined.
+      for(const s of sides){
+       const curl=stream*billow*(.42+.58*Math.sin(phase*1.42+1.18*s+.85*cross))
+         *(1-.31*s*cross)*(1-.21*massLag);
+       const fan=vent*stream*Math.sin(.88*phase-1.71*s);
+       for(let i=0;i<nc;i++){
         const v=span[i]*s;
+        const edgeRoll=curl*v*v*v*v;
         const wave=10.9*v+1.37*Math.sin(phase+v*2)*still+u*1.9+sweep;
         const fold=Math.cos(wave)*(.017+.051*u)*(1-.52*wet);
         const ripple=still*Math.sin(phase+v*2.6)*billow;
         const notch=tear*hem[(i+(s>0?3:0))%nc]*smooth(u,.84,1);
         const point=vent*(.12*Math.abs(v)-.109*Math.sin(Math.PI*Math.abs(v)));
-        vtx.set(cx+v*width+s*vent*.071+.037*ripple,
-          cy+point+.054*ripple+.108*sweep*v+.072*gust*v*billow+.44*settle*u+notch,
-          cz-.068*v*v+fold-.111*sweep*v+.056*ripple+vent*s*.056-.32*notch);
+        vtx.set(cx+v*width+s*(vent*.071-.062*edgeRoll+.047*fan)+.037*ripple,
+          cy+point+.054*ripple+.108*sweep*v+.072*gust*v*billow+.44*settle*u+notch+.083*edgeRoll+.062*fan,
+          cz-.068*v*v+fold-.111*sweep*v+.056*ripple+vent*s*.056-.32*notch+.118*edgeRoll);
         if(mounted){
           const unwind=smooth(u,0,.49);
           vtx.x+=unwind*v*width*(.44*flowTorso.z-.84);
@@ -609,6 +624,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
         }
         if(!tumble)aboveGround(vtx,clothFrame,clothInv,.024);
         cape.point(panelIndex(s,i,j),vtx);
+       }
       }
     }
     cape.tear(tear);cape.flush();
@@ -627,16 +643,31 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
         const x=.18*turn*lag+mix(strand.x+strand.bend*u,adjacent.x+adjacent.bend*u,clump*.72)+flex*(.19*gust+.041*flutter);
         const y=.084*stepBeat*lag+mix(strand.y,adjacent.y,clump*.66)+mix(strand.lift,adjacent.lift,clump*.73)*Math.sin(u*2.29)+flex*(.038*flutter+.059*air+.058*recoil-.039*kneel-.114*wet-.091*downwash+.083*rush+.137*Math.abs(shock));
         const z=strand.z+u*strand.length+bias*(.108*rush-.041*pressure);
-        // Feather each lock at both ends, including roots revealed by
-        // a crosswind in the front-facing motorcycle camera.
+        const swing=stream*bias*strand.length*Math.sin(phase*.83+.5*k);
+        const center=spine[j].set(x+.089*swing,y+.137*swing,z);
+        if(mounted){
+          center.x+=bias*(strand.length*flowHead.x-.19*gust);
+          center.y+=bias*(.18*wake.air-.06)*strand.length;
+          center.z+=bias*strand.length*(flowHead.z-.51);
+        }
+      }
+      // Transport a flattened ring along each lock. Fixed XY sections
+      // used to collapse to a sheet when the GS blew the hair sideways.
+      wide.set(1,0,0);
+      for(let j=0;j<sections;j++){
+        const u=j/(sections-1),bias=u*u,center=spine[j];
+        tangent.subVectors(spine[Math.min(j+1,sections-1)],spine[Math.max(j-1,0)]).normalize();
+        thin.crossVectors(tangent,wide);
+        if(thin.lengthSq()<1e-6)thin.set(0,1,0).cross(tangent);
+        thin.normalize();
+        wide.crossVectors(thin,tangent);
+        const twist=.38*strand.bend+.61*u*Math.sin(1.55*k+2*u)
+          +.42*stream*bias*Math.sin(6.19*time+.89*k-2.7*u);
+        const ct=Math.cos(twist),st=Math.sin(twist);
         const radius=strand.width*(.13+.87*smooth(u,0,.247))*(1-.98*bias)*(1-.26*wet*u);
         for(let m=0;m<ringSize;m++){
-          vtx.set(x+radius*ringX[m],y+radius*ringY[m],z);
-          if(mounted){
-            vtx.x+=bias*(strand.length*flowHead.x-.19*gust);
-            vtx.y+=bias*(.18*wake.air-.06)*strand.length;
-            vtx.z+=bias*strand.length*(flowHead.z-.51);
-          }
+          const a=radius*ringX[m],b=radius*ringY[m]*(.89-.26*u);
+          vtx.copy(center).addScaledVector(wide,ct*a-st*b).addScaledVector(thin,st*a+ct*b);
           if(!tumble)aboveGround(vtx,hairFrame,hairInv,.024);
           hairMesh.point(strand.first+j*ringSize+m,vtx);
         }
@@ -1219,6 +1250,11 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const stillness=quiet||motion.mounted||f||v?0:(1-presenting)*(1-check)*(1-hold)*(1-Math.abs(stride))*
       (1-aim)**2*(1-flinch)*(1-hit)*(1-crouch*.78)*(1-duck*.7);
     const calm=attention(restingPose,style,t,clamp(stillness,0,1));
+    // Keep eye, shoulder and finger acting local to the rig. A combo uses
+    // the same rhythm as a shot reaction but looks towards the driver.
+    const sync=mounted?clamp(motion.sync||0,0,1):0;
+    const respond=quiet||f||v?0:(1-presenting)*(1-check)*(1-hit)*(1-flinch)*(1-aero)*(1-.79*aim)*(1-.39*hold);
+    reply(answer,style,feedback,sync,along,respond);
     // Bring the support elbow in before raising the eyepiece. The cheek
     // settles last. Timelines are absolute so reverse seeks retrace the arc.
     const liftArc=quiet||f?0:4*aim*(1-aim)*(1-check)*(1-presenting);
@@ -1237,7 +1273,7 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const scan=clamp((motion.gaze??Math.sin(t*1.47)*Math.cos(t*.71))+.8*calm.gaze,-1,1)*(1-.72*aim)*(1-v)*(1-hold);
     const scanY=clamp(motion.gazeY||0,-1,1)*(1-hold);
     const wince=quiet?0:Math.max(smooth(hit,.33,.86),hop(f,0,.14),smooth(flinch,.13,.91),.79*surprise);
-    const grin=Math.max(relief,.13*flinch,success,v*(.31+.45*cue.sway),enter.grin,
+    const grin=Math.max(answer.smile,relief,.13*flinch,success,v*(.31+.45*cue.sway),enter.grin,
       naturalSmile*(1-strain)*(1-aim)*(1-miss)*(1-wince)*alive);
     const sigh=Math.sin(t*(cue.rate+1.74))*strain;
     const scowl=clamp(.22*aero+.22*follow.compress+.12*wake.air+.15*tension+.28*aim+.43*hit+.22*miss+.21*strain+.091*hold,0,.87);
@@ -1246,15 +1282,16 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     eyes.scale.y=Math.max(.042,eyes.scale.y*(1-.79*(enter.pop||0)));
     brows.position.y=.029*astonished+.009*grin-.012*aim+.004*scan-.012*hit+.002*sigh;
     for(const {brow,s} of eyebrows){
-      brow.position.y=.062+.017*s*calm.brow+.014*wake.speech-.016*strike*(s===side)+.019*surprise-.016*wince+.005*dodgeShot*s+.004*cue.sway+.014*miss*s+.007*grin*s-.017*strain-.008*tension-.009*duck-.009*guard*s;
-      brow.rotation.z=-.12*calm.brow+.053*counter+s*(.19*scowl-.253*grin-.262*strain)+.133*miss;
+      brow.position.y=.062+.021*s*answer.brow+.017*s*calm.brow+.014*wake.speech-.016*strike*(s===side)+.019*surprise-.016*wince+.005*dodgeShot*s+.004*cue.sway+.014*miss*s+.007*grin*s-.017*strain-.008*tension-.009*duck-.009*guard*s;
+      brow.rotation.z=-.16*answer.brow-.12*calm.brow+.053*counter+s*(.19*scowl-.253*grin-.262*strain)+.133*miss;
     }
     for(const {pupil,s,eye} of pupils){
-      eye.scale.y=Math.max(.043,1-(s<0?enter.wink+.53*aim:.09*strain));
+      const squint=answer.lid*(miss?.76:s*answer.brow>0?.18:1);
+      eye.scale.y=Math.max(.043,1-squint-(s<0?enter.wink+.53*aim:.09*strain));
       pupil.visible=eye.scale.y*eyes.scale.y>.14;
       // Rotate the iris onto the curved sclera during lateral eye travel.
       // The glints remain embedded at the same depth through a sidelong look.
-      pupil.position.x=.081*s+.012*scan-.009*dodgeShot-.008*evade-.015*glance;
+      pupil.position.x=.081*s+.012*clamp(scan+answer.gaze,-1,1)-.009*dodgeShot-.008*evade-.015*glance;
       pupil.scale.setScalar(1+.11*astonished-.09*hold+.083*surprise);
       pupil.position.y=-.006*check-.003*strain+.002*success+.006*scanY;
       pupil.position.z=-.208+2.45*(pupil.position.x**2-.081**2);
@@ -1273,9 +1310,9 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       lips.needsUpdate=true;
       previousCurve=curve;previousGrin=grin;
     }
-    const speech=Math.max(enter.speech||0,wake.speech,.45*follow.breathe);
+    const speech=Math.max(answer.call,enter.speech||0,wake.speech,.45*follow.breathe);
     mouth.position.y=-.117-.008*speech-.005*astonished;
-    mouth.rotation.z=.052*calm.brow+.078*counter;
+    mouth.rotation.z=.132*answer.brow+.052*calm.brow+.078*counter;
     mouth.position.x=.004*counter;
     mouth.scale.set(1-.19*speech-.31*astonished+grin*.08-miss*.11-kiss*.4-.19*surprise,
       1+1.09*speech+.85*astonished+.44*wince+.32*strain+.193*sigh+.65*surprise+.27*Math.abs(evade),1);
@@ -1472,6 +1509,9 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     head.rotation.x+=calm.pitch+.059*liftArc-.095*wake.nod+.097*strike-.042*recoilBack;
     head.rotation.z+=.69*calm.tilt-.048*liftArc+.159*counter-.035*wake.nod;
     head.rotation.z+=.094*guard-side*.064*tenderArm;
+    head.rotation.x+=answer.pitch;
+    head.rotation.z+=answer.tilt;
+    head.rotation.y+=answer.turn;
     head.rotation.x+=whip*(skull?.22:-.11);
     head.rotation.y+=.226*dodgeShot+.151*evade+.15*side*surprise;
     if(seatWeight){
@@ -1699,10 +1739,10 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       const reach=(s<0?.091:.062)*aim+.031*crouch;
       const shrug=(enter.shrug||0)*s;
       const brace=Math.max(0,guard*s);
-      const shrugY=.039*follow.slide*s-.026*aero+.018*plant.roll*s+liftChest+.024*liftArc+.018*wake.clamp+.015*calm.brow*s
+      const shrugY=.054*answer.shrug*s+.039*follow.slide*s-.026*aero+.018*plant.roll*s+liftChest+.024*liftArc+.018*wake.clamp+.015*calm.brow*s
         +.013*wake.buffet*(1-.71*wake.clamp)-.025*strike*(s===side)+.047*brace+.023*duck+.019*kick*(s>0?1:.34)
         -(s===side?.049*tenderArm:0)+.068*shrug+.04*wince+.027*flinch+.02*surprise-.045*shoulder*(s===side);
-      const rollIn=.032*brace+.016*(s<0?grip:workBolt)+.042*shrug+.04*seatWeight*(s<0?1:-.42)+.028*flinch;
+      const rollIn=.026*answer.shrug*s+.032*brace+.016*(s<0?grip:workBolt)+.042*shrug+.04*seatWeight*(s<0?1:-.42)+.028*flinch;
       start.set(s*(.275*cue.shoulder-.022*aim),.441+shrugY,
         -reach*(1-slack)-rollIn+.046*side*s*hitPulse).applyMatrix4(torso.matrix);
       end.set(s>0?.037:-.053,s>0?-.105:heavy?-.137:-.088,s>0?-.226:-.47+cue.grip*(1-.63*aim));
@@ -1724,7 +1764,10 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
       for(let n=0;n<digits.length;n++){
         const gestureFinger=s<0?(n<2?peace+lift:0)+(n===0?point:0):0;
         const relax=s<0?openGrip*(.38+.085*n)+(n===0?(enter.beckon||0)*.54:0):Math.max(follow.fingers*(.88-.09*n),workBolt*(n===0?.23:.57)*(1-.81*follow.latch));
-        const stretch=Math.min(1,relax+(s<0&&enter.signal===3&&n===0?presenting*(.67+enter.wave*3):0)+openPalm+gestureFinger+.89*reachEdge+
+        // Lift the trigger finger as the shoulder relaxes. The palm
+        // stays locked, and a manual bolt action takes precedence.
+        const indexLift=s>0&&!n?.72*answer.release*(1-workBolt):0;
+        const stretch=Math.min(1,Math.max(indexLift,relax)+(s<0&&enter.signal===3&&n===0?presenting*(.67+enter.wave*3):0)+openPalm+gestureFinger+.89*reachEdge+
           .83*warm+letGo*(.91-.075*n)-.18*open);
         const curl=(s>0&&!n?.69+.49*kick+.14*tension:1.29+.069*n+.081*tension)*s*(1-stretch);
         const spread=(s<0&&n<2?(n?-.327:.327)*peace:0)+s*recoilHand*(n-1.5)*.13;
@@ -2014,8 +2057,8 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
     const settle=motion.tumble||air?0:clothFall;
     const lateral=stride-.52*braking+tuck*(motion.dir||1)*.49+1.56*whirl+.64*evade;
     const gust=wind+2.2*whirl*Math.sin(pivotTurn);
-    const turnWake=.64*follow.slide-.35*follow.recover-.62*lag+.34*calm.turn+.21*counter+.22*liftArc+.116*wake.ripple+.79*braking+.55*guard-.47*glance+.49*whirl+.73*side*recoilPain-.46*peek-.51*side*whip;
-    const stepBeat=.29*wake.ripple+.87*speed*Math.cos(phase*2-.5)+.68*duck-.48*bodyImpact+.61*bounce;
+    const turnWake=.75*answer.turn-.49*answer.tilt+.64*follow.slide-.35*follow.recover-.62*lag+.34*calm.turn+.21*counter+.22*liftArc+.116*wake.ripple+.79*braking+.55*guard-.47*glance+.49*whirl+.73*side*recoilPain-.46*peek-.51*side*whip;
+    const stepBeat=.55*answer.shrug+.29*wake.ripple+.87*speed*Math.cos(phase*2-.5)+.68*duck-.48*bodyImpact+.61*bounce;
     drape(clock,gust,lateral,kick+hitPulse+(enter.toss||0)*1.56+1.43*whirl,crouch,tuck,air,settle,motion.tumble,quiet,wet,shock,rotor,rush,Math.max(Math.abs(shock),blast&&f?.88:0,smooth(damage,.23,.94)),mounted,turnWake,stepBeat);
     for(let j=0;j<2;j++) {
       const {geometry,pos}=tails[j];
@@ -2024,12 +2067,18 @@ export function makeFighter(enemy=false, style=0, weapon=0, paint=0, kit={}) {
         const u=i/8, wave=clock*5.6-u*7+j, flutter=quiet?0:1-settle;
         const cross=clamp(wind*.139-.67*lateral,-1,1);
         const width=(j?.051:.079)*(1-.31*u);
+        // Turn the ribbon about the airflow, so one face catches light
+        // while the other curls under. The knot remains pinned.
+        const twist=u*flutter*(1-.69*wet)*(.37+.52*wake.air+.23*Math.abs(cross))
+          *Math.sin(wave*1.34+.77*j);
+        const sideCurl=width*Math.sin(twist),height=width*Math.cos(twist);
+        const sideFlow=mounted?flowTorso.x:cross;
         const lag=flutter*u*u*(1-.49*wet)*Math.sin(u*(2.19+j*.72));
         for(let k=0;k<3;k++){
           const v=k-1;
-          vtx.set(-.104+.17*lag*turnWake+u*(reach*cross+.066*flutter*Math.sin(wave))+v*u*.045,
-            .565+.073*lag*stepBeat-u*(.118+j*.213-.14*speed-.12*kick+.114*wet+.113*rotor-.114*rush-.17*Math.abs(shock))+flutter*u*(.078*Math.sin(wave)+.025*Math.cos(clock*7+u*3))+v*width,
-            .212+u*(.63+.163*j-.18*Math.abs(cross))+.114*Math.sin(u*pi*1.3)+v*.018*Math.cos(wave)*flutter+(k===1?.014:0));
+          vtx.set(-.104+.17*lag*turnWake+u*(reach*cross+.066*flutter*Math.sin(wave))+v*(u*.045+sideCurl*(mounted?flowTorso.z:1)),
+            .565+.073*lag*stepBeat-u*(.118+j*.213-.14*speed-.12*kick+.114*wet+.113*rotor-.114*rush-.17*Math.abs(shock))+flutter*u*(.078*Math.sin(wave)+.025*Math.cos(clock*7+u*3))+v*height,
+            .212+u*(.63+.163*j-.18*Math.abs(cross))+.114*Math.sin(u*pi*1.3)+v*(.018*Math.cos(wave)*flutter-sideCurl*sideFlow)+(k===1?.014:0));
           if(mounted){
             vtx.x+=u*reach*(flowTorso.x-cross);
             vtx.y+=u*u*(.214*wake.air-.126+.038*wake.ripple*(1-.4*wet));

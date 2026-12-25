@@ -73,6 +73,73 @@ function cover(b,c,x,y,d,profile){
  }
  for(let i=1;i<7;i++)b.tri(c,last[0],last[i],last[i+1]);
 }
+// Crown the projector cover above the emitters. The 1300 shares one
+// swept lens across its X while the Adventure uses two different bores.
+// Keep all the glazed surfaces in the windscreen pass.
+function optics(glass,metal,light,gs,low){
+ const count=low?12:20;
+ for(const d of gs?[0]:sides){
+  const cy=gs?2.23:2.248,cz=d*.209;
+  const h=gs?.224:d<0?.205:.161,w=gs?.423:h;
+  const pt=(a,k,lip=0)=>{
+   const y=cos(a),z=sin(a);
+   const x=2.173-(gs?.109+.052*z*z:.055)*k*k+lip;
+   return [x,cy+y*k*h*(gs?.78+.56*z*z:1),cz+z*k*w];
+  };
+  for(let i=0;i<count;i++){
+   const a=2*Math.PI*i/count,b=2*Math.PI*(i+1)/count;
+   const u=pt(a,1),v=pt(b,1),m=pt(a,.73),n=pt(b,.73);
+   const top=cos((a+b)/2);
+   glass.tri(top>.32?0xe3f7ff:0xb6dcee,pt(a,0),m,n);
+   glass.quad(top>.55?0xc8efff:0x5983a2,m,u,v,n);
+   metal.quad(top>.33?silver:steel,u,pt(a,1.09),pt(b,1.09),v);
+   metal.quad(graphite,pt(a,1.09),pt(a,1.09,-.096),pt(b,1.09,-.096),pt(b,1.09));
+   if(top>.58&&sin(a)<.4)light.quad(0xddfaff,pt(a,.86,.002),pt(a,.927,.002),pt(b,.927,.002),pt(b,.86,.002));
+  }
+ }
+}
+
+// Work in coordinates along the upswept silencer, preserving the same
+// slope for bevels, fasteners, heat shield and the recessed twin outlets.
+function muffler(metal,guard,low){
+ const pt=(u,v,z)=>[-1.8-.943*u+.333*v,1.12+.333*u+.943*v,.465+z];
+ const n=low?8:12;
+ function rings(profile,offset=0){
+  let previous;
+  for(const [u,h,w,color] of profile){
+   const ring=[];
+   for(let i=0;i<n;i++){
+    const a=(i+.5)*2*Math.PI/n;
+    ring.push(pt(u,offset+h*cos(a),w*sin(a)));
+   }
+   if(previous)for(let i=0;i<n;i++){
+    const j=(i+1)%n;
+    metal.quad(color,previous[i],ring[i],ring[j],previous[j]);
+   }
+   previous=ring;
+  }
+ }
+ rings([[-.75,.1,.1],[-.59,.205,.169,0xb39171],[-.542,.222,.184,silver],
+  [-.49,.222,.184,graphite],[.47,.242,.199,titanium],[.493,.247,.204,silver],
+  [.553,.247,.204,graphite],[.638,.215,.187,steel],[.672,.208,.162,carbon]]);
+ for(const d of sides){
+  rings([[.647,.098,.102],[.709,.092,.096,0x73647e],[.763,.097,.099,0xb29674],
+   [.781,.081,.083,silver],[.781,.069,.071,titanium],[.682,.064,.066,0x181923]],d*.097);
+ }
+ metal.solid(tube,carbon,...pt(.66,0,0),.207,.018,.16,rot(0,0,1.231));
+ const a=pt(-.505,.04,.17),b=pt(-.418,.139,.161),c=pt(.416,.153,.192),
+  e=pt(.471,.043,.205),f=pt(.334,-.121,.201),g=pt(-.369,-.102,.178);
+ const i=pt(-.466,.016,.203),j=pt(.45,.019,.241);
+ guard.quad(silver,b,c,j,i);
+ guard.quad(titanium,i,j,f,g);
+ guard.tri(steel,b,i,a);guard.tri(steel,c,e,j);
+ for(const k of sides)guard.solid(bolt,graphite,...pt(.318*k,.032,.224+.013*k),.029,.034,.029,front);
+ if(!low)for(let r=0;r<4;r++){
+  const u=-.24+r*.117;
+  beam(guard,graphite,pt(u,-.061,.213+.023*u),pt(u+.067,.018,.234+.04*u),.029);
+ }
+}
+
 export function boxer85(ctx,parent,model,colors){
  const {batch,low,hull,unlit}=ctx,wet=ctx.map===46;
  const [primary,trim,base]=colors,gs=model===1;
@@ -113,7 +180,21 @@ export function boxer85(ctx,parent,model,colors){
    guard.solid(tube,silver,1.325,1.745,.622*d,.124,.051,.124,along);
    night.solid(tube,0xffe6a8,1.36,1.745,.622*d,.101,.037,.101,along);
   }
-  guard.box(graphite,.247,.725,1.028*d,.329,.09,.102);
+  // A folded bash plate wraps the lower guard with a sacrificial slider.
+  const plate=(color,...points)=>{
+   if(d<0)points.reverse();
+   guard.quad(color,...points);
+  };
+  const p=(x,y,z)=>[x,y,z*d];
+  plate(titanium,p(-.083,.698,1.047),p(.638,.697,1.05),p(.744,.858,1.04),p(-.132,.89,1.038));
+  plate(silver,p(-.132,.89,1.038),p(.744,.858,1.04),p(.646,.895,.953),p(-.121,.923,.944));
+  plate(steel,p(-.045,.619,.718),p(.594,.619,.717),p(.638,.697,1.05),p(-.083,.698,1.047));
+  guard.box(graphite,.247,.708,1.063*d,.395,.094,.075);
+  for(const k of sides)guard.solid(bolt,graphite,.286+.313*k,.803,1.048*d,.032,.031,.032,front);
+  for(let j=0;j<3;j++)guard.box(ink,.162+.126*j,.801,1.046*d,.081,.043,.014,-.13);
+  // Trim along the tank ridge catches the sky above the knee cutout.
+  beam(body,gs?trim:silver,[.425,2.203,(w+.022)*d],[.878,2.281,(w+.022)*d],.021);
+  beam(body,gs?trim:silver,[.878,2.281,(w+.022)*d],[1.235,2.204,(w+.022)*d],.021);
   // Fin slots under the side scoops and folded tank graphics.
   face.box(carbon,1.019,1.746,.491*d,.453,.492,.127,-.26);
   for(let i=0;i<(low?5:9);i++)b.box(steel,.881+i*.029,1.625+i*(low?.063:.036),.562*d,.344,.016,.023,-.14);
@@ -166,15 +247,8 @@ export function boxer85(ctx,parent,model,colors){
  for(let j=0;j<6;j++)b.box(ink,.689,.639,.104*(j-2.5),.104,.094,.052,.22);
  // High brushed can with a heat shield and twin recessed outlets.
  bend(b,bronze,[[-.232,.584,.207],[-.641,.596,.384],[-1.044,.746,.468],[-1.247,.891,.489]],.09,low);
- const pipe=rot(0,0,1.231);
- b.solid(tube,graphite,-1.797,1.118,.465,.206,1.447,.171,pipe);
- b.solid(tube,titanium,-1.802,1.121,.465,.211,1.179,.178,pipe);
- for(const dx of [-.55,-.353,.397,.58])b.solid(tube,Math.abs(dx)>.48?silver:ink,-1.8+dx,1.12-.353*dx,.465,.224,.058,.194,pipe);
- guard.box(silver,-1.76,1.141,.643,.91,.126,.033,-.34);
- for(const k of sides){
-  b.solid(tube,steel,-2.484+.031*k,1.373+.081*k,.465,.092,.106,.092,pipe);
-  b.solid(tube,carbon,-2.523+.031*k,1.389+.081*k,.465,.069,.111,.069,pipe);
- }
+ muffler(b,guard,low);
+ optics(shield,b,lamp,gs,low);
  put(parent,b,'boxer-engine',alloy);
  put(parent,guard,'tubular-guards',alloy);
  put(parent,body,gs?'gs-1300-tank':'adventure-1250-tank',low?paint:wet?raincoat:lacquer).castShadow=true;

@@ -1,5 +1,18 @@
 import {apiURL} from './endpoint.js';
 import {t} from './i18n.js';
+import {arenas,skyline} from './rules.js';
+
+// History stays on this device. Only four bounded IDs accompany a ticket.
+// A cancelled search or a lost reply should not consume a destination.
+function recent125(){
+ try{
+  const ids=JSON.parse(localStorage.getItem('sr.recent125'));
+  return ids.filter(m=>Number.isInteger(m)&&arenas[m]).slice(0,4);
+ }catch{return []}
+}
+function remember125(map){
+ try{localStorage.setItem('sr.recent125',JSON.stringify([map,...recent125().filter(m=>m!==map)].slice(0,4)))}catch{}
+}
 
 // One ticket per tap, including retries on dropped acknowledgements. Do not
 // start a local bot behind the server's back on a late human assignment.
@@ -18,11 +31,12 @@ export async function ping89(){
  const start=performance.now();
  try{await mmPost('/api/match',{op:'ping'});latency89=Math.max(1,Math.round(performance.now()-start))}catch{}
 }
-export function findMatch({mode,party,again=false,loadout,name,title,level,key,cooperative=false,onMatch,onCancel}){
+export function findMatch({mode,party,again=false,shuffle='world',onPreview,loadout,name,title,level,key,cooperative=false,onMatch,onCancel}){
+ const recent=shuffle?recent125():[];
  const panel=document.createElement('dialog');
  panel.className='find86';
  panel.setAttribute('aria-labelledby','mm86-heading');
- panel.innerHTML=`<div class="mm86-label"></div>
+ panel.innerHTML=`<div class="mm86-label"></div><div class="draw125" hidden><span></span></div>
  <div class="mm86-dial" aria-hidden="true"><svg viewBox="0 0 110 110">
  <circle cx="55" cy="55" r="45"/><circle class="mm86-time" cx="55" cy="55" r="45" pathLength="100"/>
  <path d="M55 0v17M55 93v17M0 55h17M93 55h17"/></svg><b>5</b></div>
@@ -37,6 +51,19 @@ export function findMatch({mode,party,again=false,loadout,name,title,level,key,c
  let ticket,closed=false,clock,poll,until,attempts=0,count=0,waiting=false,expires=0;
  if(mode==='pair')panel.classList.add('mm97-party');
  label.textContent=title||t('Hızlı eşleşme','Quick match');
+ const banner=el('.draw125');
+ if(shuffle){
+  banner.hidden=false;
+  el('.draw125 span').textContent=shuffle==='gs'?t('Rastgele rota · BMW GS','Random route · BMW GS'):
+   t('Rastgele harita','Random map')+'  /  '+arenas.length;
+ }
+ let proposed;
+ function prepare(map){
+  if(!shuffle||!Number.isInteger(map)||!arenas[map]||map===proposed)return;
+  proposed=map;
+  banner.style.setProperty('--horizon','url("'+skyline(map)+'")');
+  onPreview?.(map);
+ }
  document.body.append(panel);
  function stop(){
   clearTimeout(poll);clearInterval(clock);
@@ -94,7 +121,7 @@ export function findMatch({mode,party,again=false,loadout,name,title,level,key,c
   const sent=performance.now();
   let data;
   try{
-   data=await mmPost('/api/match',op==='find'?{op:mode==='pair'?'party':op,ticket:id,mode,party,again,loadout,name,level,key,ping:latency89||navigator.connection?.rtt||0}:{op,ticket:id});
+   data=await mmPost('/api/match',op==='find'?{op:mode==='pair'?'party':op,ticket:id,mode,party,again,shuffle,recent,loadout,name,level,key,ping:latency89||navigator.connection?.rtt||0}:{op,ticket:id});
   }catch(e){
    if(closed||id!==ticket)return;
    const active=e.message==='active'||e.message==='party_missing';
@@ -114,10 +141,13 @@ export function findMatch({mode,party,again=false,loadout,name,title,level,key,c
   }
   if(closed||id!==ticket)return;
   if(data.found){
+   if(data.shuffle&&Number.isInteger(data.map)){
+    remember125(data.map);prepare(data.map);
+   }
    remove();onMatch({...data,ticket:id,rtt:performance.now()-sent});return;
   }
   if(!data.waiting){remove();onCancel?.();return}
-  attempts=0;
+  attempts=0;prepare(data.preview);
   if(data.invite){
    expires=performance.now()+Math.max(0,data.remaining-(performance.now()-sent)/2);
    if(waiting){poll=setTimeout(()=>search('poll',id),680);return}

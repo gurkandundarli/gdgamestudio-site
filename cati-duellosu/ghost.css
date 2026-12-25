@@ -36,7 +36,7 @@
 .gh-game canvas{
  max-width:100%;height:auto;aspect-ratio:1;display:block;cursor:crosshair;touch-action:none;
  border-radius:14px;box-shadow:inset 0 0 0 2px #6eb5cb75,inset 0 0 60px #02122c;
- background:linear-gradient(#668deb16 1px,transparent 1px) center/10% 10%,linear-gradient(90deg,#668deb16 1px,transparent 1px) center/10% 10%,linear-gradient(#021b34af,#052448bf),url(arena1.avif) center/cover;
+ background:linear-gradient(#668deb16 1px,transparent 1px) center/10% 10%,linear-gradient(90deg,#668deb16 1px,transparent 1px) center/10% 10%,linear-gradient(#021b34af,#052448bf),var(--sky125,url(arena1.avif)) center/cover;
 }
 .gh-game canvas:focus-visible{outline:2px solid #69eadc;outline-offset:1px}
 .gh-hud{width:min(100%,590px);justify-content:space-between;padding:8px 12px;border-radius:11px;background:#06162de6;font:800 clamp(16px,2.6vmin,23px)/1 var(--head);min-width:0}

@@ -96,7 +96,7 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
    '<p class="c95-help"></p>'+
    (invite?'<p class="invite105">'+t('Takım daveti','Team invitation')+' · '+invite+'</p>':'')+
    (resume?.token&&resume?.code?btn('resume',t('Maça dön','Resume')+' · '+String(resume.code).replace(/[^A-Z0-9]/g,"").slice(0,6),'primary95'):'')+
-   btn('quick',t('Hızlı eşleşme','Quick match')+'　·　5 s','primary95')+
+   btn('quick',t('Hızlı eşleşme · Rastgele','Quick match · Random')+' · 5 s','primary95')+
    btn('host',t('Arkadaş odası kur','Create private room'))+
    '<div class="c95-pair"><input maxlength="6" autocomplete="off" aria-label="'+t('Oda kodu','Room code')+'" placeholder="'+t('ODA KODU','ROOM CODE')+'">'+btn('join',t('Katıl','Join'))+'</div>'+
    '<p class="c95-note" role="status"></p></div>';
@@ -109,7 +109,7 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
    t('Rakibi vurarak yavaşlat. Atak için sürücüyle birlikte onay ver. İki saniye hızlanırken ateş edemezsin.','Hit to slow your rival. Both riders tap Boost for two seconds of speed without firing.'):
    t('750 metreyi ilk bitiren kazanır. Gaz ver ve çizgiyi tut. İkiniz de Atak’a basınca motor iki saniye hızlanır.','First to 750 m wins. Hold the gas and follow the line. Both riders tap Boost for two seconds of speed.')):role?t('Hedefe dokun. İşaretle ve ateş et. Telsizle sürücüden çizgiyi tutmasını iste.','Tap to aim. Mark and fire. Call your driver to hold the line.'):
    t('Sarı çizgiyi yeşil alanda tut. Denge dolunca dokun ve artçının nişanını 2,5 saniye dengele.','Keep yellow inside green. Tap a full stability meter for 2.5 seconds of steady aim.'));
-  text('.c95-note',error||t('5 sn sonra boş koltuklara botlar geçer.','Bots take empty seats after 5 seconds.'));
+  text('.c95-note',error||t('Seçtiğin rota özel odada geçerli. Hızlı maçta boş koltuklara 5 sn sonra botlar oturur.','Your selected route applies to private rooms. In quick matches, bots fill free seats after 5 s.'));
  }
  // The countdown is also a loading budget. Don't put 2 rigs, road, render
  // targets and camera programs on the first playable frame.
@@ -124,7 +124,7 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
    ()=>arena.warmShaders()
   ];
   function step(){
-   if(session!==key||!active||state?.phase!=='wait'||document.hidden)return;
+   if(session!==key||!active||state?.phase!=='wait'||gear.map!==map||gear.night!==night||document.hidden)return;
    tasks.shift()();
    if(tasks.length)schedule();
   }
@@ -140,7 +140,7 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
    ui.innerHTML='<div class="c95-card">'+closeBtn()+'<small>'+mode()+'　·　'+route(state.map)+'</small><h2></h2>'+
     (state.private?btn('copy',code+'　⧉','code95'):'')+
     '<div class="c95-roster">'+[0,1,2,3].map(i=>'<div><b>'+('AB'[i>>1])+'　'+job(i)+'</b><span></span></div>').join('')+'</div>'+
-    (state.private?btn('share',t('Davet bağlantısını kopyala','Copy invite link'))+btn('pair',t('Rakip ekip bul · 5 sn','Find opponents · 5 s'),'primary95'):'')+
+    (state.private?btn('share',t('Davet bağlantısını kopyala','Copy invite link'))+btn('pair',t('Rakip bul · Rastgele rota','Rivals · Random route'),'primary95'):'')+
     btn('start',t('Geri sayımı başlat','Start countdown'),'primary95')+'<p class="c95-note" role="status"></p></div>';
   }
   text('h2',state.deadline?t('Eşleşme','Matching')+' · '+time(state.deadline-clock())+' s':t('Arkadaş odası','Private room'));
@@ -171,7 +171,7 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
   if(op==='resume')seq=resume.seq||0;
   busy=true;text('.c95-note',t('Bağlanıyor…','Connecting…'));
   try{
-   const response=await post(op==='resume'?{op:'sync',token,code,seq:++seq}:{op,role,code,token,map,night,sprint,name:player,loadout:hub.loadout()});
+   const response=await post(op==='resume'?{op:'sync',token,code,seq:++seq}:{op,role,code,token,map,night,sprint,shuffle:op==='quick',name:player,loadout:hub.loadout()});
    if(key!==session){if(op!=='resume')post({op:'leave',code:response.code,token:issued},true).catch(()=>{});return}
    busy=false;receive(response);
   }catch(e){
@@ -216,6 +216,10 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
   }
  }
  function receive(data){
+  if(data.map!==map||data.night!==night){
+   ui.style.setProperty('--road','url('+(data.map===46?'toros75.avif':skyline(data.map))+')');
+   if(data.phase==='wait'&&q('.c95-roster')){release?.();release=null;ui.replaceChildren()}
+  }
   state=data;seenAt=now();epoch=data.now;seq=Math.max(seq,data.seq);code=data.code;role=data.seat%2;map=data.map;night=data.night;sprint=!!data.sprint;
   if(data.phase==='end'){
    queuedShot=pending=null;
@@ -267,7 +271,7 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
    '<div class="figures105">'+cell(stats.speed+' km/h',t('En yüksek hız','Top speed'))+
    cell(stats.line+'%',t('İdeal çizgi','On line'))+cell(b.passes,t('Sollama','Passes'))+
    cell(b.hits+' / '+b.shots,t('İsabet','Hits'))+cell(b.heads||0,t('Kafa vuruşu','Headshots'))+cell(b.links||0,t('Dengeli isabet','Steady hits'))+'</div>'+
-   '<p class="best105">'+t('Ortak atak','Team boosts')+' '+(b.attacks||0)+'　·　'+t('Rekorlar','Bests')+' '+stats.record.speed+' km/h · '+stats.record.passes+' '+t('sollama','passes')+'</p>'+
+   '<p class="best105">'+t('Atak','Boosts')+' '+(b.attacks||0)+' · '+t('Kombo','Combos')+' '+(b.combos||0)+'　·　'+t('Rekorlar','Bests')+' '+stats.record.speed+' km/h · '+stats.record.passes+' '+t('sollama','passes')+'</p>'+
    (tape?.duration>250?btn('review',t('Maçı izle','Watch replay')+'　·　'+(tape.duration/1000).toFixed(1)+' s','film105'):'')+
    '<div class="c95-pair">'+btn('same',t('Rövanş','Rematch'),'primary95')+btn('swap',t('Rolleri değiştir','Swap roles'))+'</div>'+
    '<p class="vote105" role="status">'+t('Rövanş için herkes onay verir. Rol değişimini iki takım arkadaşı da seçmeli.','All players must agree to a rematch. Both teammates must choose to swap roles.')+'</p>'+
@@ -339,7 +343,7 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
    '<div class="stead105">'+btn('brace','')+'</div>'+
    '<div class="attack115">'+btn('attack',t('Atak','Boost'))+'</div>'+
    '<div class="split115" role="status"></div>'+
-   '<div class="c95-fps"></div><div class="c95-note"></div><div class="c95-tip"></div><div class="c95-badge"></div><div class="c95-mark"></div><div class="c95-aim"></div>'+
+   '<div class="c95-fps"></div><div class="c95-note"></div><div class="c95-tip"></div><div class="c95-badge"><span></span><i class="mag125" aria-hidden="true"><i></i><i></i><i></i><i></i></i></div><div class="c95-mark"></div><div class="c95-aim"></div>'+
    '<div class="track105" aria-hidden="true"><i></i><b></b></div>'+
    '<div class="c95-base"><div class="c95-line"><b></b><i></i></div><div class="c95-info"></div></div>'+
    '<div class="c95-left">'+(role?btn('mark',t('İşaretle','Mark'))+btn('reload',t('Doldur','Reload')):btn('left','◀')+btn('right','▶'))+'</div>'+
@@ -425,16 +429,27 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
   text('.c95-top strong',sprint?elapsed.toFixed(1)+' s':time(state.end-Math.max(at,state.begin))+' s');
   const prep=time(state.begin-at);
   const impact=offense=>sprint?(offense?t('Rakip yavaşladı','Rival slowed'):t('Yavaşladın','Slowed')):'−'+(offense?a:b).last.damage+' HP';
-  text('.c95-tip',prep?job(role)+'　·　'+prep:age(a)<.7?(a.last.damage?impact(true):t('Iska','Miss')):age(b)<.7&&b.last.damage?impact(false):'');
-  q('.c95-tip').classList.toggle('warn95',!prep&&age(a)>=.7);
+  const combo=a.syncUntil>at,relay=!activeAttack&&a.relay>at;
+  text('.c95-tip',prep?job(role)+'　·　'+prep:combo?t('Kombo · +1 mermi','Combo · +1 round'):age(a)<.7?(a.last.damage?impact(true):t('Iska','Miss')):age(b)<.7&&b.last.damage?impact(false):'');
+  q('.c95-tip').classList.toggle('warn95',!combo&&!prep&&age(a)>=.7);
+  q('.c95-tip').classList.toggle('sync125',combo);
   const tip=role?t('İşaretle · Doldur · Ateş','Mark · Reload · Fire')+'　M / R / '+t('Boşluk','Space'):t('Sarı çizgiyi yeşil alanda tut','Keep the yellow line inside the green zone');
   text('.c95-note',failed||now()-seenAt>1200?t('Yeniden bağlanıyor…','Reconnecting…'):prep?(sprint?t('750 m · İsabetler rakibi yavaşlatır','750 m · Hits slow the rival'):t('75 sn · Önce can, eşitlikte mesafe','75 s · Most HP wins, then distance')):
-   activeAttack?t('Atak · Ateş kapalı','Boost · Fire locked'):a.offer>at?(a.ask===state.seat?t('Ekip arkadaşın bekleniyor','Waiting for teammate'):t('Atak için onayla','Accept the boost')):
+   activeAttack?t('Atak sonrası isabet → +1 mermi','Hit after boost → +1 round'):
+   relay?t('İsabet → +1 mermi · ','Hit → +1 round · ')+((a.relay-at)/1000).toFixed(1)+' s':a.offer>at?(a.ask===state.seat?t('Ekip arkadaşın bekleniyor','Waiting for teammate'):t('Atak için onayla','Accept the boost')):
    a.mark>at?(sprint?t('İşaretli · Daha uzun yavaşlama','Marked · Longer slowdown'):t('İşaretli · +6 hasar','Marked · +6 damage')):b.mark>at?t('Hedef sensin','You are marked'):elapsed<4&&(!role||matchMedia('(pointer:fine)').matches)?tip:'');
   const speed=Math.round(a.speed*3.6)+' km/h',ammo=a.reload>at?t('Doluyor ','Loading ')+time(a.reload-at):a.ammo+' / 4';
   text('.c95-info',job(role)+'　·　'+(role?ammo:speed));
   const diff=Math.round(a.distance-b.distance-(sprint?0:2)*(team?-1:1));
-  text('.c95-badge',role?speed:(diff>0?'+':'')+diff+' m　·　'+t('Sollama ','Passes ')+a.passes);
+  const badge=q('.c95-badge'),mag=q('.mag125');
+  if(mag.dataset.ammo!==String(a.ammo)){
+   mag.dataset.ammo=a.ammo;
+   for(let i=0;i<4;i++)mag.children[i].classList.toggle('filled',i<a.ammo);
+  }
+  mag.classList.toggle('loading',a.reload>at);
+  badge.classList.toggle('relay125',relay);
+  if(relay)badge.style.setProperty('--relay',Math.ceil((a.relay-at)/35)+'%');
+  text('.c95-badge span',role?speed:a.reload>at?t('Artçı dolduruyor','Gunner reloading'):(diff>0?'+':'')+diff+' m · '+t('Sollama ','Passes ')+a.passes);
   if(role){
    button('fire').disabled=activeAttack||!!prep||!a.ammo||a.ready>at||!!a.reload;
    button('reload').disabled=!!prep||!!a.reload||a.ammo===4;
@@ -528,7 +543,7 @@ export function openCrew95({hub,map,night,invite='',acquire,back,beep=()=>{}}){
   if(playing){if(['mark','reload','fire'].includes(id))command(id);return}
   if(id==='again'){cleanup(true);invite='';menu();return}
   if(id==='copy'){navigator.clipboard?.writeText(code).then(()=>text('.code95',code+'　✓')).catch(()=>{});return}
-  if(id==='start'||id==='pair'){if(!pending){pending={op:id};poll()}return}
+  if(id==='start'||id==='pair'){if(!pending){pending={op:id,shuffle:id==='pair'};poll()}return}
   if(busy)return;
   beep();
   if(id==='classic'||id==='sprint'){sprint=id==='sprint';menu()}

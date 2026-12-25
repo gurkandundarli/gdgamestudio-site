@@ -181,3 +181,11 @@
  .garage115 .c95-help{font-size:14px}
  .crew95 .garage115 button,.crew95 .garage115 input{min-height:40px;padding:6px}
 }
+.c95-hud .c95-badge{display:inline-flex;align-items:center;gap:9px;white-space:nowrap}
+.c95-badge .mag125{display:flex;gap:3px;border-left:1px solid #8fb7cf75;padding-left:9px}
+.mag125 i{display:block;width:5px;height:12px;background:#9bb5cb50;border-radius:50% 50% 1px 1px}
+.mag125 i.filled{background:#ffdd87}
+.mag125.loading i{background:#ffa993}
+.c95-hud .relay125{border-color:#91ffe8;background:linear-gradient(to right,#126155ed var(--relay),#05182cec var(--relay))}
+.c95-hud .sync125{border:1px solid #5bf3d4;color:#82ffde;background:#08252bea;font-size:1.3em;white-space:nowrap}
+.crew95 .garage115 button[data-act=quick]{font-size:clamp(17px,4.7vw,22px)}

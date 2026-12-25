@@ -30,7 +30,7 @@ export function clipRecorder(windowMs=6500){
     const b=frame.bikes[team^side],at=frame.at-frames[0].at;
     if(b.last?.damage&&b.last.at>seen[side]){
      seen[side]=b.last.at;
-     events.push({side,at,word:b.last.head?t('Kafa vuruşu','Headshot'):t('İsabet','Hit')});
+     events.push({side,at,word:b.last.combo?t('Takım kombosu','Team combo'):b.last.head?t('Kafa vuruşu','Headshot'):t('İsabet','Hit')});
     }
     if(b.tuck>boost[side]){boost[side]=b.tuck;events.push({side,at,word:t('Atak','Boost')})}
     if(b.passes>passes[side]){passes[side]=b.passes;events.push({side,at,word:t('Sollama','Pass')})}
@@ -57,10 +57,11 @@ export function crewPose(g,a,b,at,begin,view,call){
  const elapsed=Math.max(0,at-begin)*.001;
  const recoil=v=>v.last&&at>=v.last.at?clamp(1-(at-v.last.at)*.0032):0;
  const brace=v=>clamp(((v.assist||0)-at)/300)*clamp((at+2500-(v.assist||0))/180);
+ const sync=v=>v.syncUntil&&at>=v.syncUntil-1100?clamp((v.syncUntil-at)/1100):0;
  const vocal=call&&at>=call.at?clamp((call.at+1400-at)/250):0;
  return Object.assign(g,{crewAt:at,crew95:[a,b],px:a.x,ex:b.x,ps:a.steer,es:b.steer,me:a.hp,them:b.hp,ammo:a.ammo,
   pAccel:a.accel,eAccel:b.accel,pStop:Math.max(0,-a.accel),eStop:Math.max(0,-b.accel),
-  pTuck:tuck115(a,at),eTuck:tuck115(b,at),pBrace:brace(a),eBrace:brace(b),pRadio:vocal,eRadio:0,
+  pSync:sync(a),eSync:sync(b),pTuck:tuck115(a,at),eTuck:tuck115(b,at),pBrace:brace(a),eBrace:brace(b),pRadio:vocal,eRadio:0,
   pGesture:a.mark>at?clamp(1-(a.mark-2600-at)/1000):0,eGesture:b.mark>at?clamp(1-(b.mark-2600-at)/1000):0,
   injured:b.last?.damage? .45*recoil(b):0,stun:a.last?.damage? .32*recoil(a):0,
   pLoad:a.reload?elapsed+(a.reload-at)/1000-1.9:-10,eLoad:b.reload?elapsed+(b.reload-at)/1000-1.9:-10,

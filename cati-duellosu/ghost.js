@@ -1,4 +1,5 @@
 import {t} from './i18n.js';
+import {arenas,skyline} from './rules.js';
 import {apiURL} from './endpoint.js';
 import {findMatch} from './match86.js';
 import {trialBeat,trialMax,trialTotal,trialTarget,trialScore} from './trial.js';
@@ -120,7 +121,7 @@ export function openGhost({container,hub,beep=()=>{},code}){
     cancelSearch=null;
     if(closed)return;
     const {seed,rival,start}=data.ghost;
-    play({seed,quick:true,lead:start-data.now-Math.min(200,(data.rtt??0)/2),ticket:rival==null?null:data.ticket,
+    play({seed,map:data.map,quick:true,lead:start-data.now-Math.min(200,(data.rtt??0)/2),ticket:rival==null?null:data.ticket,
      rival:rival==null?botRun(seed):{name:rival,points:0,trace:[]}});
    },
    onCancel(){cancelSearch=null}
@@ -161,6 +162,8 @@ export function openGhost({container,hub,beep=()=>{},code}){
    <canvas tabindex="0" width="1000" height="1000" aria-label="${t('Nişan alanı. Dokun veya ok tuşları ve boşlukla oyna.','Target field. Tap or use arrows and Space.')}"></canvas>
   </div>`);
   const canvas=q('canvas'),ctx=canvas.getContext('2d'),me=q('[data-me]'),them=q('[data-them]'),count=q('[data-count]');
+  const field=run.quick&&Number.isInteger(run.map)&&arenas[run.map];
+  if(field)canvas.style.setProperty('--sky125','url("'+skyline(run.map)+'")');
   const resize=()=>{
    const wide=window.matchMedia('(max-height:470px) and (orientation:landscape)').matches;
    const h=container.clientHeight-(wide?0:q('.gh-hud').offsetHeight)-27;
@@ -250,6 +253,7 @@ export function openGhost({container,hub,beep=()=>{},code}){
    }
    ctx.clearRect(0,0,1000,1000);
    if(now<0){
+    if(field)label(500,218,t(field),'#86ffeb',60);
     disc(500,455,135,'#03172ad9');disc(500,455,135,'#68f5eb',9,-now/lead);
     label(500,455,Math.ceil(-now/(run.quick?1000:700)),'#ffdb51',149);
     label(500,668,t('HEDEF BAŞINA TEK ATIŞ','ONE SHOT PER TARGET'),'white',52);

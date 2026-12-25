@@ -1019,7 +1019,7 @@ export function createArena(target){
    const surprise=!close||reduced?.matches?0:close.d*Math.sin(pi*clamp((t-close.at)/.37,0,1));
    return {map:currentMap,mounted,travelX:dir*(far?ex:px),
     rideSpeed:mounted?(g.crew95?.[far?1:0]?.speed??g.rideSpeed??20):0,crew:!!g.crew95,
-    tuck:(far?g.eTuck:g.pTuck)||0,brace:(far?g.eBrace:g.pBrace)||0,radio:(far?g.eRadio:g.pRadio)||0,
+    sync:(far?g.eSync:g.pSync)||0,tuck:(far?g.eTuck:g.pTuck)||0,brace:(far?g.eBrace:g.pBrace)||0,radio:(far?g.eRadio:g.pRadio)||0,
     accel:mounted?(actor.ride85?.accel??(far?g.eAccel:g.pAccel)??0):0,
     bank:mounted?(actor.ride85?.bank||0):bank,dodge:mounted&&!reduced?.matches?clamp(stride,-1,1):0,surprise,
     saddleYaw:-pi*.5-actor.root.rotation.y,blast,rain:rainOn(g),water:[20,29,34,48,53].includes(currentMap)?.35+.3*Math.sin(windTime*1.55):0,

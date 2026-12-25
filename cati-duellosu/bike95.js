@@ -35,6 +35,7 @@ export function suspension(out,g,map,far,t,x,f,hero,still){
  // enabled, preserve the driver's pose while disabling incidental sway.
  const tuck=clamp((far?g.eTuck:g.pTuck)||0,0,1)*(1-smooth(f,0,.21));
  const gustLoad=still||!crew?0:smooth(speed,20,34);
+ const sync=still||!crew||f?0:clamp((far?g.eSync:g.pSync)||0,0,1);
  const chatter=still?0:clamp(crew?.jolt||0,0,1);
  const assist=clamp((far?g.eBrace:g.pBrace)||0,0,1)*(1-smooth(f,0,.25));
  const kick=still?0:clamp((far?g.eRecoil:g.recoil)||0,0,1);
@@ -72,7 +73,7 @@ export function suspension(out,g,map,far,t,x,f,hero,still){
  const rearDrop=(rearFilter-.054*brake-.105*drive-.057*abs(lean)+settle*.38+edge*sin(4.12*(path-1.642)))*(1-slide)+.067*shake;
  const speedLoss=1-smooth(f,.1,.83);
  const rpm=clamp(1270+speed*131+920*drive-430*brake+87*sin(t*3.7),1120,7900);
- Object.assign(out,{tuck,gustLoad,chatter,crew:!!crew,assist,kick,check,clock:t,lane:crew?.lane??0,wet,tunnel,dist,speed,accel,steer,bank,yaw,
+ Object.assign(out,{tuck,sync,gustLoad,chatter,crew:!!crew,assist,kick,check,clock:t,lane:crew?.lane??0,wet,tunnel,dist,speed,accel,steer,bank,yaw,
   brake,drive,slide,bounce,shake,fork,rearDrop,frontRoad,rearRoad,rpm:1150+(rpm-1150)*speedLoss,
   frontTravel:frontRoad-fork,rearTravel:rearRoad-rearDrop,rolling:still?0:speed*speedLoss});
 }

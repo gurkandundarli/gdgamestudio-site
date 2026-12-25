@@ -46,7 +46,7 @@ const mirrorFragment=`
  uniform sampler2D mirrorMap;
  varying vec4 ref;
  varying vec3 at;
- uniform float clock,neon,motorway;
+ uniform float clock,neon,motorway,travel125;
  uniform vec3 tint;
  #ifdef OCEAN
  varying vec3 paint;
@@ -78,8 +78,11 @@ const mirrorFragment=`
    rgb+=neon*signs*streak*(.72+.5*film)+max(m.rgb-.4,vec3(0.))*.38;
    area+=.1*(film-.5);
    if(motorway>.5){
-    float pores=sin(5.*p.y+sin(p.x*.7+clock*4.)+.5*sin(p.y*23.));
-    area=.365+.10*pores+.11*sin(p.x*.9+p.y*1.3+clock*6.)+.19*film;
+    // Move the puddle edges with the road, not the wobble of the
+    // reflected image. Both waves repeat exactly over 20 pi metres.
+    float laneX=p.x+travel125;
+    float pores=sin(5.*p.y+sin(laneX*.7)+.5*sin(p.y*23.));
+    area=.365+.10*pores+.11*sin(laneX*.9+p.y*1.3)+.19*film;
     rgb*=vec3(.79,.84,.91);
    }
    float roadFade=1.-step(.5,motorway)*smoothstep(8.,14.,abs(at.x));
@@ -93,7 +96,7 @@ const mirrorFragment=`
 function reflections55(renderer,scene){
  const target=new T.WebGLRenderTarget(4,4),view=new T.PerspectiveCamera();
  const plane=new T.Plane(),project=new T.Matrix4();
- const params={mirrorMap:uniform(target.texture),clock:uniform(0),neon:uniform(0),motorway:uniform(0),reflectVP:uniform(project),tint:uniform(new T.Color())};
+ const params={mirrorMap:uniform(target.texture),clock:uniform(0),neon:uniform(0),motorway:uniform(0),travel125:uniform(0),reflectVP:uniform(project),tint:uniform(new T.Color())};
  const shared={uniforms:params,vertexShader:mirrorVertex,fragmentShader:mirrorFragment};
  const sea=new T.ShaderMaterial({...shared,defines:{OCEAN:1},vertexColors:true});
  const wet=new T.ShaderMaterial({...shared,transparent:true,depthWrite:false});
@@ -133,6 +136,7 @@ function reflections55(renderer,scene){
   plane.normal.set(0,1,0);plane.constant=reflectSea?-level:-decks[0].position.y;
   if(reflectSea){world.updateWorldMatrix(true,false);plane.applyMatrix4(world.matrixWorld)}
   if(plane.distanceToPoint(camera.position)<.08){if(ocean)ocean.material=original;return}
+  params.travel125.value=t===0?0:20*((g.roadTime??t)%Math.PI);
   params.clock.value=shaderTime(t);params.neon.value=nightSky(g)||g.map===18?1:0;
   params.tint.value.setHex(nightSky(g)?0x585989:0x93cbe5);
   const tick=Math.floor(t*(quality===3?24:15));

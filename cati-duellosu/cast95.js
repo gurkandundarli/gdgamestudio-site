@@ -151,3 +151,46 @@ export function catchStep(out,brake,gait,weight){
  out.heel=Math.abs(out.roll)*(.235+gait.lift*1.4);
  return out;
 }
+
+// The eye leads, then the chin dips or lifts, and a wrist relaxes last.
+// Pitch, cant, raised eyebrow, eye closure, shoulder, delay, second beat.
+// A character's response to missing reverses the lift and the asymmetry.
+const replies=[
+ [-.16, .02, .36,.14, .46,.05,.00], // Captain, curt nod
+ [ .09,-.19,-.8, .81,-.49,.02,.37], // Neon, sly wink
+ [ .03, .17, .83,.68, .24,.09,.00], // Mirage, sidelong glance
+ [-.12,-.09,-.36,.25,-.52,.00,.59], // Scout, double nod
+ [-.18, .05, .27,.41, .66,.13,.00], // Glacier, slow dip
+ [ .16,-.04,-.34,.19, .42,.09,.00], // Admiral, chin up
+ [ .13, .18, .93,.88,-.59,.00,.76], // Spark, two quick beats
+ [-.04,-.14,-.85,.26,-.17,.12,.00], // Raven, arched brow
+ [-.12, .08, .47,.19, .95,.08,.26], // Atlas, shoulder roll
+ [ .12,-.21,-.78,.93,-.81,.04,.43], // Coral, playful tilt
+ [ .15, .11, .58,.46, .73,.03,.18], // Falcon, proud lift
+ [ .04,-.08,-.62,.32,-.28,.14,.00]  // Frost, delayed glance
+];
+export function reply(out,style,feedback,sync,along,weight){
+ const [pitch,cant,brow,lid,shoulder,delay,echo]=replies[style];
+ const team=sync>0,miss=!team&&feedback<0;
+ // Score feedback decays exponentially. Ease over its middle band so that
+ // the reaction starts before the score fades and fully resolves by .09.
+ const u=team?1-sync:1-Math.abs(feedback);
+ const t=u-delay;
+ const look=weight*(ease(u,0,.13)-ease(u,.39,.61));
+ const chin=weight*(ease(t,.09,.29)-ease(t,.34,.57));
+ const settle=weight*(ease(t,.41,.58)-ease(t,.61,.79));
+ const beat=chin+(echo-.21)*settle;
+ const roll=weight*(ease(t,.16,.36)-ease(t,.39,.72));
+ const sign=miss?-1:1;
+ out.pitch=(team?-.145+.42*pitch:miss?-.084-.47*pitch:pitch)*beat;
+ out.tilt=sign*cant*beat;
+ out.turn=team?.29*along*chin:(miss?-.19:.074)*brow*chin;
+ out.gaze=team?-.92*along*look:sign*brow*.79*look;
+ out.brow=sign*brow*(.58*look+.42*beat);
+ out.lid=(miss?.46:lid)*chin;
+ out.shrug=sign*shoulder*roll;
+ out.release=roll;
+ out.smile=team?(.55+.32*lid)*roll:0;
+ out.call=team?.66*chin+.45*settle:0;
+ return out;
+}

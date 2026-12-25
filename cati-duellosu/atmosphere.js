@@ -13,6 +13,7 @@ const dunes=new Set([2,8,16,25,37,42,45,47,54]);
 const forest=new Set([22,38,46,49,56]);
 const glow=new T.Color(0xff5e1f),flare=new T.Color(0xffedbf);
 const moon=new T.Color(0x8898de),cloud=new T.Color(0xb5ceec);
+const skylight=new T.Color(0xc6eeff),sandlight=new T.Color(0xffce8d),porcelain=new T.Color(0xffead2);
 function ground(map){
  return frozen.has(map)?0xc0dffa:waterMaps.has(map)?0x649eb5:hot.has(map)?0xdc825d:
   dunes.has(map)?0xe0a77e:forest.has(map)?0x78a28c:[23,31].includes(map)?0x715b98:0x859abe;
@@ -133,6 +134,17 @@ export function lightRig(scene,sun,sky,rim,fallback){
    const shadow=night?0:.5+.5*sin(t*.28+.13*current);
    sun.intensity*=1-.115*shadow;
    sky.intensity+=.05*shadow;
+   // Cool reflected sky outlines the silhouette on wet and snow stages.
+   // Sand and lava reflect a warm low fill. The existing light follows
+   // the visible fighter so that the scope never loses the face in shade.
+   const cool=wet||frozen.has(current)||waterMaps.has(current);
+   const tint=cool?skylight:hot.has(current)||dunes.has(current)?sandlight:porcelain;
+   rim.color.lerp(cool?skylight:porcelain,night?.09:.17+.14*humid);
+   rim.intensity+=.14+.16*humid;
+   if(!night&&!hot.has(current)){
+    fill.color.lerp(tint,.44);
+    fill.intensity+=.65+.57*humid+.39*shadow;
+   }
    const reveal=g.showIntro||g.victory||Number.isFinite(g.garage75);
    if(reveal){
     const far=g.showIntro?(g.intro||0)>.5:!!g.pFall;
@@ -145,7 +157,16 @@ export function lightRig(scene,sun,sky,rim,fallback){
   if(shelter){
    const k=shelter;
    sun.intensity*=1-.82*k;sky.intensity*=1-.49*k;rim.intensity+=k*.16;
-   fill.color.setHex(0xffaa53);fill.intensity=light?0:5+k*(6+2.7*sin(11*t));
+   // Track the actual row of lamps overhead, even under acceleration.
+   // Blend across the portals instead of switching the fill abruptly.
+   const road=t===0?0:(g.roadTime??t);
+   const along=(g.zoom>.5?g.ex:g.px)??0;
+   const d=along+20*(T.MathUtils.euclideanModulo(road,22)-10);
+   const pool=.5+.5*cos(2*PI*d/5.8);
+   fill.color.lerp(sandlight,k);
+   if(!light)fill.intensity+=(9.2+1.65*pool-fill.intensity)*k;
+   sky.groundColor.lerp(sandlight,.24*k);
+   rim.color.lerp(skylight,.39*k);
    scene.environmentIntensity*=1-.54*k;
   }
   const enemy=g.eRecoil>g.recoil;
