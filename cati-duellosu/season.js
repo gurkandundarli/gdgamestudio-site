@@ -1,9 +1,9 @@
 import {lang,t} from './i18n.js';
 
 // Calendar boundaries use UTC so changing a device's time zone has no effect.
-const milestones=[50,150,300,500,750,1050,1400,1800];
-const rewards=[20,35,'paint1',60,80,'skin3',120,'skin5'];
-const duplicate={paint1:75,skin3:150,skin5:350};
+const milestones=[50,150,300,500,750,1050,1400,1800,2400];
+const rewards=[20,35,'paint1',60,80,'skin3',120,'skin5','skin10'];
+const duplicate={paint1:75,skin3:150,skin5:350,skin10:270};
 const tasks=[
  ['matches',2,50,'İki maç bitir','Finish two matches'],
  ['wins',1,40,'Bir maç kazan','Win a match'],

@@ -13,7 +13,12 @@ async function mmPost(path,body,keepalive=false){
   return data;
  }finally{clearTimeout(timer)}
 }
-export function findMatch({mode,loadout,name,title,level,key,cooperative=false,onMatch,onCancel}){
+let latency89=0;
+export async function ping89(){
+ const start=performance.now();
+ try{await mmPost('/api/match',{op:'ping'});latency89=Math.max(1,Math.round(performance.now()-start))}catch{}
+}
+export function findMatch({mode,party,again=false,loadout,name,title,level,key,cooperative=false,onMatch,onCancel}){
  const panel=document.createElement('dialog');
  panel.className='find86';
  panel.setAttribute('aria-labelledby','mm86-heading');
@@ -22,12 +27,14 @@ export function findMatch({mode,loadout,name,title,level,key,cooperative=false,o
  <circle cx="55" cy="55" r="45"/><circle class="mm86-time" cx="55" cy="55" r="45" pathLength="100"/>
  <path d="M55 0v17M55 93v17M0 55h17M93 55h17"/></svg><b>5</b></div>
  <h2 id="mm86-heading" role="status"></h2><div class="mm86-players"></div><p></p>
+ <button type="button" class="mm89-share" hidden></button>
  <button type="button" class="mm86-retry" hidden>${t('TEKRAR DENE','TRY AGAIN')}</button>
  <button type="button" class="mm86-cancel">${t('ARAMAYI İPTAL ET','CANCEL SEARCH')}</button>`;
- const el=q=>panel.querySelector(q),cap=mode==='cup'||mode==='rush:survival'?8:mode==='team'||mode==='rush:team'?4:2;
+ const el=q=>panel.querySelector(q),cap=mode==='cup'||mode==='rush:survival'?8:mode==='team'||mode==='pair'||mode==='rush:team'?4:2;
  const dial=el('.mm86-time'),seconds=el('b'),label=el('.mm86-label'),counter=el('.mm86-players');
  const head=el('h2'),hint=el('p'),retry=el('.mm86-retry'),cancel=el('.mm86-cancel');
- let ticket,closed=false,clock,poll,until,attempts=0,count=0;
+ const share=el('.mm89-share');
+ let ticket,closed=false,clock,poll,until,attempts=0,count=0,waiting=false;
  label.textContent=title||t('Hızlı eşleşme','Quick match');
  document.body.append(panel);
  function stop(){
@@ -58,12 +65,14 @@ export function findMatch({mode,loadout,name,title,level,key,cooperative=false,o
    '<span>'+n+' / '+cap+t(' oyuncu',' players')+'</span>';
  }
  function tick(){
+  if(waiting)return;
   const left=Math.max(0,until-performance.now());
   seconds.textContent=String(Math.ceil(left/1000));
   dial.style.strokeDashoffset=String(100-left/50);
   if(!left)head.textContent=t('Maç hazırlanıyor…','Preparing match…');
  }
  function start(){
+  waiting=false;share.hidden=true;
   stop();ticket=crypto.randomUUID().replaceAll('-','');attempts=0;
   panel.classList.remove('failed');retry.hidden=true;cancel.textContent=t('ARAMAYI İPTAL ET','CANCEL SEARCH');
   head.textContent=cooperative?t('Takım arkadaşı aranıyor…','Finding a teammate…'):cap>2?t('Oyuncular aranıyor…','Finding players…'):t('Rakip aranıyor…','Finding an opponent…');
@@ -78,10 +87,10 @@ export function findMatch({mode,loadout,name,title,level,key,cooperative=false,o
   const sent=performance.now();
   let data;
   try{
-   data=await mmPost('/api/match',op==='find'?{op,ticket:id,mode,loadout,name,level,key}:{op,ticket:id});
+   data=await mmPost('/api/match',op==='find'?{op:mode==='pair'?'party':op,ticket:id,mode,party,again,loadout,name,level,key,ping:latency89||navigator.connection?.rtt||0}:{op,ticket:id});
   }catch(e){
    if(closed||id!==ticket)return;
-   const active=e.message==='active';
+   const active=e.message==='active'||e.message==='party_missing';
    if(!active&&++attempts<4&&performance.now()<until+2000){
     poll=setTimeout(()=>search(op,id),200);return;
    }
@@ -89,6 +98,11 @@ export function findMatch({mode,loadout,name,title,level,key,cooperative=false,o
    panel.classList.add('failed');head.textContent=active?t('Aktif bir maçın var','Match already active'):t('Bağlantı kurulamadı','Connection failed');
    hint.textContent=active?t('Profilinden maça veya turnuvaya dön.','Return to your match or tournament from your profile.'):
     t('Bağlantını kontrol edip tekrar dene.','Check your connection and try again.');
+   share.hidden=true;
+   if(e.message==='party_missing'){
+    head.textContent=t('Grup bulunamadı','Party unavailable');
+    hint.textContent=t('Kod dolmuş veya süresi geçmiş olabilir. Arkadaşından yeni bir kod iste.','This group may be full or expired. Ask for a new code.');
+   }
    retry.hidden=active;cancel.textContent=t('GERİ','BACK');return;
   }
   if(closed||id!==ticket)return;
@@ -97,6 +111,20 @@ export function findMatch({mode,loadout,name,title,level,key,cooperative=false,o
   }
   if(!data.waiting){remove();onCancel?.();return}
   attempts=0;
+  if(data.invite){
+   waiting=true;dial.style.strokeDashoffset=0;seconds.textContent='2v2';
+   head.textContent=t('Arkadaşın bekleniyor','Waiting for teammate');
+   hint.textContent=t('İki dakika içinde bu kodla katılınca birlikte rakip arayacaksınız.','Share this two-minute code. You’ll search together as soon as your friend joins.');
+   share.hidden=false;share.textContent=data.invite+'   ·   '+t('KOPYALA','COPY');
+   share.onclick=async()=>{try{await navigator.clipboard.writeText(data.invite);hint.textContent=t('Grup kodu kopyalandı.','Party code copied.')}catch{hint.textContent=data.invite}};
+   poll=setTimeout(()=>search('poll',id),680);return;
+  }
+  if(waiting||mode==='pair'){
+   waiting=false;share.hidden=true;
+   head.textContent=t('Rakip ekip aranıyor…','Finding a rival team…');
+   hint.textContent=t('Aynı takımdasınız. 5 saniyede ekip bulunmazsa botlarla oynarsınız.','You are on the same team. Bots join after 5 seconds.');
+   until=performance.now()+data.remaining;
+  }
   showCount(data.count);
   // Poll against the first player's deadline. A late join never restarts it.
   const remaining=Math.max(0,data.remaining-(performance.now()-sent)/2);

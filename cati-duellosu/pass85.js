@@ -11,20 +11,54 @@ export const roadOffset=(x,t)=>grade(x)*bend(t);
 // level and straight through both seats and all legal target coordinates.
 function follow(ctx,b,name,spacing,n,material){
  const {animate,world}=ctx,template=b.mesh(material);
- const source=template.geometry.attributes.position.array.slice();
+ // Use a single shared mesh for heavy roadside sections. The chord
+ // through both endpoints joins consecutive sections without a seam.
+ // Asphalt, lane paint and the inner reflector rails retain the exact arc.
+ const chord=name==='rock-cut'||name==='pass-shoulders';
+ const source=chord?null:template.geometry.attributes.position.array.slice();
+ template.geometry.computeBoundingSphere();
+ const {radius}=template.geometry.boundingSphere,baseZ=template.geometry.boundingSphere.center.z;
+ const objects=[];
  for(let i=0;i<n;i++){
-  const o=i?new T.Mesh(template.geometry.clone(),template.material):template;
+  const o=i?new T.Mesh(chord?template.geometry:template.geometry.clone(),template.material):template;
   o.name=name;o.receiveShadow=true;world.add(o);
-  const pos=o.geometry.attributes.position;pos.setUsage(T.DynamicDrawUsage);
-  o.geometry.computeBoundingSphere();o.geometry.boundingSphere.radius+=35;
-  animate.push(t=>{
-   const dx=spacing?mod(i*spacing-20*t+n*spacing*.5,n*spacing)-n*spacing*.5:0;
-   o.position.x=dx;
-   const f=bend(t);
-   for(let k=0;k<source.length;k+=3)pos.array[k+2]=source[k+2]+grade(source[k]+dx)*f;
-   pos.needsUpdate=true;
-  });
+  if(chord)o.matrixAutoUpdate=false;
+  else{
+   o.geometry.attributes.position.setUsage(T.DynamicDrawUsage);
+   // The entire asphalt sheet moves only along Z. Account for curvature
+   // in the culling test while keeping unrelated sections off the GPU.
+   if(!spacing)o.geometry.boundingSphere.radius=radius+30;
+   else o.geometry.boundingSphere.radius=radius+8;
+  }
+  objects.push(o);
  }
+ let last;
+ animate.push(t=>{
+  if(t===last)return;
+  last=t;
+  const f=bend(t);
+  for(let i=0;i<n;i++){
+   const o=objects[i];
+   const dx=spacing?mod(i*spacing-20*t+n*spacing*.5,n*spacing)-n*spacing*.5:0;
+   if(chord){
+    const a=grade(dx-spacing*.5)*f,b=grade(dx+spacing*.5)*f;
+    o.matrix.makeTranslation(dx,0,(a+b)*.5);
+    o.matrix.elements[2]=(b-a)/spacing;
+    o.matrixWorldNeedsUpdate=true;
+    continue;
+   }
+   o.position.x=dx;
+   if(spacing)o.geometry.boundingSphere.center.z=baseZ+grade(dx)*f;
+   // Gallery straights and the inner section are already flat.
+   const flat=!f||spacing&&abs(dx)+spacing*.5<=11;
+   if(flat&&o.userData.flat)continue;
+   o.userData.flat=!!flat;
+   const pos=o.geometry.attributes.position;
+   if(flat)pos.array.set(source);
+   else for(let k=0;k<source.length;k+=3)pos.array[k+2]=source[k+2]+grade(source[k]+dx)*f;
+   pos.needsUpdate=true;
+  }
+ });
 }
 function pavement(ctx){
  const {batch,stripe,low,map}=ctx,warm=map===56;

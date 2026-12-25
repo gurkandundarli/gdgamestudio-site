@@ -43,7 +43,26 @@ export function contactField(scene,fallback){
    }
   }
  }
- function update(sun,blocks,actors,directional){
+ // Project separate heel and forefoot contacts from the posed boots.
+ // Foot lift softens their umbra independently, even in a running stride.
+ const soles=new WeakMap(),point=new T.Vector3();
+ function feet(root){
+  let boots=soles.get(root);
+  if(!boots){
+   boots=root.getObjectsByProperty('name','boot');
+   soles.set(root,boots);
+  }
+  for(const boot of boots){
+   boot.updateWorldMatrix(true,false);
+   for(let i=0;i<3;i++){
+    point.set(0,-.101,.078-i*.12).applyMatrix4(boot.matrixWorld);
+    if(point.y>.31||point.y<-.24)continue;
+    const lift=Math.max(0,point.y);
+    stamp(point.x,point.z,.163+.21*lift,.187+.24*lift,227*(1-lift/.31)**2);
+   }
+  }
+ }
+ function update(sun,blocks,actors,directional,fighters){
   if(!deck)return;
   bytes.fill(0);
   const dx=-sun.position.x/sun.position.y,dz=-(sun.position.z+11)/sun.position.y;
@@ -52,10 +71,17 @@ export function contactField(scene,fallback){
    if(!b.j)stamp(b.x,b.z,.67,.48,158);
    if(directional)stamp(b.x+dx*b.y,b.z+dz*b.y,.65,.44,98);
   }
-  for(const m of actors){
+  for(let j=0;j<actors.length;j++){
+   const m=actors[j];
    if(!m.visible)continue;
    const {x,z}=m.position,h=m.scale.z;
-   stamp(x,z,.76,.44*h,143);stamp(x,z,.46,.24*h,197);
+   const root=fighters?.[j]?.root;
+   if(root?.visible&&h<1.35){
+    stamp(x,z,.78,.49*h,94);
+    feet(root);
+   }else{
+    stamp(x,z,.76,.44*h,143);stamp(x,z,.46,.24*h,197);
+   }
    if(directional&&h<1.2)for(let i=1;i<6;i++)stamp(x+dx*.31*i,z+dz*.31*i,.48,.34,105-i*4);
   }
   if(!fallback)texture.needsUpdate=true;

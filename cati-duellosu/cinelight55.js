@@ -359,5 +359,14 @@ export function cineLight(renderer,scene){
   finally{renderer.setRenderTarget(null)}
   renderer.render(screen,lens);
  }
- return {load:reflections.load,draw};
+ function warm(camera){
+  if(!renderer.compileAsync)return;
+  const previous=renderer.getRenderTarget();
+  try{
+   renderer.compileAsync(screen,lens).catch(()=>{});
+   renderer.setRenderTarget(target);
+   renderer.compileAsync(scene,camera).catch(()=>{});
+  }finally{renderer.setRenderTarget(previous)}
+ }
+ return {load:reflections.load,draw,warm};
 }

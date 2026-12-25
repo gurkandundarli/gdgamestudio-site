@@ -191,6 +191,12 @@ export function createSocial({enter,account,loadout,beep,quick}){
           t('5 saniye içinde rakip bulunmazsa botla oynarsın.',
             'If no opponent joins in 5 seconds, you’ll face a bot.')));
       }
+      if(team&&quick){
+       const pair=code=>{box.close();quick({mode:'pair',party:code})};
+       content.append(el('h3',t('AYNI TAKIMDA OYNA','PARTY UP'),'socPrivate'),
+        button(t('GRUP KODU AL','GET PARTY CODE'),()=>pair(null),'socGroup'),
+        codeForm(t('Grup kodu • 8 hane','Party code • 8 characters'),8,t('KATIL','JOIN'),pair));
+      }
       content.append(el('h3',t('ÖZEL ODA','PRIVATE ROOM'),'socPrivate'),
         codeForm(t('Oda kodu • 6 hane','Room code • 6 characters'),6,t('KATIL','JOIN'),join));
     }else content.append(el('p',t('Oda ','Room ')+existing.code));

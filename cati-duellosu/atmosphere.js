@@ -4,6 +4,19 @@ import {weaveMaterial} from './surface55.js';
 import {skyline} from './rules.js';
 const {sin,cos,PI,abs}=Math;
 let studio,city;
+// Bounce colour comes from the terrain below the fighters. Reuse the sky
+// hemisphere and the two local lights across all conditions and replays.
+const waterMaps=new Set([3,7,12,14,18,20,29,34,36,39,48,51,53]);
+const frozen=new Set([4,9,27,40,50]);
+const hot=new Set([21,41,55]);
+const dunes=new Set([2,8,16,25,37,42,45,47,54]);
+const forest=new Set([22,38,46,49,56]);
+const glow=new T.Color(0xff5e1f),flare=new T.Color(0xffedbf);
+const moon=new T.Color(0x8898de),cloud=new T.Color(0xb5ceec);
+function ground(map){
+ return frozen.has(map)?0xc0dffa:waterMaps.has(map)?0x649eb5:hot.has(map)?0xdc825d:
+  dunes.has(map)?0xe0a77e:forest.has(map)?0x78a28c:[23,31].includes(map)?0x715b98:0x859abe;
+}
 // The same small HDR sky lights the wardrobe and the scene until a panorama
 // arrives. Bright strips simulate the softboxes reflected across curved lenses.
 export function reflections(scene){
@@ -59,9 +72,9 @@ export function lightRig(scene,sun,sky,rim,fallback){
    puddles.add(p);
   }
  }
- let current,texture,theme;
+ let current,texture,theme,bounce;
  function load(map,p){
-  current=map;theme=p;
+  current=map;theme=p;bounce=ground(map);
   if(fallback||typeof Image==='undefined')return;
   // Mirror the two halves at their seam. Arena switching may race decoding.
   if([0,1,10,18].includes(map)){scene.environment=city||studio;texture?.dispose();texture=null;return}
@@ -82,29 +95,39 @@ export function lightRig(scene,sun,sky,rim,fallback){
   image.src=skyline(map);
  }
  function step(g,t,light,quality,me,foe){
-  const night=nightSky(g),wet=rainOn(g),pulse=.5+.5*sin(.46*t);
+  const {kind}=skyConditions(current,g.turn);
+  const night=nightSky(g),wet=kind==='storm'||kind==='rain',pulse=.5+.5*sin(.46*t);
+  const humid=kind==='storm'?1:wet?.81:kind==='fog'?.54:0;
+  const shelter=T.MathUtils.clamp(g.tunnel||0,0,1);
+  scene.userData.wet95=wet?(1-.47*shelter):0;
+  scene.userData.relief95=light?0:quality>=2?1:.46;
   const {west,altitude,gold}=solarTime(current,t),warm=night?0:gold*(wet?.38:.73);
   const flashAge=g.t-(g.detonated?.time??-100),force=flashAge>=0?Math.max(0,1-flashAge*1.95):0;
   const glare=wet&&current!==22?Math.pow(Math.max(0,sin(t*1.38)*cos(t*.76)),46):0;
   sun.position.set(-15+16*west,11+12*altitude,-7+6*cos(.099*t));
-  sun.color.setHex(theme.sun).lerp(dawn,warm);
+  sun.color.setHex(theme.sun).lerp(dawn,warm).lerp(cloud,.22*humid);
   sun.intensity=(night?1.04:1.95+.36*pulse+.44*warm)+glare*2.3;
-  sky.color.setHex(theme.sky).lerp(skyPink,.47*warm);
-  sky.intensity=(night?1.19:1.61)+.15*pulse+.21*force;
-  sun.shadow.radius=quality===3?2.45:1.83;
-  const shadowSize=quality===3?2048:1280;
+  sky.color.setHex(theme.sky).lerp(skyPink,.47*warm).lerp(cloud,.26*humid);
+  sky.groundColor.setHex(bounce).lerp(moon,night?.43:0).lerp(dawn,.23*warm);
+  sky.intensity=(night?1.19:1.61)+.15*pulse+.15*humid;
+  sun.intensity*=1-.19*humid;
+  const thermal=hot.has(current)?(.5+.33*sin(3.34*t)+.17*sin(8.7*t+current)):0;
+  if(thermal)sky.groundColor.lerp(glow,.14+.25*thermal);
+  sun.shadow.radius=quality>=3?2.45:1.83;
+  const shadowSize=quality>=3?2048:1280;
   if(!light&&quality>=2&&sun.shadow.mapSize.x!==shadowSize){
    sun.shadow.map?.dispose();sun.shadow.map=null;
    sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.needsUpdate=true;
   }
   rim.color.setHex(theme.rim).lerp(nightRim,night?.19+.25*pulse:0);
-  rim.position.x=4*cos(.4*t);rim.intensity=night?1.84+.38*pulse:.78+glare;
+  rim.position.set(4*cos(.4*t),2.28+altitude,-6.7+sin(t*.27));
+  rim.intensity=(night?1.84+.38*pulse:.78+glare)+.18*humid+.26*thermal;
   scene.environmentIntensity=scene.environment===city?1.8:night?.68:1;
   puddles.visible=!light&&wet&&quality<2&&current!==46&&current!==56;water.opacity=.35+.09*pulse;
   if(puddles.visible)puddles.scale.x=1+.003*sin(t*6);
-  fill.position.set((g.zoom>.5?g.ex:g.px)+2.2,2.4,g.zoom>.5?-23.3:1.4);
-  fill.color.setHex(current===21||current===41?0xff6527:night?0xfc4b9f:theme.rim);
-  fill.intensity=light?0:night||current===21||current===41?9+2*pulse:2;
+  fill.position.set(((g.zoom>.5?g.ex:g.px)??0)+2.2,2.4,g.zoom>.5?-23.3:1.4);
+  fill.color.setHex(hot.has(current)?0xff6527:night?0xfc4b9f:theme.rim);
+  fill.intensity=light?0:hot.has(current)?7+4*thermal:night?9+2*pulse:2;
   if(!light&&quality>=2){
    // Let the ground and actors cross the same moving cloud bank.
    const shadow=night?0:.5+.5*sin(t*.28+.13*current);
@@ -113,28 +136,41 @@ export function lightRig(scene,sun,sky,rim,fallback){
    const reveal=g.showIntro||g.victory||Number.isFinite(g.garage75);
    if(reveal){
     const far=g.showIntro?(g.intro||0)>.5:!!g.pFall;
-    fill.position.set((far?g.ex:g.px)+1.16,2.19,far?-20.34:-1.66);
+    fill.position.set(((far?g.ex:g.px)??0)+1.16,2.19,far?-20.34:-1.66);
     fill.color.setHex(night?0xa5dfff:0xffe5ca);
     fill.intensity=night?5.4:3.08;
     rim.intensity+=.43;
    }
   }
-  if(g.tunnel){
-   const k=g.tunnel;
+  if(shelter){
+   const k=shelter;
    sun.intensity*=1-.82*k;sky.intensity*=1-.49*k;rim.intensity+=k*.16;
    fill.color.setHex(0xffaa53);fill.intensity=light?0:5+k*(6+2.7*sin(11*t));
    scene.environmentIntensity*=1-.54*k;
   }
   const enemy=g.eRecoil>g.recoil;
   const explosion=g.cine?.kind==='blast'?(g.cine.p-.46)*4:-1;
+  const shock=explosion>=0&&explosion<.47?1-explosion/.47:force;
+  // A hot core decays first. The lower hemisphere catches reflected
+  // orange light from the deck, then cools over the secondary pulse.
+  flash.color.setHex(0xffa257);
+  flash.distance=7.2;
+  if(shock>0){
+   flash.color.copy(glow).lerp(flare,shock**4);
+   flash.distance=7.2+shock*4.7;
+   sky.groundColor.lerp(glow,.61*shock);
+   sky.intensity+=.25*shock;
+   rim.color.lerp(dawn,.49*shock);
+   rim.intensity+=.46*shock;
+  }
   if(explosion>=0&&explosion<.47){
-   flash.position.set(g.cine.x,g.cine.y+.4,g.cine.mine===false?-1.17:-20.83);
+   flash.position.set(g.cine.x??0,(g.cine.y??1)+.4,g.cine.mine===false?-1.17:-20.83);
    flash.intensity=72*(1-explosion/.47)**2;
   }else if(force>0){
-   const {x,y,z}=g.detonated;
+   const {x=0,y=1,z=0}=g.detonated;
    flash.position.set(x,y+.6,z+.27);flash.intensity=72*force*force;
   }else{
-   flash.position.set(enemy?g.ex:g.px,1.43,enemy?-20.88:-1.12);
+   flash.position.set((enemy?g.ex:g.px)??0,1.43,enemy?-20.88:-1.12);
    const kick=Math.max(g.eRecoil||0,g.recoil||0);
    if(kick>0)(enemy?foe:me)?.muzzle?.getWorldPosition(flash.position);
    flash.intensity=(night?16:21)*kick**2.35;

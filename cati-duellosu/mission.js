@@ -332,7 +332,7 @@ export function openMission({mode='windows',loadout={},name='',onClose,onResult,
   text(ownTag,roles[p.role]+' · '+p.name);
   text(ownScore,hide?'♥ '+p.hp+'/2':hunter?p.score+t(' PUAN',' PTS'):hpLabel+' '+s.hp+'%');
   text(clock,Math.ceil(Math.max(0,s.end-rendered)/1000));
-  text(otherTag,(q.bot?'BOT':roles[q.role])+' · '+q.name);
+  text(otherTag,(q.bot||q.covering?'BOT':roles[q.role])+' · '+q.name);
   text(otherScore,hide?'♥ '+q.hp+'/2':hunter?q.score+t(' PUAN',' PTS'):t('DALGA ','WAVE ')+s.round+'/3');
   text(weaponState,ready>at?fmt(ready-at):pending?'…':roles[p.role]+(hunter?' · '+(3-s.misses)+t(' HAK',' TRIES'):''));
   text(hint,!active?tip:

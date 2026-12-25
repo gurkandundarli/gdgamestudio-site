@@ -7,7 +7,7 @@ import {preview} from './preview.js';
 
 const q=s=>document.querySelector(s);
 const key='catiduello.v7';
-const league=n=>n<950?t('Bronz','Bronze'):n<1050?t('Gümüş','Silver'):n<1150?t('Altın','Gold'):n<1300?t('Platin','Platinum'):t('Elmas','Diamond');
+const league=n=>n<950?t('Bronz','Bronze'):n<1050?t('Gümüş','Silver'):n<1150?t('Altın','Gold'):n<1300?t('Platin','Platinum'):n<1500?t('Elmas','Diamond'):t('Efsane','Legend');
 import {faces,studio,studioEdit,studioState} from './studio55.js';
 const paints=[t('Fildişi','Ivory'),t('Mavi akım','Blue Current'),t('Kor','Ember'),t('Siyah altın','Black Gold')];
 const prices={skin:[0,100,150,150,220,350,0,130,180,220,270,320],paint:[0,75,125,200]};
@@ -98,7 +98,7 @@ export function createHub({beep,enter,workshop}){
  for(const k of Object.keys(titles))if(k!=='ranked')q('#'+k).onclick=()=>{beep();open(k)};
  function showSeason(){
   const scroll=content.scrollTop;
-  draw(seasonPage(db,{paint1:paints[1],skin3:faces[3],skin5:faces[5]})+
+  draw(seasonPage(db,{paint1:paints[1],skin3:faces[3],skin5:faces[5],skin10:faces[10]})+
     '<div class="actions">'+wallet()+button('store',t('MAĞAZA','SHOP'),'plain')+'</div>');
   content.scrollTop=scroll;
   clearTimeout(poll);
@@ -176,6 +176,7 @@ export function createHub({beep,enter,workshop}){
   assigned=r.room;
   draw('<div class="rankhero">'+emblem+'<div><strong>'+league(p.rating)+t(' Lig',' League')+'</strong><small>'+p.rating+t(' puan',' points')+'</small></div>'+wallet()+'</div>'+
    '<div class="metrics"><span>' + t('Galibiyet','Wins') + '<b>'+p.wins+'</b></span><span>' + t('Mağlubiyet','Losses') + '<b>'+p.losses+'</b></span><span>' + t('Seri','Streak') + '<b>'+p.streak+'</b></span></div>'+
+   '<div class="actions">'+button('history',t('SON MAÇLARIM','RECENT MATCHES'),'plain')+'</div>'+
    '<form data-submit="save"><div class="fields"><label>' + t('Takma ad','Nickname') + '<input id="nickname" autocomplete="off" maxlength="16" value="'+esc(p.name)+'"></label><label>' + t('Ülke kodu','Country code') + '<input id="country" maxlength="2" value="'+esc(p.country)+'"></label></div>'+
    '<p class="tip">' + t('Takma adın ve ülke kodun sıralamada görünür. Misafir profiline bu cihazdan erişebilirsin.','Your nickname and country code appear on the leaderboard. Your guest profile is stored on this device.') + '</p>'+
    '<div class="actions">'+(r.room||r.cup?button('backgame',r.room?t('MAÇA DÖN','RETURN TO MATCH'):t('TURNUVAYA DÖN','BACK TO CUP'),'plain'):'')+'<button class="hb gold">' + t('KAYDET','SAVE') + '</button></div></form>');
@@ -183,8 +184,25 @@ export function createHub({beep,enter,workshop}){
  function board(r){
   const rows=r.board;
   draw(tabs([['world',t('Dünya','World')],['tr','Türkiye']],country?'tr':'world')+
-   (rows.length?'<div class="ranklist"><div class="ranking cols"><span>#</span><span>' + t('Oyuncu','Player') + '</span><span>' + t('G / M','W / L') + '</span><span>' + t('Puan','Rating') + '</span></div>'+rows.map((v,i)=>'<div class="ranking '+(v.me?'mine':'')+'"><b>'+(i+1)+'</b><div>'+esc(v.name)+'<small>'+esc(v.country)+' · '+league(v.rating)+'</small></div><span>'+v.wins+' / '+v.losses+'</span><b>'+v.rating+'</b></div>').join('')+'</div>':'<p class="empty">' + t('Henüz sıralamaya giren yok. İlk lig maçını tamamla ve burada yerini al.','No players ranked yet. Finish a ranked match to appear here.') + '</p>')+
+   (rows.length?'<div class="ranklist"><div class="ranking cols"><span>#</span><span>' + t('Oyuncu','Player') + '</span><span>' + t('G / M','W / L') + '</span><span>' + t('Puan','Rating') + '</span></div>'+rows.map((v,i)=>'<div class="ranking '+(v.me?'mine':'')+'"><b>'+(i+1)+'</b><button class="inspect89" data-action="history-'+v.player+'">'+esc(v.name)+'<small>'+esc(v.country)+' · '+league(v.rating)+' ›</small></button><span>'+v.wins+' / '+v.losses+'</span><b>'+v.rating+'</b></div>').join('')+'</div>':'<p class="empty">' + t('Henüz sıralamaya giren yok. İlk lig maçını tamamla ve burada yerini al.','No players ranked yet. Finish a ranked match to appear here.') + '</p>')+
    '<div class="actions">'+button('rank',t('LİG MAÇI BUL','FIND RANKED MATCH'))+'</div>');
+ }
+ async function history89(player){
+  const n=++seq,back=page;
+  draw('<p class="empty">'+t('Maçlar yükleniyor…','Loading matches…')+'</p>');
+  try{
+   const {rival:p,recent}=await request('history',{player});
+   if(n!==seq)return;
+   const accuracy=x=>x.shots?Math.round(x.hits*100/x.shots)+'%':'—';
+   const rate=Math.round(100*p.wins/Math.max(p.wins+p.losses,1));
+   const rows=recent.map(x=>'<div class="round89"><b class="'+(x.won?'won':'')+'">'+(x.won?'+':'')+x.points+'</b><span>'+esc(x.name)+'<small>'+t(arenas[x.map])+
+    ' · '+new Date(x.played).toLocaleDateString(lang,{day:'numeric',month:'short'})+'</small></span><strong>'+accuracy(x)+'<small>'+x.hits+'/'+x.shots+' · '+x.heads+' HS</small></strong></div>').join('');
+   draw('<div class="rankhero">'+emblem+'<div><strong>'+esc(p.name)+'</strong><small>'+league(p.rating)+' · '+p.rating+' · '+esc(p.country)+'</small></div></div>'+
+    '<div class="metrics"><span>'+t('G / M','W / L')+'<b>'+p.wins+' / '+p.losses+'</b></span><span>'+t('Kazanç','Win rate')+'<b>'+rate+'%</b></span><span>'+t('Seri','Streak')+'<b>'+p.streak+'</b></span></div>'+
+    '<h3>'+t('Son lig ve kupa maçları','Recent league and cup matches')+'</h3>'+
+    (rows||'<p class="tip">'+t('Bu sürümden itibaren gerçek oyuncularla tamamlanan maçlar burada görünür.','Completed human matches since this update appear here.')+'</p>')+
+    '<div class="actions">'+button('to-'+back,t('GERİ','BACK'),'plain')+button('rank',t('LİG MAÇI BUL','FIND RANKED MATCH'))+'</div>');
+  }catch(e){if(n===seq)failure(e)}
  }
  function publicPlay(mode){
   const n=seq,p=db.profile;
@@ -284,6 +302,8 @@ export function createHub({beep,enter,workshop}){
    const ok=claim(db,action.slice(6,13),Number(action.slice(14)));
    save();showSeason();status(ok?t('Ödül alındı.','Reward claimed.'):t('Ödül alınamadı.','Reward unavailable.'));return;
   }
+  if(action==='history'||action.startsWith('history-'))return history89(action==='history'?undefined:Number(action.slice(8)));
+  if(action==='to-profile'||action==='to-board')return open(action.slice(3));
   if(action==='quickcup')return publicPlay('cup');
   if(action==='retry')return open(page);
   if(action==='rank')return open('ranked');
@@ -339,7 +359,7 @@ export function createHub({beep,enter,workshop}){
   chooseArena(map,night){db.kit=kit({...db.kit,map,night});save()},
   promote(id,gold){if(!db.ribbons?.includes(id)){db.ribbons=[...(db.ribbons||[]),id];db.coins+=gold;save()}},
   configure(role,night){db.kit=kit({...db.kit,role,night});save()},
-  player:()=>db.profile?.name||'',
+  identity:()=>db.profile?.key,player:()=>db.profile?.name||'',
   prize(entry){if(!entry || db.prizes?.includes(entry.week))return;db.prizes=[...(db.prizes||[]),entry.week];db.coins+=entry.gold;save()},
   xp:()=>earnedXP,account:async()=>(await getAccount()).profile,afterCup(){open('cup',true)}};
 }

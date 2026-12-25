@@ -1,10 +1,10 @@
 import {mountainRoad} from './pass85.js';
-import {motoMap,roadY,motoTunnel,garage} from './moto75.js';
+import {motoMap,roadY,garage} from './moto75.js';
 import * as T from './three.module.js';
 import {sides,pi,mod,smooth,ink,rubber,steel,silver,white,red,blue,cyan,gold,flint,ball,tube,tip,rot,front,along,noise,lost,won,node,put,beam,rod,alloy,paint,leather,visor,screen,masonry,drift,repeat} from './landscape65.js';
 import {boxer85,cargo85} from './boxer85.js';
 import {rider85} from './rider85.js';
-import {skyConditions} from './ballistics.js';
+import {suspension,wheelBlur} from './bike95.js';
 const {sin,cos,abs}=Math;
 const tyreBlack=0x12171e,brace=0x384356,titanium=0x969fa6,brass=0xd89b40,sky=0x9adcf3;
 // A lathed section costs two triangles per band. Keep the sidewall, gold
@@ -23,7 +23,7 @@ function lathe(batch,profile,count){
 function runningGear({batch,low},frame,x,rear){
  const b=batch(),rub=batch(),spokes=batch(),cast=batch(),carrier=batch(),r=rear?.96:1,s=rear?1.32:1;
  const wheel=node(frame,rear?'paralever-rear':'telelever-front',x,.745*r);
- const n=low?28:44,rd=rear?.254:.312;
+ const n=low?24:40,rd=rear?.254:.312;
  lathe(rub,[[.51,-.106],[.58,-.142,0x272934],[.651,-.14,tyreBlack],[.712,-.091,0x222829],[.738,-.033,tyreBlack],[.738,.033,tyreBlack],[.712,.091,tyreBlack],[.651,.14,0x222829],[.58,.142,tyreBlack],[.51,.106,0x272934]].map(([a,z,c])=>[a,z*s,c]),n);
  lathe(spokes,[[.517,-.127],[.535,-.116,brass],[.535,.116,brass],[.517,.127,brass],[.474,.111,brass],[.472,.087,0xa17d40],[.466,.077,brass],[.466,-.077,0x816245],[.474,-.111,brass],[.517,-.127,brass]].map(([a,z,c])=>[a,z*s,c]),n);
  // Split cast spokes and a satin rim for the standard 1300.
@@ -46,9 +46,14 @@ function runningGear({batch,low},frame,x,rear){
    const a=2*pi*i/n;
    if(brake){
     const r=rd+(i%2?-.019:.003);
-    b.box(rubber,r*cos(a),r*sin(a),.187*d,.021,.022,.006,a);
-    if(!low)b.box(ink,.131*cos(a),.131*sin(a),.18*d,.024,.012,.011,a+.2);
+    const cut=(radius,z,c)=>{
+     const point=(v,k)=>[(radius+k)*cos(a+v*d),(radius+k)*sin(a+v*d),z*d];
+     b.quad(c,point(-.035,-.009),point(-.035,.009),point(.035,.009),point(.035,-.009));
+    };
+    cut(r,.187,rubber);
+    if(!low)cut(.131,.18,ink);
    }
+   if(low&&i%2)continue;
    const v=a+d*.03;
    beam(rub,i%2?0x242731:0x2e3237,[.739*cos(v),.739*sin(v),.002*d],
     [.703*cos(v+d*.078),.703*sin(v+d*.078),d*.106*s],low?.041:.052);
@@ -88,11 +93,13 @@ function runningGear({batch,low},frame,x,rear){
   carrier.box(ink,.839*cos(a),.839*sin(a),0,.039,.185,.39,a);
  }
  const spin=put(wheel,b,'cross-spoke-rim',alloy);
+ const blur=wheelBlur(batch,spin,low);
  const forged=put(spin,cast,'split-spokes',alloy),wire=put(spin,spokes,'wire-spokes',alloy);
  put(spin,rub,'enduro-tread',leather);
  put(wheel,carrier,rear?'shaft-drive':'fork-sliders',alloy);
  wheel.scale.set(r,r,1);
- return (model,f,steer,bump,dist)=>{
+ return (model,f,steer,bump,dist,speed)=>{
+  blur(speed);
   wire.visible=model!==1;forged.visible=!wire.visible;
   wheel.position.y=.745*r+bump;
   spin.rotation.z=-dist/(.51*.745*r);
@@ -226,9 +233,9 @@ export function adventure(ctx){
  for(const y of [.062,.642])spring.solid(tube,brace,0,y,0,.113,.046,.113);
  const shock=put(bike,spring,'rear-shock',alloy);
  shock.position.set(-1.08,.897,.212);shock.rotation.z=-.274;
- mount.scale.setScalar(.51);
+ mount.scale.setScalar(.51);mount.position.y=roadY;
  contact.solid(tube,0x202630,0,.029,0,2.31,.02,.57);
- put(mount,contact,'contact-patch');
+ const patch=put(mount,contact,'contact-patch');
  brake.box(0xffdb84,-2.244,1.913,0,.031,.086,.463);
  const stop=put(body,brake,'brake-light',unlit);
  // Combined running beam and road reflection, tapered toward the projector.
@@ -240,9 +247,13 @@ export function adventure(ctx){
  for(let j=0;j<beamColors.count;j++)if(beamLight.geometry.attributes.position.getX(j)>8)beamColors.setXYZ(j,0,0,0);
  let last=-1,high;
  const local=new T.Vector3();
- // A replay has no previous frame. Sample both axles from the same road
- // profile, one wheelbase apart, and the sprung response slightly later.
- const rough=x=>.013*sin(1.421*x)+.008*sin(2.146*x)+.026*Math.max(0,cos(.492*x))**15;
+ const road=seat.userData;
+ const streak=batch();
+ for(const d of sides){
+  const z=.082*d;
+  streak.quad(0x222530,[-7,.036,z-.05],[-7,.036,z+.05],[.07,.036,z+.041],[.07,.036,z-.041]);
+ }
+ const tyreMark=put(mount,streak,'slide-trail');
  const spray=drift(ctx,mount,'tyre-water',[0xb9ddee,0xe5f3fb,0x7594aa],98,(mark,i,t)=>{
   const a=mod(noise(i+4)+t*(3.1+noise(i)),1),side=i%2?1:-1;
   const x=(i%5? -1.6:1.61)-a*(3.8+4*noise(i+31));
@@ -267,54 +278,53 @@ export function adventure(ctx){
   const still=reduced?.matches,hero=!still&&g.showFly&&!g.cine&&!g.victory&&!garage(g);
   const f=lost(g,far),d=far?-1:1;
   const x=hero?(far?-1.54:1.03):(far?g.ex:g.px)??0;
-  const {kind,wind}=skyConditions(ctx.map,g.turn),wet=kind==='rain'||kind==='storm';
-  const tunnel=motoTunnel(t),dark=g.night?1:tunnel;
-  const speed=still?20:g.rideSpeed??20,dist=still?0:t*20;
-  const phase=1.51*t+.16*d,turn=sin(phase)+.136*sin(phase*2.21);
-  const gust=(still?0:wind/9)*(.64+.36*sin(3.1*t))*(1-.93*tunnel);
-  const corner=hero||g.victory||(garage(g)&&g.view85);
-  const bend=(corner?.512:garage(g)?.293:.177)*turn*(.82+speed*.009);
-  const lean=bend+.049*gust+(still?0:g.bank||0);
-  const braking=still?0:abs((far?g.eStop:g.pStop)||0);
-  const throttle=(far?g.eAccel:g.pAccel)??.476*sin(2.18*t+.3*d);
-  const accel=still?0:T.MathUtils.clamp(braking?Math.min(-braking,throttle):throttle,-1,1);
-  const slow=Math.max(-accel,0),drive=Math.max(0,accel);
-  stop.visible=slow>.298||f>.04;
-  bike.rotation.set(lean*(1-f)-1.405*f,-.061*turn-.013*gust+.71*f,0,'YXZ');
-  const side=abs(sin(bike.rotation.x)),up=cos(bike.rotation.x);
-  bike.position.y=.027+Math.max(.159*(1-up),1.04*side-1.01*up,1.033*side-.73*up);
-  const path=dist+x+.879*d,steer=-.087*turn+.024*cos(phase)+.019*gust;
-  const frontRoad=rough(path+.821),rearRoad=rough(path-.821);
-  const fork=rough(path+.34)*.682-.189*slow+.063*drive;
-  const rearDrop=rough(path-1.302)*.72-.044*slow-.067*drive;
+  suspension(road,g,ctx.map,far,t,x,f,hero,still);
+  const {wet,tunnel,dist,speed,accel,steer,bank,yaw,brake,drive,slide,bounce,fork,rearDrop,frontRoad,rearRoad,rolling}=road;
+  const dark=g.night?1:tunnel;
+  stop.visible=brake>.235||f>.04;
+  bike.rotation.set(bank,yaw,0,'YXZ');
+  const side=abs(sin(bank)),up=cos(bank);
+  bike.position.y=.027+Math.max(.159*(1-up),1.04*side-1.01*up,1.033*side-.73*up)+bounce*.065;
   body.position.y=.5*(fork+rearDrop);
   body.rotation.z=Math.atan2(fork-rearDrop,3.22);
-  body.position.x=-.052*slow+.018*drive;
-  shock.scale.y=1+(rearDrop-rearRoad)/.71;
+  body.position.x=-.071*brake+.032*drive;
+  shock.scale.y=1-road.rearTravel/.71;
   shock.position.y=.897+rearRoad;
-  const bank=bike.rotation.x;
-  Object.assign(seat.userData,{bank,accel,clock:t,steer,frontTravel:frontRoad-fork,rearTravel:rearRoad-rearDrop});
-  frontWheel(model,f,steer,frontRoad,dist);rear(model,f,steer,rearRoad,dist);
-  const dashSpeed=speed+(still?0:3.7*T.MathUtils.clamp((far?g.es:g.ps)||0,-1,1));
+  frontWheel(model,f,steer,frontRoad,dist,rolling);
+  rear(model,f,steer,rearRoad,dist,rolling);
+  patch.rotation.y=yaw;
+  patch.scale.z=1+slide;
+  tyreMark.visible=!still&&(f>.052||brake>.83);
+  tyreMark.scale.x=.22+.53*brake+.72*slide;
+  tyreMark.rotation.y=.33*yaw;
+  tyreMark.position.set(-1.61*cos(yaw),0,1.61*sin(yaw));
   const cue=still||f||g.cine?0:T.MathUtils.clamp((far?g.eGesture:g.pGesture)||0,0,1);
   const jolt=still||f?0:T.MathUtils.clamp((far?g.stun:g.injured)||0,0,.45);
-  driver(t,steer,bank,accel,frontRoad,dashSpeed,f,won(g,far),cue,jolt);
+  driver(t,steer,bank,accel,frontRoad,speed,f,won(g,far),cue,jolt,g.night);
   // Preserve the passenger's authoritative X and Z for all sight lines.
   local.copy(seat.position).applyQuaternion(body.quaternion).add(body.position).applyQuaternion(bike.quaternion);
-  const z=hero?-9.6*d:0;
-  mount.position.set(x-.51*local.x*(1-f)-.14*f,roadY,z-.51*local.z*(1-f)-d*.34*f);
-  if(high)high.visible=dark>.38&&f<.38;
+  const z=hero?-9.6*d:road.lane;
+  mount.position.set(x-.51*local.x*(1-f)-.42*f,roadY,z-.51*local.z*(1-f)-d*.58*f);
+  spray.scale.set(.68+speed*.016,.55+speed*.025+brake*.32,1+abs(bank)+.64*slide);
+  spray.rotation.y=.58*yaw;
+  spray.position.x=-1.61*(1-spray.scale.x);
+  if(mist){mist.scale.copy(spray.scale);mist.position.x=spray.position.x;mist.rotation.y=spray.rotation.y}
+  if(high){
+   high.visible=dark>.38&&f<.38;
+   const wear=1-T.MathUtils.clamp(((far?g.them:g.me)??160)/160,0,1);
+   high.wear(t,Math.max(wear,f));
+  }
   beamLight.visible=f<.2&&(!low||dark>.12);
   beamLight.rotation.y=steer;
   light.opacity=.084+.48*dark;
-  spray.visible=wet&&!still&&tunnel<.86;
+  spray.visible=wet&&!still&&tunnel<.86&&rolling>3;
   if(mist)mist.visible=spray.visible;
   gravel.visible=!still&&(!wet||f>.1);
  });
  const sparks=drift(ctx,mount,'skid-sparks',[gold,0xffef96,0xff7838],48,(mark,i,t,g)=>{
   const a=mod(noise(i)+3*t,1),bank=seat.userData.bank;
-  const size=Math.max(lost(g,far),smooth(abs(bank),.476,.666));
-  const z=bank>0?-1:1;
+  const size=smooth(abs(bank),.476,.666)*(1-.75*smooth(lost(g,far),.86,1));
+  const z=bank>0?1:-1;
   mark(.159-a*(3+noise(i)*4),.061+a*(1-a)*2.31*noise(i+9),z*(1+.45*a*sin(i)),size*.184,size*.027,-.034*size);
  });
  animate.push(()=>{sparks.visible=!reduced?.matches&&abs(seat.userData.bank)>.476});

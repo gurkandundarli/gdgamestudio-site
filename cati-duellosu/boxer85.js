@@ -1,9 +1,56 @@
 import * as T from './three.module.js';
-import {sides,pi,ink,rubber,steel,silver,white,red,blue,cyan,tube,rot,front,along,put,beam,alloy,paint,screen} from './landscape65.js';
+import {noise,sides,pi,ink,rubber,steel,silver,white,red,blue,cyan,tube,rot,front,along,put,beam,alloy,paint,screen} from './landscape65.js';
 const {cos,sin}=Math;
 const graphite=0x252e39,titanium=0x8e9ca8,bronze=0xc89351,carbon=0x12171f;
 const bolt=new T.CylinderGeometry(1,1,1,6);
 const lacquer=new T.MeshPhysicalMaterial({vertexColors:true,metalness:.53,roughness:.245,clearcoat:.78,clearcoatRoughness:.19,flatShading:true});
+const raincoat=lacquer.clone();
+raincoat.roughness=.135;raincoat.clearcoat=1;raincoat.clearcoatRoughness=.068;
+const wetGlass=screen.clone();
+wetGlass.roughness=.073;wetGlass.metalness=.47;
+const grit=new T.MeshStandardMaterial({vertexColors:true,metalness:.07,roughness:.91,flatShading:true,side:T.DoubleSide});
+// Seed marks in panel coordinates. The droplet facets follow the slant
+// of each windscreen, and bare-metal scuffs follow the cylinder casting.
+function roadWear({batch,low},parent,gs,w,wet){
+ const dust=batch(),scratch=batch(),rain=batch();
+ for(let i=0;i<(low?22:54);i++)for(const d of sides){
+   const x=.28+.061*d,y=gs?1.076:1.123;
+   const a=noise(i+8*d),b=noise(i+43*d),r=.008+.039*(noise(i+128)**3);
+   const u=x+(a-.5)*.443,v=y-.154+b**2*.264,z=1.049*d;
+   const c=wet?(i%2?0x85644e:0x574438):(i%2?0x997757:0x715437);
+   dust.tri(c,[u-r,v,z],[u+.48*r,v-r,z],[u+r,v+.61*r,z]);
+   if(i%3===0)dust.tri(c,[u+.047,.699,1.081*d],[u+.047-r,.701+r,1.081*d],[u+.077,.715,1.081*d]);
+  }
+ for(let i=0;i<9;i++)for(const d of sides){
+   const x=.28+.061*d,y=gs?1.076:1.123;
+   const u=.515+noise(i+37*d)*.43,v=1.98+noise(i+70)*.052,l=.043+.157*noise(i+41);
+   const z=(w+.019)*d;
+   scratch.tri(i%3?silver:ink,[u,v,z],[u-l,v+.046,z],[u,v+.008,z]);
+   scratch.tri(titanium,[x-.18,y-.111+i*.005,1.052*d],[x+.105-i*.031,y-.076+i*.008,1.052*d],[x-.084,y-.105+i*.005,1.052*d]);
+  }
+ if(wet)for(const d of sides){
+  const top=gs?2.938:3.17,tip=gs?1.446:1.366;
+  for(let i=0;i<(low?28:64);i++){
+   const a=noise(87*d+i)*.91,b=.04+noise(i+48*d)*.91;
+   const k=a<.48?a/.48:(a-.48)/.52;
+   const X=a<.48?1.764-.116*k:1.648+(tip+.04-1.648)*k;
+   const Y=a<.48?2.41+.318*k:2.728+(top-.073-2.728)*k;
+   const Z=(a<.48?.277+.159*k:.436-.005*k)*b*d;
+   const r=.004+.01*noise(i+21)**3,U=X+.118*(1-b)-.005;
+   rain.tri(0xbbe9ff,[U,Y,Z-r],[U,Y,Z+r],[U-r*.83,Y+r*1.91,Z]);
+   rain.tri(0x6291a6,[U,Y,Z+r],[U,Y,Z-r],[U+r*.41,Y-r,Z]);
+  }
+ }
+ const dirt=put(parent,dust,'boxer-mud',grit);
+ const marks=put(parent,scratch,'alloy-scuffs',grit);
+ if(wet)put(parent,rain,'windscreen-beads',screen);
+ return (t,damage)=>{
+  const coating=.32+.68*T.MathUtils.smoothstep(t,0,18);
+  dirt.geometry.setDrawRange(0,3*Math.floor(dirt.geometry.attributes.position.count*coating/3));
+  marks.geometry.setDrawRange(0,3*Math.floor(12*damage));
+  marks.visible=damage>.066;
+ };
+}
 function bend(b,color,points,r,low){
  const curve=new T.CatmullRomCurve3(points.map(a=>new T.Vector3(...a)));
  const tube=new T.TubeGeometry(curve,(points.length-1)*(low?2:4),r,low?6:9);
@@ -26,7 +73,8 @@ function cover(b,c,x,y,d,profile){
  }
  for(let i=1;i<7;i++)b.tri(c,last[0],last[i],last[i+1]);
 }
-export function boxer85({batch,low,hull,unlit},parent,model,colors){
+export function boxer85(ctx,parent,model,colors){
+ const {batch,low,hull,unlit}=ctx,wet=ctx.map===46;
  const [primary,trim,base]=colors,gs=model===1;
  const b=batch(),guard=batch(),body=batch(),face=batch(),lamp=batch(),night=batch(),shield=batch();
  const w=gs?.597:.694;
@@ -129,11 +177,13 @@ export function boxer85({batch,low,hull,unlit},parent,model,colors){
  }
  put(parent,b,'boxer-engine',alloy);
  put(parent,guard,'tubular-guards',alloy);
- put(parent,body,gs?'gs-1300-tank':'adventure-1250-tank',low?paint:lacquer).castShadow=true;
+ put(parent,body,gs?'gs-1300-tank':'adventure-1250-tank',low?paint:wet?raincoat:lacquer).castShadow=true;
  put(parent,face,'radiator',paint);
- put(parent,shield,'windshield',screen);
+ put(parent,shield,'windshield',wet?wetGlass:screen);
  put(parent,lamp,'daylight-signature',unlit);
- return put(parent,night,'high-beam',unlit);
+ const high=put(parent,night,'high-beam',unlit);
+ high.wear=roadWear(ctx,parent,gs,w,wet);
+ return high;
 }
 
 export function cargo85({batch},body){

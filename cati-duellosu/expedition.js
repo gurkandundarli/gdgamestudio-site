@@ -80,7 +80,7 @@ const basic=()=>Array.from({length:15},(_,i)=>arenaCap(i));
 export function createExpedition({hub,beep,workshop,classic,acquire}){
  const ui=document.createElement('dialog');
  ui.className='xp';ui.setAttribute('aria-label',t('Operasyonlar','Operations'));
- ui.innerHTML='<header><h2>'+t('OPERASYONLAR','OPERATIONS')+' <sup>V86</sup></h2>'+
+ ui.innerHTML='<header><h2>'+t('OPERASYONLAR','OPERATIONS')+' <sup>V95</sup></h2>'+
   btn('workshop',icon('gear')+t('Atölye','Workshop'),'xp-chip')+btn('video',zoomIcon,'xp-chip','aria-label="'+t('Grafik ayarları','Graphics settings')+'"')+
   btn('exit',icon('close'),'xp-chip','aria-label="'+t('Kapat')+'"')+'</header><nav>'+
   tabs.map(([key,label])=>btn(key,label)).join('')+'</nav><div class="xp-main"></div>';
@@ -142,7 +142,7 @@ export function createExpedition({hub,beep,workshop,classic,acquire}){
    '<div class="xp-pilot"></div>'+btn('wind','','xp-wind','title="'+t('Önizlemede rüzgârın yönünü çevir','Reverse wind in preview')+'"')+'</div>'+
    '<div class="xp-grid xp-modes">'+Object.entries(missions).map(([mode,[map,title,desc]],i)=>btn('go-'+mode,
     '<small>'+icon(i<2?'target':'pair')+(i<2?'1 VS 1':t('2 KİŞİ · TAKIM','2P · CO-OP'))+'</small><strong>'+title+'</strong><span>'+desc+'</span>','xp-mission','style="--scene:url(op-'+mode+'.webp);--tint:'+['#fc91bf','#ffdc8f','#76ffe3','#ffb465','#a1faff','#ffdb96'][i]+';"')).join('')+'</div>'+
-    '<h3>'+t('Düello arenaları','Duel arenas')+' · V86</h3><div class="xp-fleet55"><div class="xp-arenas">'+[46,56,47,48,49,50,51,52,53,54,55,36,37,38,39,40,41,42,43,44,45,26,27,28,29,30,31,32,33,34,35,18,19,20,21,22,23,24,25,13,14,15,16,17].map(i=>btn('pick-'+i,t(arenas[i]),'xp-map',art(i)+active(choice===i))).join('')+'</div><div class="xp-route"></div></div>';
+    '<h3>'+t('Düello arenaları','Duel arenas')+' · V95</h3><div class="xp-fleet55"><div class="xp-arenas">'+[46,56,47,48,49,50,51,52,53,54,55,36,37,38,39,40,41,42,43,44,45,26,27,28,29,30,31,32,33,34,35,18,19,20,21,22,23,24,25,13,14,15,16,17].map(i=>btn('pick-'+i,t(arenas[i]),'xp-map',art(i)+active(choice===i))).join('')+'</div><div class="xp-route"></div></div>';
   route();windLabel();
   cleanup=preview(q('.xp-pilot'),pilot,{hero:true,wind:()=>windDir*8});
  }
@@ -155,7 +155,7 @@ export function createExpedition({hub,beep,workshop,classic,acquire}){
   for(const e of body.querySelectorAll('.xp-map'))e.setAttribute('aria-pressed',e.dataset.x==='pick-'+choice);
   if(page==='tour'){
    q('.spot65').style.setProperty('--scene','url('+(choice===46?'toros75.avif':skyline(choice))+')');
-   q('.spot65 small').textContent=(choice>=46?'V86  /  APEX':'SCOPE RIVALS')+'   ·   '+String(choice+1).padStart(2,'0')+' / '+arenas.length;
+   q('.spot65 small').textContent=(choice>=46?'V95  /  APEX':'SCOPE RIVALS')+'   ·   '+String(choice+1).padStart(2,'0')+' / '+arenas.length;
    q('.spot65 h3').textContent=t(arenas[choice]);
    q('.openBay75').hidden=!ridesBike(choice);
    q('.spot65 p').textContent=ridesBike(choice)?bikes75[hub.loadout().bike||0].slice(0,2).join(' '):extras[choice-13]||t('Nişan al, ateş et ve siper değiştir.','Aim, shoot and move between cover.');
@@ -204,7 +204,7 @@ export function createExpedition({hub,beep,workshop,classic,acquire}){
   body.innerHTML='<div class="xp-brief"><small>'+t('3D DÜELLO','3D DUEL')+'</small><h3>'+t('Grafik ayarları','Graphics settings')+'</h3><p>'+t('Ayarlar bir sonraki düelloda geçerli olur. Sinematik mod tekrarları daha yüksek çözünürlükte çizer. Oyun sırasında akıcılığı korumak için detaylar otomatik ayarlanır.','Changes take effect in the next duel. Cinematic renders higher-resolution replays. During play, detail adapts automatically to maintain responsiveness.')+'</p></div>'+
   group(t('Kalite','Quality'),[[0,t('Ekonomik','Economy')],[1,t('Dengeli','Balanced')],[2,t('Yüksek','High')],[3,'Ultra'],[4,t('Sinematik','Cinematic')]],'quality',v.quality)+
   group(t('Kare hızı sınırı','Frame rate limit'),[30,60,90,120].map(k=>[k,k+' FPS']),'fps',v.fps)+
-  group(t('FPS sayacı','Frame counter'),[[0,t('Kapalı','Off')],[1,t('Açık','On')]],'show',+v.show)+
+  group(t('Performans · FPS ve ağ','Performance · FPS and network'),[[0,t('Kapalı','Off')],[1,t('Açık','On')]],'show',+v.show)+
   group(t('Maç açılışı','Duel intro'),[[0,t('Kapalı','Off')],[1,t('Açık','On')]],'intro',+v.intro)+
   '<p class="xp-help">'+t('Sinematik modda dikey tekrarlar 1080 × 1920. 90 ve 120 FPS için uyumlu cihaz, ekran ve tarayıcı gerekir.','Cinematic renders portrait replays at 1080 × 1920. 90 and 120 FPS require a compatible device, display and browser.')+'</p>';
  }
@@ -236,6 +236,15 @@ export function createExpedition({hub,beep,workshop,classic,acquire}){
   if(tabs.some(([id])=>id===a)||a==='video')return open(a);
   if(type==='go')return play(arg);
   if(type==='chapter')return play(story[i][0],i);
+  if(a==='crew95'){
+   b.disabled=true;
+   try{
+    const {openCrew95}=await import('./crew95.js');
+    if(!ui.open||!b.isConnected)return;
+    close();openCrew95({hub,map:choice,night:atNight,acquire,beep,back:()=>open('garage',choice,true)});
+   }catch{b.disabled=false;open('garage',choice,true);status(t('Tekrar dene.','Try again.'))}
+   return;
+  }
   if(a==='garage')return open('garage');
   if(type==='ride'){choice=i;return open('garage')}
   if(a==='night75'){atNight=1-atNight;return open('garage')}

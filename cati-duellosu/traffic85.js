@@ -20,19 +20,22 @@ export function trafficPose(i,elapsed,roadTime,seat=0){
  const yaw=(dir<0?PI:0)-atan(5*(roadOffset(x+.1,roadTime)-roadOffset(x-.1,roadTime)));
  return {x,z,yaw,spin:-speed*elapsed/(traffic[i][4]?.445:.306)};
 }
-function makeVehicle(parent,index,batch,unlit,low){
+function makeVehicle(parent,index,batch,unlit,low,axles){
  const [,,_,color,truck]=traffic[index],b=batch(),glow=batch(),frame=node(parent,truck?'freight85':'coupe85');
  const wheels=[],r=truck?.445:.306,span=truck?1.04:.87;
  const pane=0x24435c,glint=0x8ac8da;
  function axle(x){
-  const wheel=node(frame,'axle85',x,r,0),w=batch();
+  const wheel=node(frame,'axle85',x,r,0);
+  wheels.push(wheel);
+  if(axles[truck]){wheel.add(axles[truck].clone());return}
+  const w=batch();
   for(const d of [-1,1]){
    const z=d*span;
    w.solid(tube,rubber,0,0,z,r,.217,r,front);
    w.solid(tube,steel,0,0,z+.11*d,r*.665,.024,r*.665,front);
    if(!low)for(let k=0;k<3;k++)w.box(silver,0,0,z+.131*d,r*.124,r*1.22,.026,k*PI/3);
   }
-  put(wheel,w,'rubber85');wheels.push(wheel);
+  axles[truck]=put(wheel,w,'rubber85');
  }
  if(truck){
   for(const x of [-3.35,-2.36,1.32,3.35])axle(x);
@@ -80,6 +83,10 @@ function makeVehicle(parent,index,batch,unlit,low){
 }
 export function roadFleet(parent,batch,unlit,low){
  const group=node(parent,'pursuit85'),models=[];
+ // Wheel batches are identical on every axle of a given vehicle type.
+ // Build the fleet once during map preparation, never during a camera cut.
+ const axles=[];
+ for(let i=0;i<(low?5:traffic.length);i++)models.push(makeVehicle(group,i,batch,unlit,low,axles));
  group.visible=false;
  return (g,t,quiet)=>{
   const parade=Number.isFinite(g.garage75);
@@ -88,7 +95,7 @@ export function roadFleet(parent,batch,unlit,low){
   const clock=g.worldTime??g.t??0;
   for(let i=0;i<(low?5:traffic.length);i++){
    const pose=trafficPose(i,clock,t,g.seat85);
-   const car=models[i]??=makeVehicle(group,i,batch,unlit,low);
+   const car=models[i];
    const {frame,wheels}=car;
    // No foreground silhouettes in the firing corridor. Keep full traffic
    // during forward views. Outer lanes stay beyond the two motorcycles.

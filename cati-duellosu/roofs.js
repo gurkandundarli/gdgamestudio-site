@@ -721,6 +721,25 @@ export function createArena(target){
   return next;
  }
  function prepareMap(map){priming++;loadMap(map)}
+ function prepareRide(gear){
+  if(motoMap(currentMap)&&gear.map===currentMap)location.update(0,{...gear,t:0,px:0,ex:1,worldTime:0,me:160,them:160,turn:1,enemyBike:gear.enemyBike??((gear.bike||0)+2)%5});
+ }
+ function warmOpponent(k){
+  foe=dress(foe,true,k.skin,k.weapon,k.paint,k.gear,k.look,k.name);
+ }
+ let compiledFor;
+ function warmShaders(){
+  if(fallback||!renderer.compileAsync||!me||!foe||!location)return;
+  const stamp=[currentMap,quality,me.root.id,foe.root.id,scene.environment?.id].join('/');
+  if(compiledFor===stamp)return;
+  compiledFor=stamp;
+  // Issue shader builds on both the display and the linear render path.
+  // No frame is submitted and there is never a synchronous GPU wait here.
+  try{
+   renderer.compileAsync(scene,camera).catch(()=>{compiledFor=null});
+   if(quality>=2)cinema?.warm(camera);
+  }catch{compiledFor=null}
+ }
  function preparePlayer(k){
   priming++;
   me=dress(me,false,k.skin,k.weapon,k.paint,k.gear,k.look,k.name);
@@ -751,14 +770,14 @@ export function createArena(target){
   }
   schedule(0);
  }
- let w,h,small,light=false,adapt=governor(),pressure=0,cinematic=false,quality=2,edge=7,layout;
+ let shadowStep=0,w,h,small,light=false,adapt=governor(),pressure=0,cinematic=false,quality=2,edge=7,layout;
  // Build the requested map and kits on reset, after the quality is known.
  function setQuality(level,fps=60){
   cinematic=level===4;
   quality=Number.isInteger(level)?clamp(level,0,3):2;
   light=quality===0;adapt=governor(fps);pressure=0;
   if(!fallback){
-   renderer.shadowMap.enabled=quality>=2;sunlight.castShadow=quality>=2;
+   renderer.shadowMap.enabled=quality>=2;sunlight.castShadow=quality>=2;renderer.shadowMap.autoUpdate=true;shadowStep=0;
   }
   if(w&&h)resize(viewportWidth,viewportHeight);
  }
@@ -822,7 +841,9 @@ export function createArena(target){
    const next=adapt.sample(dt);
    if(pressure!==next){
     pressure=next;light=quality===0||pressure===3;
-    if(!fallback)renderer.shadowMap.enabled=sunlight.castShadow=quality>=2&&pressure<2;
+    // Keep the set of compiled light types stable; changing castShadow
+    // at a handover otherwise recompiles every visible PBR material.
+    if(!fallback)renderer.shadowMap.autoUpdate=pressure<2;
     resize(viewportWidth,viewportHeight);
    }
   }
@@ -839,23 +860,21 @@ export function createArena(target){
   location.traffic?.(g,roadT,!!reduced?.matches);
   setBounds(g);
   if(currentMap===17||currentMap===15)for(const b of blocks)if(currentMap===15||Math.abs(b.x)>edge)b.obj.visible=false;
-  if(currentMap>=5&&dt>0&&g.phase!=='end')motorSound(currentMap,zoom);
+  if(currentMap>=5&&dt>0&&(g.phase!=='end'||mounted&&g.cine))motorSound(currentMap,zoom,g,location.frontSeat?.userData);
   me=dress(me,false,g.skin,g.weapon,g.paint,g.gear,g.look,g.name,g.online);
   foe=dress(foe,true,g.enemySkin,g.enemyWeapon,g.enemyPaint,g.enemyGear,g.enemyLook,g.enemyName,g.online);
   me.root.position.set(px,0,0);foe.root.position.set(ex,0,-DIST);
   me.root.rotation.y=Math.atan2(px-ex,DIST);
   foe.root.rotation.y=pi+Math.atan2(px-ex,DIST);
   const pf=g.pFall||0,ef=g.eFall||0,hit=g.lastImpact||g.cine;
-  const flinch=ef?0:Math.sin(pi*Math.min(1,(g.stun||0)/.32));
-  foe.root.rotation.x=.13*flinch;foe.root.rotation.z=.055*flinch;
+  foe.root.rotation.x=foe.root.rotation.z=0;
   const intro=!fly&&!!g.showIntro&&!g.cine&&!reduced?.matches;
   const progress=clamp(g.intro||0,0,1),second=progress>=.5;
   me.root.visible=zoom<(mounted?.59:.43)||!!g.cine||intro||!!g.victory||(mounted&&(fly||garage(g)));
   foe.root.visible=!(mounted&&garage(g));
   const wound=pf?0:clamp((g.injured||0)/.48,0,1);
-  me.root.rotation.x=.113*Math.sin(pi*wound);
-  me.root.rotation.z=-.062*Math.sin(pi*wound);
-  const psign=(hit?.x??px)>px?-1:1, esign=(hit?.x??ex)>ex?1:-1;
+  me.root.rotation.x=me.root.rotation.z=0;
+  const psign=hit?((hit.x??px)>px?-1:1):g.pHitSide||1, esign=hit?((hit.x??ex)>ex?1:-1):g.eHitSide||-1;
   if(mounted){
    mountFighter(me,location.frontSeat,false,pf);
    mountFighter(foe,location.rearSeat,true,ef);
@@ -895,7 +914,7 @@ export function createArena(target){
    const crouch=mounted?0:(far?ec:pc)||0,bank=g.bank||0;
    const close=far?g.otherWhiz:g.whiz;
    const surprise=!close||reduced?.matches?0:close.d*Math.sin(pi*clamp((t-close.at)/.37,0,1));
-   return {map:currentMap,mounted,
+   return {map:currentMap,mounted,travelX:dir*(far?ex:px),
     accel:mounted?(actor.ride85?.accel??(far?g.eAccel:g.pAccel)??0):0,
     bank:mounted?(actor.ride85?.bank||0):bank,dodge:mounted&&!reduced?.matches?clamp(stride,-1,1):0,surprise,
     saddleYaw:-pi*.5-actor.root.rotation.y,blast,rain:rainOn(g),water:[20,29,34,48,53].includes(currentMap)?.35+.3*Math.sin(windTime*1.55):0,
@@ -908,7 +927,7 @@ export function createArena(target){
     snow:[4,9,27,40,50,53].includes(currentMap)?Math.min(1,.32+t*.04):0,cold:[4,9,27,40,50,53].includes(currentMap),
     hold:far?undefined:clamp(Number(g.hold)||0,0,1),
     gesture:reduced?.matches?0:clamp((far?g.eGesture:g.pGesture)||0,0,1),
-    nearMiss:surprise,
+    nearMiss:surprise,whizPhase:close&&!reduced?.matches?clamp((t-close.at)/.53,0,1):0,whizDir:close?.d||0,
     health:clamp(((far?g.them:g.me)??160)/160,0,1),
     feedback:clamp((far?g.eMood:g.pMood)||0,-1,1),
     // The online referee uses a fixed head ellipse. Keep the rendered
@@ -1038,13 +1057,47 @@ export function createArena(target){
    (fly||g.chase&&!zoom&&['hide','incoming','return','recover'].includes(g.phase)))){
    if(rideCamera85(camera,g,me,g.view85)){focus=0;if(g.view85===1||g.view85===3)me.root.visible=false}
   }
+  // Use the actual animated bodies. Only change the presentation camera,
+  // never the authoritative aim or the coordinates stored with a clip.
+  const broadcast=g.cine?g.cine.angle:g.director95;
+  if(broadcast>=3){
+   const nearShot=g.cine?g.cine.mine!==false:!!g.aiming;
+   const near=broadcast===4?!nearShot:nearShot;
+   const subject=near?me:foe,other=near?foe:me;
+   const root=subject.root.position,target=other.root.position;
+   const dir=near?1:-1,cut=g.cine?.p??(.5+.5*Math.sin(windTime*.63));
+   if(broadcast===5){
+    const center=me.root.position.clone().lerp(foe.root.position,.5);
+    const span=me.root.position.distanceTo(foe.root.position)+4;
+    const range=Math.max(1,1/camera.aspect)*span*1.07;
+    const swing=.37*(cut-.5);
+    camera.position.set(center.x+range*Math.cos(swing),center.y+2.7+.14*range,center.z+range*Math.sin(swing));
+    camera.fov=54;center.y+=1;camera.lookAt(center);focus=range;
+   }else{
+    const helmet=broadcast===6;
+    const kick=g.cine?Math.pow(Math.max(0,1-5*cut),2):0;
+    const sight=target.clone();sight.y+=1.28;
+    const axis=root.clone().sub(target);axis.y=0;axis.normalize();
+    camera.position.copy(root).addScaledVector(axis,helmet?-.26:2.9-.48*cut);
+    const side=helmet?.12:camera.aspect<1?.43:.71;
+    camera.position.x+=side*axis.z;camera.position.z-=side*axis.x;
+    camera.position.y+=(helmet?1.71:1.97)+.07*kick;
+    camera.fov=(helmet?23:camera.aspect<1?36:30)-cut*3;
+    camera.lookAt(sight);camera.rotateZ(dir*.027*kick);focus=camera.position.distanceTo(sight);
+    if(helmet)subject.root.visible=false;
+   }
+  }
+  if(mounted&&g.crew95&&g.crewCamera){g.crewCamera(camera,me,foe);focus=0}
   camera.updateProjectionMatrix();camera.updateMatrixWorld();
   debris.update(dt,currentMap>=5,edge,currentMap);fuses.update(g,dt);
   const level=light?0:Math.max(1,quality-pressure);
   rig.step(g,reduced?.matches?0:windTime,light,level,me,foe);
   effects.update(g,dt,!!reduced?.matches,light,me,foe,location.group);
+  if(!fallback&&quality>=2&&pressure>=2){
+   renderer.shadowMap.needsUpdate=dt===0||++shadowStep%(pressure===2?2:3)===0;
+  }
   const draw=()=>{
-   contact.update(sunlight,blocks,[meShadow,foeShadow,fakeShadow],fallback||level<2);
+   contact.update(sunlight,blocks,[meShadow,foeShadow,fakeShadow],fallback||level<2,[me,foe,decoy]);
    if(!cinema){
     renderer.field=mounted||currentMap===15?null:contact.bytes;
     renderer.wet=[1,32,44].includes(currentMap)?2:rainOn(g)?1:0;
@@ -1077,5 +1130,5 @@ export function createArena(target){
  function blockAt(far,x,y){
   return blocks.find(b=>b.far===far&&b.obj.visible&&Math.abs(x-b.x)<=PITCH*.5&&Math.abs(y-b.y)<=STEP*.5);
  }
- return {resize,setQuality,setPortrait,prepareMap,preparePlayer,primeTeam,render,reset,rebuild,impact,screen,toPlane,blockAt,get cinematic(){return cinematic},get me(){return me},get foe(){return foe},camera,fallback,canvas:renderer.domElement};
+ return {resize,setQuality,setPortrait,prepareMap,preparePlayer,prepareRide,warmOpponent,warmShaders,primeTeam,render,reset,rebuild,impact,screen,toPlane,blockAt,get cinematic(){return cinematic},get me(){return me},get foe(){return foe},camera,fallback,canvas:renderer.domElement};
 }

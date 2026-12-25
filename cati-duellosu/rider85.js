@@ -1,6 +1,7 @@
 import * as T from './three.module.js';
+import {visorGlass} from './bike95.js';
 import {roadY} from './moto75.js';
-import {sides,pi,smooth,ink,rubber,steel,silver,white,red,blue,cyan,gold,ball,tube,rot,front,node,put,beam,rod,alloy,paint,leather,visor} from './landscape65.js';
+import {sides,pi,smooth,ink,rubber,steel,silver,white,red,blue,cyan,gold,ball,tube,rot,front,node,put,beam,rod,alloy,paint,leather} from './landscape65.js';
 const {sin,cos,sqrt,max}=Math;
 const V=T.Vector3;
 const shell=new T.SphereGeometry(1,16,10),up=new V(0,1,0),cuff=new T.CylinderGeometry(.81,1,1,9);
@@ -140,7 +141,8 @@ export function rider85(ctx,body){
  const rider=node(body,'adventure-rider',-.612,2.009),jacket=node(rider,'rider-spine');
  const neck=node(jacket,'rider-neck',.591,1.351);
  node(neck,'helmet-cam',.478,-.012);
- const suit=batch(),helmet=batch(),lens=batch(),light=batch(),legs=[],arms=[];
+ const suit=batch(),helmet=batch(),light=batch(),legs=[],arms=[];
+ const road=body.userData;
  suit.solid(ball,rubber,.031,.121,0,.392,.259,.446);
  suit.solid(ball,ink,.184,.448,0,.384,.654,.453,rot(0,0,-.379));
  suit.solid(ball,c,.292,.691,0,.382,.446,.539,rot(0,0,-.386));
@@ -163,8 +165,17 @@ export function rider85(ctx,body){
   helmet.box(ink,-.354,.256,.128*d,.119,.042,.137,.521,.174*d);
   helmet.box(silver,-.38,.272,.124*d,.101,.019,.087,.521,.174*d);
   const hand=batch(),foot=batch();
-  hand.solid(ball,ink,0,0,0,.145,.123,.147);
-  for(let i=-1;i<=2;i++)hand.solid(ball,i===-1?graphite:steel,.037,.085,i*.052-.029,.093,.057,.031);
+  // The palm sits behind the grip. Four padded fingers wrap over it
+  // while the thumb hooks in below the switch cluster.
+  hand.solid(ball,ink,-.067,.021,0,.086,.097,.134);
+  hand.solid(ball,graphite,-.018,-.061,-.086*d,.089,.036,.057);
+  for(let i=0;i<4;i++){
+   const z=(i-1.5)*.054;
+   hand.box(steel,-.021,.093,z,.096,.054,.046,.125);
+   hand.box(ink,.055,.069,z,.101,.063,.051,-.596);
+   hand.box(graphite,.071,-.014,z,.058,.121,.049,.16);
+   hand.box(rubber,.038,-.069,z,.084,.046,.044,.404);
+  }
   hand.box(c,-.093,.046,.033*d,.063,.124,.159);
   foot.box(rubber,.105,.008,0,.541,.194,.282,-.086);
   foot.box(steel,.116,-.081,0,.551,.042,.289,-.075);
@@ -185,25 +196,31 @@ export function rider85(ctx,body){
  helmet.solid(ball,pearl,.306,-.184,0,.249,.168,.377);
  helmet.box(ink,.491,-.191,0,.12,.079,.338);
  helmet.box(c,.356,.312,0,.616,.053,.725,-.142);
- lens.solid(shell,0x184769,.164,.042,0,.402,.217,.451);
- light.box(0xa9e2f7,.558,.072,0,.015,.028,.241,-.32);
+ const sky=visorGlass(neck);
+ light.box(0xc9efff,0,0,0,.011,.021,.187,-.21);
  put(jacket,suit,'riding-suit',leather).castShadow=true;
  put(neck,helmet,'enduro-helmet',paint).castShadow=true;
- put(neck,lens,'iridium-visor',visor);
+
  const glint=put(neck,light,'visor-glint',unlit);
  const joint=new V(),start=new V(),end=new V(),pole=new V(),dir=new V();
  const bike=body.parent,pose=new T.Quaternion(),relative=new T.Quaternion(),land=new T.Quaternion();
- const flight=new T.Euler(),p=new V(),finish=new V(),bounds=new T.Box3();
- return (t,steer,bank,accel,rough,speed,f,win,cue=0,jolt=0)=>{
+ const flight=new T.Euler(),p=new V(),finish=new V();
+ const parts=[];
+ rider.traverse(part=>{if(part.isMesh)parts.push(part)});
+ return (t,steer,bank,accel,rough,speed,f,win,cue=0,jolt=0,night=false)=>{
   // A shoulder check and a brief left-hand signal accompany the passenger.
   // Use the same replicated gesture clock. Never release the throttle.
   const signal=smooth(cue,.025,.26)*(1-smooth(cue,.57,.89));
   const brace=sin(pi*jolt/.45);
   turnBars(steer,t,rough);dash(speed,accel);
+  sky(t,road.tunnel,night);
   const release=smooth(f,.015,.44),drop=smooth(f,.12,.862),roll=smooth(f,.69,1);
   // Detach the rider from the rolling machine. Compute flight entirely in
   // road space so scrubbing the replay reconstructs the same separation.
-  rider.position.set(-.612,2.009,0);rider.quaternion.identity();
+  const load=1-release,weight=load*.218*bank;
+  const hipX=load*(-.051*accel+.009*sin(t*2.4));
+  const rise=load*(.027*road.brake+max(0,road.rearTravel)*.31+.033*Math.abs(bank));
+  rider.position.set(-.612+hipX,2.009+rise,weight);rider.quaternion.identity();
   if(f){
    relative.copy(bike.quaternion).multiply(body.quaternion).invert();
    p.copy(rider.position).applyQuaternion(body.quaternion).add(body.position).applyQuaternion(bike.quaternion).add(bike.position);
@@ -214,36 +231,50 @@ export function rider85(ctx,body){
    land.setFromEuler(flight.set(-.34-2.41*roll,-.131+.456*roll,-1.396-.127*roll,'YXZ'));
    rider.quaternion.slerp(pose.copy(relative).multiply(land),drop);
   }
-  jacket.rotation.set(.196*bank+.041*sin(2.3*t)+.23*release,.236*bank-.332*release,.089*accel-.011*sin(10*t)+.056*win-.35*release+.28*roll,'YXZ');
-  neck.rotation.set(-.48*bank-.241*drop,-.88*bank-.43*release,-.084*accel+.017*sin(t*4.1)-.29*release,'YXZ');
+  jacket.rotation.set(.261*bank+.028*sin(2.3*t)+.23*release,-.194*bank-.332*release,-.124*road.drive-.087*road.brake-.012*sin(10*t)+.056*win-.35*release+.28*roll,'YXZ');
+  neck.rotation.set(-.63*bank-.241*drop,-.67*bank-.43*release,.088*road.drive+.048*road.brake+.017*sin(t*4.1)-.29*release,'YXZ');
   neck.rotation.y+=.34*signal;neck.rotation.z-=.14*brace;
   jacket.rotation.y+=.055*signal;jacket.rotation.z-=.076*brace;
-  glint.position.z=.116*sin(t*3.2);glint.visible=cos(2.6*t)>.03;
+  const shine=sin(t*3.2+bank)*.327;
+  glint.rotation.y=-shine;
+  const height=.031+.021*sin(t*3.7),arc=sqrt(1-(height/.217)**2);
+  glint.position.set(.168+.402*arc*cos(shine),.042+height,.451*arc*sin(shine));
+  glint.scale.z=.33+.68*(.5+.5*cos(2.6*t));
+  glint.visible=!night||road.tunnel>.45;
   for(const {a,b,d,hand} of arms){
    start.set(.33,.794,.452*d).applyQuaternion(jacket.quaternion);
    end.set(-.206, .14,.881*d).applyAxisAngle(up,steer);
-   end.x+=.923+.612;end.y+=2.36-2.009;
+   end.x+=.923+.612-hipX;end.y+=2.36-2.009-rise;end.z-=weight;
    if(d===-1&&signal>0)end.lerp(finish.set(.59+.074*sin(17*cue),1.28+.052*sin(22*cue),-1.04),signal);
    if(release)end.lerp(finish.set(.62+.44*d-.52*roll,1.67-.93*roll,.886*d+.21*sin(f*8)),release);
-   reach(start,end,joint,dir,pole.set(-.16,-1,.37*d),.651,.749);
+   reach(start,end,joint,dir,pole.set(-.16,-1,(.48+.58*road.brake)*d),.681,.779);
    link(a,start,joint);link(b,joint,end);
-   hand.position.copy(end);hand.rotation.set(.049*d+release*d,steer,-.086-.861*release+(d===-1?1.22*signal:0));
+   hand.position.copy(end);hand.rotation.set(.036*d+release*d,steer-.201*d,-.086-.861*release+(d===-1?1.22*signal:-.32*road.drive),'YXZ');
   }
   for(const {a,b,d,foot,knee} of legs){
    start.set(.02,.057,.317*d);
-   end.set(.159,-1.063,.664*d);
+   end.set(.106-hipX,-1.063-rise,.664*d-weight);
    if(release)end.lerp(finish.set(.35+.52*d*roll,-1.544+.334*d*drop,.581*d-.28*roll),release);
-   reach(start,end,joint,dir,pole.set(1,0,.27*d),.911,.922);
+   reach(start,end,joint,dir,pole.set(1,0,d*(.217+.879*max(0,bank*d)*load+.094*road.brake)),.911,.922);
    link(a,start,joint);link(b,joint,end);
-   knee.position.copy(joint);foot.position.copy(end);
-   foot.rotation.z=-.8*release+.3*roll;
+   knee.position.copy(joint);knee.rotation.x=load*bank*.284;foot.position.copy(end);
+   foot.rotation.z=-.8*release+.3*roll-.084*road.brake*load;
   }
   if(f>.09){
    // The rolling shoulder, boot and head touch in turn. Evaluate the posed
    // mesh only during a crash to keep all of them above the road.
    rider.updateWorldMatrix(true,true);
-   bounds.setFromObject(rider,true);
-   const lift=Math.max(0,roadY+.008-bounds.min.y);
+   // Only the ground-facing projection is required. Avoid recomputing
+   // the full world-space bounding box of every mesh at each impact.
+   let floor=Infinity;
+   for(const part of parts){
+    const e=part.matrixWorld.elements,a=part.geometry.attributes.position.array;
+    for(let i=0;i<a.length;i+=3){
+     const y=e[1]*a[i]+e[5]*a[i+1]+e[9]*a[i+2]+e[13];
+     if(y<floor)floor=y;
+    }
+   }
+   const lift=Math.max(0,roadY+.008-floor);
    if(lift)rider.position.add(p.set(0,lift/body.parent.parent.scale.y,0).applyQuaternion(relative));
   }
  };

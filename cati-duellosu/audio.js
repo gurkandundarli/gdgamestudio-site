@@ -223,11 +223,72 @@ export function sound(name, impactPan = 0) {
   try { play(name, impactPan); } catch { /* Continue the game if browser audio becomes unavailable. */ }
 }
 
+// Two crank revolutions per cycle, one opposed cylinder firing each turn.
+// A short pressure rise, a decaying exhaust resonance and valve chatter
+// share the same phase as RPM changes. No samples are fetched.
+let runningBike,combustion;
+function boxerLoop(){
+ if(combustion?.sampleRate===ctx.sampleRate)return combustion;
+ const loop=ctx.createBuffer(1,2048,ctx.sampleRate),data=loop.getChannelData(0);
+ for(let i=0;i<data.length;i++){
+  const u=i/1024%1,a=2*Math.PI*u;
+  const pulse=Math.exp(-u*8.4)-Math.exp(-u*106);
+  const exhaust=.37*Math.sin(a)+.28*Math.sin(2*a-.4)+.166*Math.sin(3*a);
+  const clack=.32*Math.sin(5*a)+.19*Math.sin(9*a)+.068*Math.sin(17*a);
+  data[i]=exhaust+(i<1024?1:.82)*pulse*(.85+clack)-.09;
+ }
+ return combustion=loop;
+}
+function bikeSound(g,road,zoom){
+ const now=ctx.currentTime;
+ let current=runningBike;
+ if(!current||current.bus!==bus||now>=current.end){
+  const engine=ctx.createBufferSource(),air=ctx.createBufferSource();
+  const intake=ctx.createBiquadFilter(),roadNoise=ctx.createBiquadFilter();
+  const level=ctx.createGain(),tyres=ctx.createGain();
+  engine.buffer=boxerLoop();air.buffer=noise;
+  engine.loop=air.loop=true;
+  intake.type='lowpass';intake.Q.value=.78;
+  roadNoise.type='bandpass';roadNoise.Q.value=.51;
+  engine.connect(intake);intake.connect(level);level.connect(bus);
+  air.connect(roadNoise);roadNoise.connect(tyres);tyres.connect(bus);
+  level.gain.value=tyres.gain.value=0;
+  engine.start(now);air.start(now);
+  current=runningBike={bus,engine,air,intake,roadNoise,level,tyres,next:0};
+ }
+ if(now<current.next)return;
+ const {engine,air,intake,roadNoise,level,tyres}=current;
+ const {speed=20,drive=0,brake=0,rpm=3450,wet,tunnel=0}=road;
+ const fall=Math.max(g.pFall||0,g.eFall||0);
+ const skid=Math.sin(Math.PI*Math.min(1,fall))**2;
+ const boxer=(g.bike||0)<2;
+ const mix=(1-.58*zoom)*(1+.22*tunnel);
+ engine.playbackRate.setTargetAtTime(rpm*engine.buffer.length/(120*ctx.sampleRate)*(boxer?1:1.28),now,.063);
+ intake.frequency.setTargetAtTime((boxer?640:940)+1190*drive-220*brake,now,.037);
+ roadNoise.frequency.setTargetAtTime((wet?2800:1180)+360*brake+1750*skid,now,.05);
+ // Renew a short release envelope while the scene is live. Both sources
+ // stop on the audio clock if a tab is hidden, paused or muted.
+ current.next=now+.032;current.end=now+.39;
+ function sustain(gain,volume){
+  gain.cancelScheduledValues(now);
+  gain.setTargetAtTime(volume,now,.032);
+  gain.setTargetAtTime(0,now+.16,.044);
+ }
+ sustain(level.gain,(.094+.062*drive-.022*brake)*mix*(1-.74*(g.pFall||0)));
+ sustain(tyres.gain,(.009+speed*(wet?.00096:.00062)+.014*brake+.155*skid)*mix);
+ engine.stop(current.end);air.stop(current.end);
+}
+
 // Short overlapping grains expire naturally when rendering stops (pause,
 // home, tab suspension). No background timer and no permanent oscillator.
 let motorAt=0, motorBus, lastMotor;
-export function motorSound(map,zoom){
-  if(!bus||ctx?.state!=='running'||map<5||map>12)return;
+export function motorSound(map,zoom=0,g={},road={}){
+  if(!bus||ctx?.state!=='running')return;
+  if(map===46||map===56){
+   try{bikeSound(g,road,zoom)}catch{ /* Keep play responsive without Web Audio. */ }
+   return;
+  }
+  if(map<5||map>12)return;
   const now=ctx.currentTime;
   if(now<motorAt&&motorBus===bus&&map===lastMotor)return;
   try{

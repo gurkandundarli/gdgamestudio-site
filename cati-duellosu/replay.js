@@ -7,10 +7,10 @@ const duration=2720;
 const clamp=n=>Math.max(0,Math.min(1,n));
 
 // Keep at most three poses and never retain another replay inside a clip.
-export function montageFrame(clips,progress,angle=0){
+export function montageFrame(clips,progress,angle=0,count=3){
  const cursor=clamp(progress)*clips.length;
  const scene=Math.min(clips.length-1,Math.floor(cursor));
- return {scene,frame:replayFrame(clips[scene],cursor-scene,(angle+scene)%3)};
+ return {scene,frame:replayFrame(clips[scene],cursor-scene,(angle+scene)%count)};
 }
 export function recordHighlight(g,hit){
  if(!hit?.damage||!Number.isFinite(hit.x)||!Number.isFinite(hit.y))return;
@@ -83,7 +83,7 @@ export function createReplay(){
  };
  const panel=document.createElement('dialog');
  panel.id='film25';panel.setAttribute('aria-labelledby','film25Title');
- const angles=[t('Mermi','Bullet'),t('Yan açı','Side'),t('Yukarıdan','Overhead')];
+ const angles=[t('Mermi','Bullet'),t('Yan açı','Side'),t('Yukarıdan','Overhead'),t('Atıcı','Shooter'),t('Rakip','Rival'),'TV',t('Kask','Helmet')];
  const labels={play:t('Oynat','Play'),pause:t('Duraklat','Pause'),export:t('Klip oluştur','Create clip'),
   still:t('Kareyi kaydet','Save frame'),wait:t('Kaydediliyor…','Recording…')};
  panel.innerHTML=`
@@ -130,13 +130,13 @@ export function createReplay(){
   play.setAttribute('aria-label',playing?labels.pause:labels.play);
   rate.textContent=speed+'×';
   rate.setAttribute('aria-label',t('Oynatma hızı ','Playback speed ')+rate.textContent);
-  views.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===(angle+(montage?Math.min(montage.length-1,Math.floor(p*montage.length)):0))%3?'true':'false'));
+  views.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===(angle+(montage?Math.min(montage.length-1,Math.floor(p*montage.length)):0))%angles.length?'true':'false'));
   prepare.textContent=capture?labels.wait:canRecord?labels.export:labels.still;
   portraitBtn.setAttribute('aria-pressed',String(portrait));
   for(const el of [play,slider,rate,...views,prepare,portraitBtn])el.disabled=!!capture;
  }
  function draw(){
-  const {scene,frame:current}=montage?montageFrame(montage,p,angle):{scene:0,frame:replayFrame(preview,p,angle)};
+  const {scene,frame:current}=montage?montageFrame(montage,p,angle,angles.length):{scene:0,frame:replayFrame(preview,p,angle)};
   if(montage){
    const tag=(scene+1)+' / '+montage.length+'  ·  '+hitTitle(current.lastImpact)+'  −'+current.lastImpact.damage;
    if(get('#film25Kind').textContent!==tag){get('#film25Kind').textContent=tag;mark()}
@@ -156,6 +156,7 @@ export function createReplay(){
   ctx.save();ctx.font='900 '+size+'px "Barlow Condensed",sans-serif';
   ctx.shadowBlur=4;ctx.shadowColor='#081c36';ctx.fillStyle='#fff';
   if(portrait){
+   const bottom=720*h/w;if(w!==720)ctx.scale(w/720,w/720);
    // Reserve the lower edge for the receiving app's playback controls.
    ctx.shadowBlur=0;ctx.fillStyle='#07172bd9';ctx.fillRect(30,69,660,96);
    ctx.fillStyle='#55f5d6';ctx.fillRect(30,69,8,96);
@@ -163,12 +164,18 @@ export function createReplay(){
    ctx.fillText('SCOPE RIVALS',58,112);
    ctx.fillStyle='#fff';ctx.font='700 26px "Barlow Condensed",sans-serif';
    ctx.fillText(t(arenas[current.map]||arenas[0])+'   /   '+get('#film25Kind').textContent,58,145,590);
-   ctx.fillStyle='#07172bd9';ctx.fillRect(30,h-203,660,65);
-   ctx.fillStyle='#ffca36';ctx.fillRect(30,h-142,660*p,5);
-   ctx.fillStyle='#fff';ctx.font='900 29px "Barlow Condensed",sans-serif';
-   if(montage)ctx.fillText((current.lastImpact.mine?t('SEN','YOU'):t('RAKİP','RIVAL'))+'   /   '+t('TUR','ROUND')+' '+(current.round||1)+'    •    '+current.lastImpact.damage+' '+t('HASAR','DAMAGE'),56,h-162,604);
+   ctx.fillStyle='#ffda71';ctx.font='800 23px "Barlow Condensed",sans-serif';
+   ctx.textAlign='right';ctx.fillText(angles[current.cine.angle].toUpperCase()+'  /  '+speed+'×',667,109,237);
+   ctx.textAlign='left';
+   ctx.fillStyle='#07172bd9';ctx.fillRect(30,bottom-203,660,65);
+   ctx.fillStyle='#ffca36';ctx.fillRect(30,bottom-142,660*p,5);
+   ctx.fillStyle='#fff';
+   const cuts=montage?.length||1;
+   for(let j=0;j<cuts;j++)ctx.fillRect(29+660*(j+.46)/cuts,bottom-147,3,15);
+   ctx.font='900 29px "Barlow Condensed",sans-serif';
+   if(montage)ctx.fillText((current.lastImpact.mine?t('SEN','YOU'):t('RAKİP','RIVAL'))+'   /   '+t('TUR','ROUND')+' '+(current.round||1)+'    •    '+current.lastImpact.damage+' '+t('HASAR','DAMAGE'),56,bottom-162,604);
    else ctx.fillText(t('İsabet','Hits')+'  '+(current.hits||0)+' / '+(current.shots||0)+'    ·    '+
-    t('Kafa vuruşu','Headshots')+'  '+(current.heads||0),56,h-162,604);
+    t('Kafa vuruşu','Headshots')+'  '+(current.heads||0),56,bottom-162,604);
   }else ctx.fillText('SCOPE RIVALS',size*.79,h-size*.75);
   ctx.restore();
   slider.value=Math.round(p*1000);
@@ -300,7 +307,7 @@ export function createReplay(){
  views.forEach((btn,i)=>btn.onclick=()=>{
   resetFile();
   const idx=montage&&p<1?Math.floor(p*montage.length):0;
-  angle=(i+3-idx)%3;
+  angle=(i+angles.length-idx)%angles.length;
   if(p>=1)run();else{mark();draw()}
  });
  reel.onclick=()=>show(reel);opener.onclick=()=>show(opener);best.onclick=()=>show(best);closeBtn.onclick=close;

@@ -383,7 +383,7 @@ export function openRush({mode='duel',loadout={},name='',onClose,onResult}={}){
   for(let i=0;i<s.players.length;i++){
    const q=s.players[i];
    if(q.hp)alive++;
-   if(q.bot)bots++;
+   if(q.bot||q.covering)bots++;
    if(q.team===p.team&&i!==seat)other=q;
   }
   const charge=p.ammo?clamp(1-(Math.max(p.ready,nextFire)-time)/bolt,0,1):0;
