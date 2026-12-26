@@ -1,4 +1,5 @@
 import * as T from './three.module.js';
+import {crewLoad} from './cast95.js';
 import {visorGlass} from './bike95.js';
 import {roadY} from './moto75.js';
 import {sides,pi,smooth,ink,rubber,steel,silver,white,red,blue,cyan,gold,ball,tube,rot,front,node,put,beam,rod,alloy,paint,leather} from './landscape65.js';
@@ -77,7 +78,7 @@ function mirrorFace(batch,unlit,mount){
  marks.box(white,-.085,0,0,.003,.023,.007);
  return put(mount,marks,'mirror-lane',unlit);
 }
-function controls85({batch,unlit},body){
+function controls85({batch,unlit,low},body){
  const hub=node(body,'steering',.923,2.36),bar=batch(),lights=batch(),mirrors=[];
  for(const d of sides){
   rod(bar,steel,[.121,-.171,.091*d],[-.034,.106,.26*d],.051);
@@ -86,6 +87,12 @@ function controls85({batch,unlit},body){
   bar.solid(tube,steel,-.21,.139,.981*d,.073,.059,.073,front);
   bar.box(ink,-.15,.144,.639*d,.171,.136,.108);
   lights.box(d>0?red:cyan,-.241,.158,.639*d,.024,.046,.048);
+  // Brake master cylinder, cable sleeves and lever pivots live in
+  // the handlebar mesh. The mobile fallback also bakes in the lever.
+  bar.box(graphite,-.107,.205,.657*d,.091,.063,.1);
+  bar.solid(tube,silver,-.102,.149,.684*d,.034,.042,.034);
+  beam(bar,rubber,[-.102,.149,.679*d],[.018,.029,.362*d],.014);
+  if(low)beam(bar,silver,[-.102,.149,.684*d],[-.114,.14,.971*d],.021);
   beam(bar,graphite,[-.134,.154,.667*d],[.037,.121,.687*d],.043);
   beam(bar,graphite,[.037,.121,.687*d],[-.041,.085,1.073*d],.047);
   bar.box(pearl,-.029,.16,.914*d,.102,.201,.497,.224);
@@ -99,7 +106,7 @@ function controls85({batch,unlit},body){
  }
  bar.box(ink,0,.149,0,.135,.105,.261);
  put(hub,bar,'handlebars',alloy);put(hub,lights,'indicator-strip',unlit);
- return (steer,t,rough)=>{
+ hub.userData.turn=(steer,t,rough)=>{
   hub.rotation.y=steer;
   for(const {mount,d,road} of mirrors){
    mount.rotation.y=-.524*d+steer*.205+.012*sin(24*t+d);
@@ -109,6 +116,34 @@ function controls85({batch,unlit},body){
    road.position.set(0,-.021-u*.053,steer*.129);
    road.scale.y=.15+u;
   }
+ };
+ return hub;
+}
+// Both pressure fingers surround the blade. Solve the blade point in
+// the glove's frame after steering and wrist rotation. While signalling
+// or falling they curl back to the palm instead of following the bars.
+function lever135({batch},hub,palm,d){
+ const blade=batch(),glove=batch();
+ beam(blade,silver,[0,0,0],[.006,0,.101*d],.022);
+ beam(blade,silver,[.006,0,.101*d],[-.015,-.013,.287*d],.022);
+ blade.solid(ball,silver,-.015,-.013,.287*d,.023,.023,.023);
+ const lever=put(hub,blade,d>0?'front-brake-lever':'clutch-lever',alloy);
+ lever.position.set(-.102,.149,.684*d);
+ for(const z of [-.026,.026]){
+  glove.box(steel,-.065,.075,z,.127,.047,.045,.046);
+  glove.box(ink,.002,.052,z,.092,.056,.049,-.54);
+  glove.box(graphite,.026,-.006,z,.044,.091,.048,.179);
+  glove.box(rubber,.003,-.036,z,.063,.034,.042,.316);
+ }
+ const fingers=put(palm,glove,'lever-fingers',leather);
+ const home=new V(.066,-.006,-.054*d),grip=new V(-.206,.14,.881*d);
+ const local=new T.Quaternion(),relaxed=new T.Quaternion();
+ return (amount,free)=>{
+  lever.rotation.y=-.182*d*amount;
+  local.copy(palm.quaternion).invert().multiply(hub.quaternion);
+  fingers.position.set(0,-.003,.145*d).applyQuaternion(lever.quaternion)
+   .add(lever.position).sub(grip).applyQuaternion(local).lerp(home,free);
+  fingers.quaternion.copy(local).multiply(lever.quaternion).slerp(relaxed,free);
  };
 }
 // Limbs share a unit-length local Y axis. The elbow lies on the intersection
@@ -213,7 +248,7 @@ function webbing(jacket,strip,accent,low){
 
 export function rider85(ctx,body){
  const {batch,far,unlit}=ctx,c=far?red:blue;
- const turnBars=controls85(ctx,body),dash=dash85(ctx,body);
+ const bars=controls85(ctx,body),dash=dash85(ctx,body),loads={};
  const rider=node(body,'adventure-rider',-.612,2.009),jacket=node(rider,'rider-spine');
  const neck=node(jacket,'rider-neck',.591,1.351);
  node(neck,'helmet-cam',.478,-.012);
@@ -259,6 +294,7 @@ export function rider85(ctx,body){
   hand.solid(ball,graphite,-.018,-.061,-.086*d,.089,.036,.057);
   for(let i=0;i<4;i++){
    const z=(i-1.5)*.054;
+   if(!ctx.low&&z*d<0)continue;
    hand.box(steel,-.021,.093,z,.096,.054,.046,.125);
    hand.box(ink,.055,.069,z,.101,.063,.051,-.596);
    hand.box(graphite,.071,-.014,z,.058,.121,.049,.16);
@@ -272,7 +308,8 @@ export function rider85(ctx,body){
   foot.box(c,.186,.044,.145*d,.138,.052,.02,-.19);
   foot.box(steel,.353,-.032,.132*d,.125,.064,.034,-.18);
   const a=limb(ctx,rider,'rider-upper-arm',c,.167,white),b=limb(ctx,rider,'rider-forearm',ink,.146,c);
-  arms.push({a,b,hand:put(rider,hand,'rider-glove',leather),d});
+  const palm=put(rider,hand,'rider-glove',leather);
+  arms.push({a,b,hand:palm,d,lever:ctx.low?null:lever135(ctx,bars,palm,d)});
   const plate=batch();
   plate.solid(ball,steel,.049,0,.079*d,.209,.182,.121);
   plate.box(titanium,.06,.041,.191*d,.16,.046,.022,-.21);
@@ -331,7 +368,7 @@ export function rider85(ctx,body){
   // Use the same replicated gesture clock. Never release the throttle.
   const signal=road.sync?0:smooth(cue,.025,.26)*(1-smooth(cue,.57,.89))*(1-smooth(road.tuck,0,.19));
   const brace=sin(pi*jolt/.45);
-  turnBars(steer,t,rough);dash(speed,accel);
+  bars.userData.turn(steer,t,rough);dash(speed,accel);
   sky(t,road.tunnel,night);
   const release=smooth(f,.015,.44),drop=smooth(f,.12,.862),roll=smooth(f,.69,1);
   // Detach the rider from the rolling machine. Compute flight entirely in
@@ -343,15 +380,21 @@ export function rider85(ctx,body){
   const recoil=load*sin(pi*(1-road.kick))*road.kick,side=far?-1:1;
   const tuck=load*road.tuck,burden=load*road.chatter;
   const wind=load*road.gustLoad;
-  const damping=1-.73*assist,weight=load*(.218*bank*damping+.041*side*recoil)*(1-.54*tuck);
+  // The pilot sets the line with the chin and outside knee first,
+  // then opens the inside arm as the chassis rolls under both riders.
+  crewLoad(loads,bank,accel,road.rolling,load*(1-.88*tuck));
+  const bend=loads.turn,press=loads.press,tipIn=loads.transfer;
+  const shift=max(0,1-Math.abs(speed-Math.round(speed/7)*7)/.78);
+  const clutch=shift*Math.abs(accel)*smooth(road.rolling,4,13)*(1-tuck);
+  const damping=1-.73*assist,weight=.067*tipIn+load*(.218*bank*damping+.041*side*recoil)*(1-.54*tuck);
   // At speed the pilot grips the tank with the legs and lets the pegs
   // take the worst of a strike. The head stays quieter than the chassis.
   const unload=burden*(.076+.043*sin(road.dist*4.12))*(1-tuck);
   const buffeting=wind*(.69*sin(t*22.7)+.31*sin(t*31.23+side))*(1-.83*tuck);
   road.pilotCheck=check;road.pilotRecoil=recoil;
 
-  const hipX=load*(-.051*accel+.009*sin(t*2.4)*damping+.044*assist)-.092*tuck+.023*burden;
-  const rise=load*(.027*road.brake+max(0,road.rearTravel)*.31+.033*Math.abs(bank))+unload;
+  const hipX=-.052*press+load*(-.051*accel+.009*sin(t*2.4)*damping+.044*assist)-.092*tuck+.023*burden;
+  const rise=-.037*loads.squeeze+load*(.027*road.brake+max(0,road.rearTravel)*.31+.033*Math.abs(bank))+unload;
   rider.position.set(-.612+hipX,2.009+rise,weight);rider.quaternion.identity();
   if(f){
    relative.copy(bike.quaternion).multiply(body.quaternion).invert();
@@ -389,6 +432,12 @@ export function rider85(ctx,body){
   jacket.rotation.x+=.064*nod*side;
   neck.rotation.y+=.973*glance+.441*turn*side*(1-check);
   neck.rotation.z-=.231*nod-.085*turn;
+  jacket.rotation.x+=.169*bend*damping;
+  jacket.rotation.y-=.149*tipIn;
+  jacket.rotation.z+=.128*loads.trail-.094*press;
+  neck.rotation.y-=.334*loads.lead-.088*tipIn;
+  neck.rotation.z-=.18*loads.trail-.142*press;
+  neck.rotation.x-=.148*bend;
   stream(t,road.rolling*load,bank,road.wet,tuck);
   // The crew sight uses a rider centre 1.04 m ahead of the pillion.
   // The pilot bends at the hip first, then extends the chin to keep
@@ -415,15 +464,21 @@ export function rider85(ctx,body){
   glint.position.set(.168+.402*arc*cos(shine),.042+height,.451*arc*sin(shine));
   glint.scale.z=.33+.68*(.5+.5*cos(2.6*t));
   glint.visible=!night||road.tunnel>.45;
-  for(const {a,b,d,hand} of arms){
+  for(const {a,b,d,hand,lever} of arms){
    start.set(.33,.794,.452*d).applyQuaternion(jacket.quaternion);
    end.set(-.206, .14,.881*d).applyAxisAngle(up,steer);
    end.x+=.923+.612-hipX;end.y+=2.36-2.009-rise;end.z-=weight;
    if(d===-1&&signal>0)end.lerp(finish.set(.59+.074*sin(17*cue),1.28+.052*sin(22*cue),-1.04),signal);
    if(release)end.lerp(finish.set(.62+.44*d-.52*roll,1.67-.93*roll,.886*d+.21*sin(f*8)),release);
-   reach(start,end,joint,dir,pole.set(-.16-.115*assist-.48*tuck,-1,(.48+.58*road.brake+.414*assist-.23*tuck+.13*burden-.13*nod)*d+.26*bank),.681,.779);
+   const outside=max(0,-d*loads.lead);
+   reach(start,end,joint,dir,pole.set(-.16-.115*assist-.48*tuck+.147*press,-1+.235*outside,
+    (.48+.58*road.brake+.414*assist-.23*tuck+.13*burden-.13*nod+.37*outside)*d+.26*bank),.681,.779);
    link(a,start,joint);link(b,joint,end);
    hand.position.copy(end);hand.rotation.set(.036*d+release*d-.093*d*assist,steer-.201*d,-.086-.861*release+(d===-1?1.22*signal-.097*check:-.32*road.drive+.187*road.brake),'YXZ');
+   if(lever){
+    const free=d<0?max(release,signal):release;
+    lever((d>0?road.brake:clutch)*(1-free),free);
+   }
   }
   for(const {a,b,d,foot,knee} of legs){
    start.set(.02,.057,.317*d);
@@ -433,13 +488,14 @@ export function rider85(ctx,body){
    // The shifter lies under the left boot, the foot brake under the
    // right. Pivot at the sole, not the ankle, so the peg stays loaded.
    if(tandem){
-    const shift=max(0,1-Math.abs(speed-Math.round(speed/7)*7)/.78);
     foot.rotation.z+=.171*tandem*(d<0?shift*accel:0)-.105*tuck-.087*unload;
     p.set(0,-.116,0).applyQuaternion(foot.quaternion);
     end.set(.092-hipX,-1.179-rise,.664*d-weight).sub(p);
    }
    if(release)end.lerp(finish.set(.35+.52*d*roll,-1.544+.334*d*drop,.581*d-.28*roll),release);
-   reach(start,end,joint,dir,pole.set(1,0,d*(.217+.879*max(0,bank*d)*load+.094*road.brake-.117*tuck+.14*burden-.124*nod)),.911,.922);
+   const outside=max(0,-d*loads.lead),inside=max(0,d*bend);
+   const kneeLoad=.13*inside-.139*outside-.149*loads.squeeze;
+   reach(start,end,joint,dir,pole.set(1,.093*outside,d*(.217+kneeLoad+.879*max(0,bank*d)*load+.094*road.brake-.117*tuck+.14*burden-.124*nod)),.911,.922);
    link(a,start,joint);link(b,joint,end);
    knee.position.copy(joint);knee.rotation.x=load*bank*.284;foot.position.copy(end);
   }

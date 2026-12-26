@@ -150,9 +150,9 @@ export class Duel {
   this.pending={op:'skill',skill,turn:this.state.turn,match:this.state.match};
   this.flushAction();return true;
  }
- again(){
+ again(redraw=false){
   if(this.closed||this.pending)return;
-  this.pending={op:'again',match:this.state.match};
+  this.pending={op:'again',match:this.state.match,...(redraw?{redraw:true}:{})};
   this.wake();
  }
  wake(){

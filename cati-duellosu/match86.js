@@ -10,7 +10,7 @@ function recent125(){
   return ids.filter(m=>Number.isInteger(m)&&arenas[m]).slice(0,4);
  }catch{return []}
 }
-function remember125(map){
+export function remember125(map){
  try{localStorage.setItem('sr.recent125',JSON.stringify([map,...recent125().filter(m=>m!==map)].slice(0,4)))}catch{}
 }
 

@@ -16,7 +16,7 @@ import {arenas,weapons,kit,skyline,hitResult,skillFlags,nextDash,supplyBox,hazar
 import {createArena, DIST,WALL} from './roofs.js';
 import {enableSound,sound} from './audio.js';
 import {Duel, savedSeat} from './duel.js';
-import {findMatch,ping89} from './match86.js';
+import {remember125,findMatch,ping89} from './match86.js';
 import {makeLobby} from './lobby.js';
 import {Vector3} from './three.module.js';
 
@@ -91,9 +91,16 @@ const clock=$('#clock'),connection=$('#connection'), note=$('#onlineNote'), pano
 const runback=document.createElement('button');
 runback.type='button';runback.id='runback107';runback.hidden=true;
 $('#resume').insertAdjacentElement?.('beforebegin',runback);
+const redraw135=document.createElement('button');
+redraw135.type='button';redraw135.id='redraw135';redraw135.hidden=true;
+$('#resume').insertAdjacentElement?.('beforebegin',redraw135);
+redraw135.onclick=()=>{
+ if(redraw135.hidden||!net?.state?.shuffle||net.state.status!=='finished')return;
+ optsBeep();net.again(true);onlineResult();
+};
 runback.onclick=()=>{
  if(runback.hidden||runback.disabled||!net||net.state.status!=='finished')return;
- optsBeep();net.again();onlineResult();
+ optsBeep();net.again(!!net.state.redraw);onlineResult();
 };
 const lobby=makeLobby({create:createRoom,join:joinRoom,cancel:closeLobby,back:closeLobby,begin:()=>{enableSound(audible);sound('button')}});
 const hub=createHub({workshop:showWorkshop,
@@ -271,7 +278,7 @@ function dialog(kind){
  replay.offer(finished?g:null,arena,panorama,won);
  tools.hidden=!!g&&!paused||help;$('#how').hidden=!!g;
  home.inert=!!kind;stage.inert=!!kind;
- runback.hidden=true;note.hidden=true;$('#resume').disabled=false;$('#resume').hidden=false;
+ runback.hidden=redraw135.hidden=true;note.hidden=true;$('#resume').disabled=false;$('#resume').hidden=false;
  if(!kind){if(g)run();return}
  cancelAnimationFrame(raf);
  $('#exit span').textContent='ANA MENÜ';$('#help').hidden=!help;$('#stats').hidden=!finished;
@@ -357,6 +364,7 @@ function start(){
  const botStyle=ours.map>=18?6+(ours.map-18)%6:ours.map%12;
  const theirs=kit(rival||{skin:ours.skin===botStyle&&botStyle?(botStyle+1)%12:botStyle,weapon:0,paint:2});
  const map=s?.map??ours.map, art=skyline(map);
+ if(s?.shuffle&&s.match>1&&!net.spectator)remember125(map);
  stage.classList.remove('enter55');$('#intro55').hidden=true;
  stage.classList.remove('directed');$('#sequence').hidden=true;
  if(panorama.getAttribute('src')!==art)panorama.src=art;
@@ -1163,14 +1171,19 @@ function onlineResult(){
   $('#resume span').textContent=s.party?tr('EKİPLE DEVAM','STAY TOGETHER'):tr('YENİ RAKİP','NEW OPPONENT');
   const present=s.status==='finished'&&s.reason==='hp';
   runback.hidden=s.mode!=='classic'||!present;
+  redraw135.hidden=true;
   if(!runback.hidden){
    const waiting=s.again[net.seat]||net.pending?.op==='again',offered=s.again[1-net.seat];
    const time=s.offerUntil?' · '+Math.max(0,Math.ceil((s.offerUntil-net.now())/1000))+tr(' sn',' s'):'';
+   const newArena=s.redraw||net.pending?.redraw;
+   redraw135.hidden=!s.shuffle||!!waiting||offered;
+   if(!redraw135.hidden)redraw135.textContent=tr('YENİ HARİTADA RÖVANŞ','REMATCH ON A NEW MAP');
    runback.disabled=!!waiting;
    runback.textContent=(waiting?tr('RAKİP BEKLENİYOR','WAITING FOR RIVAL'):offered?
     tr('RÖVANŞI KABUL ET','ACCEPT REMATCH'):tr('RÖVANŞ','REMATCH'))+time;
    const next=(s.shooter^((s.turn-1)&1))!==net.seat;
-   const hint=offered?tr('Rakibin rövanş istiyor.','Your rival wants a rematch.'):next?
+   const hint=newArena?(offered?tr('Rakibin yeni haritada rövanş istiyor.','Your rival wants a rematch on a new map.'):
+    tr('Yeni harita için rakip bekleniyor.','Waiting for agreement on a new map.')):offered?tr('Rakibin rövanş istiyor.','Your rival wants a rematch.'):next?
     tr('Rövanşta ilk atış senin.','You open the rematch.'):tr('Rövanşta ilk atış rakibin.','Your rival opens the rematch.');
    if(note.textContent!==score+hint)note.textContent=score+hint;
   }else{

@@ -339,11 +339,89 @@ export function mountainRoad(ctx){
    for(let k=0;k<5;k++)supports.box(k%2?ink:gold,x,.45+k*.25,-11+d*17.21,.55,.242,.74);
   }
  }
+ gantry(supports,light,warm,low);
  put(gal,supports,'cross-bracing');put(gal,light,'tunnel-strips',unlit);
  if(!warm)drift(ctx,world,'rain-streaks',[0xb6cde1,0xcad6df],114,(mark,i,t)=>{
   mark(mod(13.1*i-t*24,57)-28,mod(i*9.32-t*21,15)-5,-29-i%7,.009,.167,.156);
  });
  drift(ctx,world,'valley-mist',warm?[0xffd5b1,0xfca8b7]:[0xcfe1e3,0xadc7ce],27,(mark,i,t)=>mark(mod(6*i-t*4,80)-40,-2+noise(i)*4,-34-i%9,9,1.63),true);
+}
+
+// Compress the receding bores into the space behind the headwall. The
+// arches and all their lights are batched with the existing portal meshes.
+// From the rider's view the receding lane markings converge at road level.
+function portal(face,caps,z,warm,low){
+ const n=low?12:20;
+ const stone=warm?[0xdcb39a,0xcca387,0xae7e67]:[0xc3ccd1,0xa2afb4,0x778a96];
+ const lamps=warm?0xffcd79:0xccf7ff,accent=warm?0xd44524:0x0b6b74;
+ const at=(t,u,h)=>[-.57+9.02*t,y+.97*t+(1-.79*t)*h,z+(1-.79*t)*u];
+ const arch=(i,t)=>at(t,7.53*cos(pi*i/n),4.44+4.48*sin(pi*i/n));
+ const trim=(i,r,x)=>[x,y+4.44+(4.48+r)*sin(pi*i/n),z+(7.53+r)*cos(pi*i/n)];
+ const top=i=>[0,y+10.18,z+8.59*cos(pi*i/n)];
+ const depth=low?3:6;
+ for(let i=0;i<n;i++){
+  // Fill the spandrel around the arch and give each voussoir a front,
+  // a bevel, an inner edge and alternating stone colours.
+  const a=i+.034,b=i+.966;
+  face.quad(warm?0x7d6362:0x52606d,trim(i,0,0),top(i),top(i+1),trim(i+1,0,0));
+  face.quad(stone[(i+1)%2],trim(a,.12,-.83),trim(a,.75,-.83),trim(b,.75,-.83),trim(b,.12,-.83));
+  face.quad(stone[2],trim(a,0,-.57),trim(a,.12,-.83),trim(b,.12,-.83),trim(b,0,-.57));
+  face.quad(0x4c505b,trim(i,.75,-.83),trim(i,.75,0),trim(i+1,.75,0),trim(i+1,.75,-.83));
+  face.tri(0x0b1423,at(1,0,4.44),arch(i,1),arch(i+1,1));
+  for(let k=0;k<depth;k++){
+   const v=k/depth,w=(k+1)/depth;
+   const c=blend(k%2?0x495268:0x333e54,0x091323,.32+.61*v);
+   face.quad(c,arch(i,v),arch(i+1,v),arch(i+1,w),arch(i,w));
+  }
+ }
+ face.box(0x0b1423,8.47,y+1.45,z,.035,1.07,3.2);
+ for(const s of sides){
+  const quad=(b,c,...points)=>b.quad(c,...(s>0?points:points.reverse()));
+  const jamb=z+8.06*s;
+  face.box(0x554f54,.129,y+2.15,jamb,.256,4.57,1.07);
+  for(let i=0;i<5;i++){
+   face.box(stone[i%2],-.389,y+.438+.887*i,jamb,.843,.86,1.041);
+   quad(caps,i%2?0xffc343:0x212838,...[[.03,.31],[.71,.31],[.84,-.31],[.16,-.31]].map(([v,u])=>[-.846,y+i*.68+v,jamb+s*u]));
+  }
+  face.box(stone[2],-.45,y+4.41,jamb,1.03,.315,1.26);
+  quad(face,0x263142,at(0,s*7.53,0),at(0,s*7.53,4.44),at(1,s*7.53,4.44),at(1,s*7.53,0));
+  for(const h of [.7,1.14])quad(face,h<1?accent:stone[0],
+   at(0,s*7.48,h),at(0,s*7.48,h+.21),at(1,s*7.48,h+.21),at(1,s*7.48,h));
+  quad(face,0x212b3d,at(0,0,.018),at(0,s*7.53,.018),at(1,s*7.53,.018),at(1,0,.018));
+  for(let k=0;k<depth;k++){
+   const v=(k+.081)/depth,w=(k+.69)/depth;
+   // Short guide lights in the crown and reflective edge studs below.
+   for(const [u,h,r] of [[5.54,7.12,.29],[7.37,1.87,.121]])
+    quad(caps,k>depth*.58?0xf19e55:lamps,at(v,s*(u+r),h),at(v,s*(u+r),h+.27),
+     at(v,s*(u-r),h+.27),at(v,s*(u-r),h));
+   quad(face,0xc6bfab,at(v,3.61*s,.055),at(v,3.79*s,.055),at(w,3.79*s,.055),at(w,3.61*s,.055));
+  }
+ }
+}
+// Gold framing on the alpine gallery, blue enamel on the coastal pass.
+// The driver sees the signs from below the roof, on either approach.
+function gantry(supports,light,warm,low){
+ const enamel=warm?0x984325:0x126177,edge=warm?0xf0bc75:0x8ae3ec;
+ for(const end of sides){
+  const x=end*55.68;
+  supports.box(0x263449,x,7.98,-11,.53,.84,35.75);
+  supports.box(enamel,x+end*.22,8.21,-11,.17,.52,35.7);
+  light.box(edge,x+end*.276,7.77,-11,.067,.072,35.72);
+  for(const side of sides){
+   const z=-11+side*10.2;
+   supports.box(0x142535,x,6.62,z,.37,1.61,2.34);
+   for(const j of sides){
+    supports.box(silver,x,7.47,z+j*.91,.216,.43,.114);
+    beam(light,0x5bffc3,[x+.2*end,6.26,z],[x+.2*end,6.745,z+.546*j],.131);
+   }
+   light.box(0x5bffc3,x+.2*end,6.79,z,.132,.846,.138);
+   if(!low){
+    supports.box(enamel,x,7.96,z,.624,.71,2.72);
+    for(const e of sides)light.box(edge,x+.327*end,7.932,z+e*.97,.06,.13,.565);
+    for(let i=-1;i<=1;i++)light.box(edge,x+.327*end,7.96,z+i*.368,.06,.37,.127,0,0,.47);
+   }
+  }
+ }
 }
 
 // A broken limestone shelf next to the outer parapet. Its repeating
@@ -373,29 +451,15 @@ function shoulder(ctx){
   bank.box(white,9,y+1.57,z,.142,.121,.161);
  }
  follow(ctx,bank,'pass-shoulders',24,6);
- // Twin galleries behind the farthest visible traffic. Each assembly is
- // translated as a whole so the stone mouldings remain truly circular.
- for(const d of sides){
-  const z=-11+d*8.59;
-  face.box(0x162033,0,y+2.1,z,.87,5.01,15.61);
-  for(let j=0;j<16;j++){
-   const pt=a=>[-.51,y+4.6*sin(a)+4.52,z+7.83*cos(a)];
-   const a=pt(pi*j/16),b=pt(pi*(j+1)/16);
-   face.tri(0x131c29,[-.51,y+4.51,z],a,b);
-   beam(face,0xb1b2ac,a,b,.57);
-  }
-  for(const e of sides){
-   face.box(0xa7a699,-.5,y+2.28,z+e*7.88,.71,4.6,.522);
-   caps.box(0xffcc71,-.86,y+2.67,z+e*7.77,.092,.69,.314);
-   for(let j=0;j<6;j++)caps.box(0xffcc71,-.66,y+5.94-j*.23,z+e*(6-j*.893),.081,.21,.49);
-  }
- }
- face.box(0x555c5e,.88,y+5.01,-11,1.38,10.7,37.12);
- face.box(0xabaaa0,-.29,y+10.24,-11,1.18,.58,37.58);
+ // Preserve the outer ridge, leaving the recessed passages clear.
+ for(const d of sides)portal(face,caps,-11+d*8.59,warm,low);
+ face.box(warm?0xe1baa1:0xb6c2c6,-.29,y+10.24,-11,1.18,.58,37.58);
+ face.box(warm?0x6f4848:0x465667,-.32,y+9.95,-11,1.22,.218,37.41);
+ for(const d of sides)face.box(warm?0x875a44:0x626e78,.21,y+5.02,-11+d*18.11,2.23,10.28,1.86);
  for(let i=0;i<22;i++){
   const h=4+noise(i)*9,z=-35+2.42*i;
-  face.solid(flint,warm?0x886860:0x707d7d,6,7,z,6.8,h,5.23);
-  if(i%2===0)pine(face,6,h*.79+6,z,5+noise(i+61)*4,warm);
+  face.solid(flint,warm?0x886860:0x707d7d,9.51,11.94,z,5.44,h*.68,5.23);
+  if(i%2===0)pine(face,9.51,h*.54+10.93,z,5+noise(i+61)*4,warm);
  }
  const mouth=put(world,face,'tunnel-mouth'),lights=put(world,caps,'tunnel-guides',unlit);
  animate.push(t=>{

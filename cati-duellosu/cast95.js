@@ -194,3 +194,68 @@ export function reply(out,style,feedback,sync,along,weight){
  out.call=team?.66*chin+.45*settle:0;
  return out;
 }
+
+// Each stance has a support side, preferred stock elevation, elbow angle,
+// barrel cant, forward lean, fixation height and speed of weight transfer.
+// These distances are relative to the rig, not the character's world origin.
+const ready=[
+ [ .043, .111, .108,-.07,-.056, .24,.87], // Captain, high square guard
+ [-.052,-.028, .333, .27, .012,-.46,1.16], // Neon, hip carry
+ [ .066, .052,-.168,-.23,-.073,-.29,1.04], // Mirage, shoulder tucked
+ [-.038, .123,-.063,-.09,-.101, .58,1.34], // Scout, ready to break
+ [ .035, .037, .014, .11,-.043, .34,.76], // Glacier, close to chest
+ [-.069, .064, .204,-.18, .037, .61,.89], // Admiral, relaxed port arms
+ [ .064, .139, .158, .17,-.087,-.42,1.48], // Spark, quick advance
+ [-.046, .042,-.209,-.29,-.079, .28,.97], // Raven, folded
+ [ .039,-.044, .379, .08,-.075,-.52,.71], // Atlas, heavy low guard
+ [-.072, .089, .281, .31, .024, .39,1.26], // Coral, slung opposite
+ [ .058, .116,-.049,-.17, .017, .74,1.13], // Falcon, high sight line
+ [-.032, .099,-.164, .03,-.022,-.22,.79]  // Frost, narrow guard
+];
+export function guardPose(out,style,time,gaze,idle){
+ const [side,high,open,cant,lean,line,pace]=ready[style];
+ const period=watch[style][0];
+ const at=time+period*((style*.237+.043)%1);
+ const cycle=Math.floor(at/period),u=(at-period*cycle-2.19)*pace;
+ // A second action in the quiet part of the watch cycle: glance down
+ // the lane, plant the hips, shoulder the rifle, settle back. The eyes
+ // return first. No per-frame history means backwards seeks are identical.
+ const eyes=idle*(ease(u,0,.075)-ease(u,.77,.902));
+ const head=idle*(ease(u,.068,.32)-ease(u,.839,1.16));
+ const hips=idle*(ease(u,.17,.58)-ease(u,1.18,1.81));
+ const stock=idle*(ease(u,.32,.81)-ease(u,1.04,1.64));
+ const rebound=idle*(ease(u,1.22,1.66)-ease(u,1.76,2.12));
+ const direction=(cycle&1?-1:1)*Math.sign(side);
+ const focus=.61*direction+.39*gaze;
+ out.eyes=focus*(eyes-.71*head);
+ out.look=focus*(.47*head-.043*rebound);
+ out.pitch=line*(.21*head-.06*rebound);
+ out.up=line*(eyes-.71*head);
+ out.squint=.47*stock;
+ out.side=side*(.75*idle-1.61*hips+.29*rebound);
+ out.low=.021*hips+.082*Math.abs(out.side);
+ out.lean=lean*(idle*.61+.58*stock)-.045*hips;
+ out.high=high*(.67*idle+.54*stock)+.062*stock-.035*rebound;
+ out.cant=cant*(.78*idle-.6*stock+.19*rebound);
+ out.elbow=open*(idle-.55*stock)+.177*hips;
+ out.turn=focus*(.255*stock-.089*rebound);
+ out.relax=.47*Math.max(0,idle-stock);
+ return out;
+}
+
+// One shared bank / braking envelope for both riders. The initial load
+// arrives at the bars, then the passenger locks their knees. Above a lean
+// threshold both look through the corner. All values use replicated inputs.
+export function crewLoad(out,bank,accelerate,speed,weight){
+ const moving=weight*ease(speed,3,14);
+ const trail=ease(-accelerate,.015,.52);
+ const brake=ease(-accelerate,.21,.96);
+ const inside=Math.sign(bank)*ease(Math.abs(bank),.038,.373);
+ out.lead=inside*moving;
+ out.turn=inside*moving*ease(Math.abs(bank),.115,.38);
+ out.trail=trail*moving;
+ out.press=brake*moving;
+ out.squeeze=moving*ease(-accelerate,.39,.94);
+ out.transfer=moving*inside*(1-.44*brake);
+ return out;
+}

@@ -43,3 +43,5 @@
 .draw125 span{color:#fff7de;letter-spacing:.09em;text-transform:uppercase;font:900 18px/1 var(--head);text-shadow:0 1px 6px #021023,0 2px 2px #021023}
 .draw125 span:before{content:'⤨';margin-right:9px;color:#79ffdc;font-size:1.2em}
 @media(max-height:550px){.draw125:not([hidden]){margin-top:5px;height:30px}.draw125 span{font-size:15px}}
+#redraw135:not([hidden]){display:block;width:82%;min-height:44px;margin:8px auto;padding:8px;background:#102d47;color:#94ffe8;border:1px solid #75dac9;box-shadow:none;border-radius:10px;font:900 clamp(16px,4.5vw,20px)/1.08 var(--head)}
+#redraw135:focus-visible{outline:3px solid white;outline-offset:2px}

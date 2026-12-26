@@ -25,7 +25,7 @@ export function clipRecorder(windowMs=6500){
   get length(){return frames.length},
   get duration(){return frames.length?frames.at(-1).at-frames[0].at:0},
   events(team){
-   const events=[],seen=[0,0],boost=[0,0],passes=[0,0],gates=[0,0];
+   const events=[],seen=[0,0],boost=[0,0],kick=[0,0],passes=[0,0],gates=[0,0];
    for(const frame of frames)for(const side of [0,1]){
     const b=frame.bikes[team^side],at=frame.at-frames[0].at;
     if(b.last?.damage&&b.last.at>seen[side]){
@@ -33,6 +33,7 @@ export function clipRecorder(windowMs=6500){
      events.push({side,at,word:b.last.combo?t('Takım kombosu','Team combo'):b.last.head?t('Kafa vuruşu','Headshot'):t('İsabet','Hit')});
     }
     if(b.tuck>boost[side]){boost[side]=b.tuck;events.push({side,at,word:t('Atak','Boost')})}
+    if(b.kicks>kick[side]){kick[side]=b.kicks;events.push({side,at,word:t('Takip ivmesi','Pursuit surge')})}
     if(b.passes>passes[side]){passes[side]=b.passes;events.push({side,at,word:t('Sollama','Pass')})}
     if(b.splits?.length>gates[side]){gates[side]=b.splits.length;events.push({side,at,word:250*b.splits.length+' m'})}
    }
@@ -97,4 +98,21 @@ export function driveRecord(state,team){
  const record={speed:Math.max(best.speed||0,speed),passes:Math.max(best.passes||0,b.passes),links:Math.max(best.links||0,b.links||0)};
  try{localStorage.setItem(key,JSON.stringify(record))}catch{}
  return {record,speed,hits,line};
+}
+
+// One chart per result. Read the same time-indexed tape as the replay;
+// neither the chart nor the viewer issues network or simulation commands.
+export function speedGraph135(tape,team){
+ const curves=[[],[]],max=45;
+ for(let i=0;i<=100;i++){
+  const {a,b}=tape.sample(tape.duration*i/100,team);
+  for(const [side,v] of [a,b].entries()){
+   const y=49-45*clamp((v.speed||0)/max);
+   curves[side].push((i?'L':'M')+4*i+' '+y.toFixed(1));
+  }
+ }
+ const path=(side,color)=>'<path d="'+curves[side].join('')+'" stroke="'+color+'" opacity="'+(side?.83:1)+'"/>';
+ return '<svg aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 400 52" fill="none" stroke-width="2.5" stroke-linejoin="round">'+
+  '<path d="M0 16H400M0 33H400M100 0V52M200 0V52M300 0V52" stroke="#7393ad" opacity=".24" stroke-width="1" stroke-dasharray="4 4"/>'+
+  path(1,'#ff907f')+path(0,'#61f5da')+'</svg>';
 }

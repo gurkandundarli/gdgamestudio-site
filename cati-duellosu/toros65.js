@@ -20,6 +20,72 @@ function lathe(batch,profile,count){
   }
  }
 }
+// The two faces and the four cut walls are built around a swept slot.
+// No alpha texture: the spokes are visible through the braking surface
+// from the inside as well as the outside of either wheel.
+function ventilatedDisc(b,rd,z,rear){
+ const inner=rd-.039,outer=rd+.025,depth=.009,n=rear?16:20;
+ const arc=2*pi/n;
+ for(let i=0;i<n;i++){
+  const lo=i*arc,hi=lo+arc,r=rd+(i%2?.003:-.017);
+  const band=(dz,a,R)=>[R*cos(a),R*sin(a),z+dz];
+  const corners=dz=>[
+   band(dz,lo,inner),band(dz,lo,outer),band(dz,hi,outer),band(dz,hi,inner),
+   band(dz,lo+arc*.31,r-.009),band(dz,lo+arc*.48,r+.009),
+   band(dz,lo+arc*.75,r+.009),band(dz,lo+arc*.58,r-.009)
+  ];
+  const a=corners(depth),bck=corners(-depth);
+  for(let k=0;k<4;k++){
+   const j=(k+1)%4;
+   const tone=k===1?0xb9c5c9:k===3?0x8792a0:i%2?0xa5b2be:0x9ba9b7;
+   b.quad(tone,a[k],a[j],a[4+j],a[4+k]);
+   b.quad(titanium,bck[j],bck[k],bck[k+4],bck[j+4]);
+   b.quad(0x343b48,a[4+j],a[4+k],bck[4+k],bck[4+j]);
+  }
+  b.quad(silver,a[1],bck[1],bck[2],a[2]);
+  b.quad(steel,a[3],bck[3],bck[0],a[0]);
+ }
+}
+// Pistons live on the unsprung carrier. The rear unit sits above the
+// hub, the front pair sit behind the fork legs, clear of the tread.
+function caliper(carrier,rear,d,low){
+ const a=rear?1.19:2.76,R=rear?.247:.293;
+ const loc=(u,v,z)=>[(R+v)*cos(a)-u*sin(a),(R+v)*sin(a)+u*cos(a),d*z];
+ const c=rear?0x486076:0xbc7933;
+ const w=rear?.187:.263;
+ carrier.box(c,...loc(0,0,.221),.118,w,.068,a);
+ carrier.box(brace,...loc(0,.066,.175),.031,w*.78,.104,a);
+ carrier.box(rear?steel:brass,...loc(0,.019,.256),.076,w*.88,.022,a);
+ carrier.box(ink,...loc(0,.022,.271),.016,w*.54,.004,a);
+ beam(carrier,brace,loc(-w*.31,-.024,.216),[0,0,d*.218],.054);
+ if(!low)for(const sign of sides){
+  const u=sign*w*.315;
+  carrier.solid(bolt135,c,...loc(u,-.008,.266),.046,.019,.046,front);
+  carrier.solid(bolt135,silver,...loc(u,-.008,.281),.019,.015,.019,front);
+ }
+ if(!rear){
+  const point=loc(-.097,.016,.246);
+  rod(carrier,ink,point,[-.24,.421,.28*d],.014);
+  rod(carrier,ink,[-.24,.421,.28*d],[-.344,.706,.294*d],.012);
+ }
+}
+const bolt135=new T.CylinderGeometry(1,1,1,6);
+function mudguard(carrier,low){
+ // Rolled edges run into the mount tabs at each end of the fork.
+ const n=low?8:15,start=.676,end=2.779;
+ const point=(i,z,r)=>{
+  const a=start+(end-start)*i/n;
+  return [r*cos(a),r*sin(a),z];
+ };
+ for(let i=0;i<n;i++)for(const d of sides){
+  const ridge=low?0:.027*sin(pi*(i+.5)/n);
+  const edge=.156+.029*sin(pi*i/n),after=.156+.029*sin(pi*(i+1)/n);
+  const skin=(tone,...v)=>{if(d<0)v.reverse();carrier.quad(tone,...v)};
+  skin(0x293749,point(i,0,.871),point(i+1,0,.871),point(i+1,d*after,.835),point(i,d*edge,.835));
+  skin(0x131b29,point(i,d*edge,.835),point(i+1,d*after,.835),point(i+1,d*after,.792),point(i,d*edge,.792));
+  if(!low)skin(0x596c79,point(i,d*edge,.835),point(i+1,d*after,.835),point(i+1,d*(after-ridge),.835+.29*ridge),point(i,d*(edge-ridge),.835+.29*ridge));
+ }
+}
 function runningGear({batch,low},frame,x,rear){
  const b=batch(),rub=batch(),spokes=batch(),cast=batch(),carrier=batch(),r=rear?.96:1,s=rear?1.32:1;
  const wheel=node(frame,rear?'paralever-rear':'telelever-front',x,.745*r);
@@ -39,7 +105,8 @@ function runningGear({batch,low},frame,x,rear){
   const brake=!rear||d>0;
   const z=d*.174;
   if(brake){
-   lathe(b,[[rd-.034,-.012],[rd+.025,-.012,steel],[rd+.025,.011,silver],[rd-.039,.011,titanium],[rd-.034,-.012,steel]].map(([a,u,c])=>[a,u+z,c]),n);
+   if(!low)ventilatedDisc(b,rd,z,rear);
+   else lathe(b,[[rd-.034,-.012],[rd+.025,-.012,steel],[rd+.025,.011,silver],[rd-.039,.011,titanium],[rd-.034,-.012,steel]].map(([a,u,c])=>[a,u+z,c]),n);
    lathe(b,[[.115,-.004],[.144,-.004,steel],[.144,.004,silver],[.115,.004,titanium],[.115,-.004,steel]].map(([a,u,c])=>[a,u+z,c]),n);
   }
   for(let i=0;i<n;i++){
@@ -50,7 +117,7 @@ function runningGear({batch,low},frame,x,rear){
      const point=(v,k)=>[(radius+k)*cos(a+v*d),(radius+k)*sin(a+v*d),z*d];
      b.quad(c,point(-.035,-.009),point(-.035,.009),point(.035,.009),point(.035,-.009));
     };
-    cut(r,.187,rubber);
+    if(low)cut(r,.187,rubber);
     if(!low)cut(.131,.18,ink);
    }
    if(low&&i%2)continue;
@@ -70,6 +137,7 @@ function runningGear({batch,low},frame,x,rear){
    for(const k of sides)beam(b,brace,pt(.083,a),pt(rd-.034,a+.28*k),.039);
    b.box(brass,...pt(rd-.073,a+.214),.037,.035,.043,a);
   }
+  if(brake)caliper(carrier,rear,d,low);
   if(rear){
    if(d<0){
     carrier.solid(tube,brace,0,0,-.218,.207,.162,.207,front);
@@ -83,15 +151,9 @@ function runningGear({batch,low},frame,x,rear){
   rod(carrier,brace,[-.142,.425,.252*d],[-.177,.526,.252*d],.102);
   carrier.solid(tube,titanium,0,0,.266*d,.098,.155,.098,front);
   carrier.solid(tube,brace,0,0,.348*d,.059,.025,.059,front);
-  carrier.box(brass,-.286,.094,.213*d,.146,.262,.088,-.301);
-  for(const j of sides)carrier.box(ink,-.296+j*.027,.102+j*.065,.261*d,.067,.041,.018,-.305);
-  rod(carrier,ink,[-.276,.196,.267*d],[-.344,.706,.294*d],.013);
   beam(carrier,brace,[-.085,.228,d*.243],[-.209,.811,d*.174],.067);
  }
- if(!rear)for(let i=0;i<10;i++){
-  const a=.778+i*.195;
-  carrier.box(ink,.839*cos(a),.839*sin(a),0,.039,.185,.39,a);
- }
+ if(!rear)mudguard(carrier,low);
  const spin=put(wheel,b,'cross-spoke-rim',alloy);
  const blur=wheelBlur(batch,spin,low);
  const forged=put(spin,cast,'split-spokes',alloy),wire=put(spin,spokes,'wire-spokes',alloy);
